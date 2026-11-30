@@ -27,6 +27,9 @@ static int dirty;
 #define VIEW_DIRTY(v) ((void)(v), dirty = 1)
 
 #include "../mods/drive-loader-ar2/page.c"
+/* telos.c's (drive-loader-ar2 0.13): its writes of /mods/active and its SET's check */
+volatile unsigned dl_active_gen;
+volatile u8 dl_telos_busy;
 
 static int nfile, open_us, read_us, check_us, opens;
 static int owner;

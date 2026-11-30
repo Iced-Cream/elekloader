@@ -10,7 +10,8 @@ each file into the +Drive area itself, and after it the route and the MODS page 
 area's free tail (STAGE.md), so a mod file may be as large as the area.
 
 It holds the `/mods` route, links the mods `/mods/active` names into the +Drive
-mods' area at boot, and adds the MODS page in SETTINGS > GLOBAL, which writes `/mods/active`.
+mods' area at boot, adds the MODS page in SETTINGS > GLOBAL, which writes `/mods/active`, and
+answers TELOS's SysEx transfer ([TELOS.md](TELOS.md)).
 What a +Drive mod may hold, the refusal codes and skip reasons are docs/FORMAT.md's,
 "+Drive mods"; the link's checks and order are docs/DRIVE.md's, "The boot link".
 
@@ -67,11 +68,10 @@ after the link: [STAGE.md](STAGE.md).
 
 - One site, `0x400a005e`, in the resolver's getter (`0x4009febc`): after stock adds its two
   handlers, `dl_route_site` sets the getter's guard (the instruction it displaces) and adds the
-  loader's handler with stock's `0x4002da4a`, which takes a `shared_ptr` to it (one with no control block: the handler is never freed). That calls the handler's `register_route`, which
+  loader's handler with stock's `0x4002da4a`, which takes a `shared_ptr` to it (never freed). That calls the handler's `register_route`, which
   adds one pattern a depth to each table: `/mods` to `/mods/*/*/*` to the list table and
   `/mods/*` to `/mods/*/*/*/*` to the entry table. Stock's matcher (`0x4002f29c`) takes only a
-  path of its pattern's segment count, each `*` one segment, so `/mods/*` never matches
-  `/mods/a/b`; `/soundbanks` registers its depths the same way (`0x40030708`). The route joins
+  path of its pattern's segment count (each `*` one segment), as `/soundbanks` (`0x40030708`). The route joins
   the captures into the path below `/mods`. A path is at most 127 bytes (`DL_NAME_MAX`), a
   folder or file name at most 63 (`DL_SEG_MAX`), no folder name starts with `.`, and no
   folder or file name starts with a space (`/mods/active`'s reader trims a
@@ -200,17 +200,17 @@ background checks and firmware calls are in [PAGE.md](PAGE.md).
 - `flush.s`, `boot.c`, `dlink.c`, `json.c`, `sha256.c`: the boot link. Tests: `tests/drive_link_host.c`,
   `tests/test_drive_link.py`, `tests/test_drive_top_stage.py`.
 - `skip.c`, `payload.c`: payloads. Tests: `tests/test_drive_payload_skip.py`, `tests/test_drive_payload.py`.
+- `telos.c`: TELOS. Tests: `tests/drive_telos_host.c`, `tests/test_drive_telos.py`.
 - `page.c`, `page.s`, `clip.inc` (the build list's label clip), `park.c` (parked data, the build list's saved data `*`): the
   MODS page. Tests: `tests/drive_page_clip_host.c`, `tests/drive_build_rows_host.c` (the build
   list after folder changes and moves over USB, parked data against `elekloader/drive_store.py`),
   `tests/drive_check_tick_host.c`, `tests/drive_reader_host.c` (a file over the stage),
   `tests/test_drive_page.py`.
 
-`tools/modsrpc.py` is a small Data RPC client (list, get, put, rm) for checking the route in an
-emulator through its `--usb-midi-tcp` port.
+`tools/modsrpc.py`: a Data RPC client (list, get, put, rm) for an emulator's `--usb-midi-tcp` port.
 
 ```bash
 python -m elekloader.sdk.build mods/core-ar2 --stock Analog-Rytm_MKII_OS1.74.syx
 python -m elekloader.sdk.build mods/drive-loader-ar2 --stock Analog-Rytm_MKII_OS1.74.syx
-python -m elekloader.patch --stock Analog-Rytm_MKII_OS1.74.syx --mod core-0.14.elemod --mod drive-loader-0.12.elemod --out dl.syx --version 1.74
+python -m elekloader.patch --stock Analog-Rytm_MKII_OS1.74.syx --mod core-0.18.elemod --mod drive-loader-0.13.elemod --out dl.syx --version 1.74
 ```

@@ -437,13 +437,13 @@ static const char *move(unsigned n);
 /* +0x4c: after an upload (the header) or a Clear (0). An upload goes to
  * <name>.tmp, then over <name>, or over <name>.new when <name> is in use
  * (held). It can't refuse: a failure is noted for .status. */
+int dl_commit_file(const char *rel, const unsigned char *src, unsigned n, int *pending);
+
 void dl_change(void **f, const unsigned char *h)
 {
     struct clo *c = *f;
-    char path[DL_PATH_MAX], tmp[DL_PATH_MAX], nw[DL_PATH_MAX];
-    dl_file fl;
+    char path[DL_PATH_MAX];
     unsigned n;
-    int r, pend;
     if (c->what == C_DIR && !h) {          /* a Clear of a folder: stock's rmdir, empty only */
         path_of(path, c->name, "");
         dl_lock();
@@ -497,15 +497,28 @@ void dl_change(void **f, const unsigned char *h)
         dl_unlock();
         return;
     }
-    path_of(tmp, c->name, ".tmp");
+    dl_commit_file(c->name, dl_stage_at, n, 0);
+    dl_unlock();
+}
+
+/* An upload's commit (the route's, and TELOS's END, telos.c): n bytes from src to <rel>.tmp, then
+ * over <rel>, or over <rel>.new when <rel> is in use (held: *pending 1), noted for .status. The
+ * caller holds dl_lock. -> 0, or the failure (1 open, 2 write, 3 size, 4 rename) */
+int dl_commit_file(const char *rel, const unsigned char *src, unsigned n, int *pending)
+{
+    char path[DL_PATH_MAX], tmp[DL_PATH_MAX], nw[DL_PATH_MAX];
+    dl_file fl;
+    int r, pend;
+    path_of(path, rel, "");
+    path_of(tmp, rel, ".tmp");
     r = dl_fs_open(&fl, tmp, 1) ? 1 : 0;      /* 1 open, 2 write, 3 size, 4 rename */
-    if (!r && dl_fs_write(&fl, dl_stage_at, n))
+    if (!r && dl_fs_write(&fl, src, n))
         r = 2;
     dl_fs_close(&fl);
     if (!r && dl_fs_file_size(tmp) != (int)n)
         r = 3;
-    path_of(nw, c->name, NEW_SUFFIX);
-    pend = held(c->name, 0);               /* in use: the next boot renames <name>.new over it */
+    path_of(nw, rel, NEW_SUFFIX);
+    pend = held(rel, 0);                   /* in use: the next boot renames <name>.new over it */
     if (!r) {
         dl_fs_delete(pend ? nw : path);
         if (dl_fs_rename(tmp, pend ? nw : path))
@@ -517,12 +530,14 @@ void dl_change(void **f, const unsigned char *h)
         dl_fs_delete(tmp);
     if (r) {
         static const char *const what[] = {"", "open failed:", "write failed:", "size differs:", "rename failed:"};
-        note(what[r], c->name);
+        note(what[r], rel);
     } else {
-        note(pend ? "pending restart:" : "saved", c->name);
+        note(pend ? "pending restart:" : "saved", rel);
     }
     dl_fs_gen++;
-    dl_unlock();
+    if (pending)
+        *pending = pend;
+    return r;
 }
 
 /* ---- .status ---- */

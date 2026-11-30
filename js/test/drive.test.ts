@@ -85,7 +85,8 @@ test('knob ids: runs and the ids entries name, on a build with F_KNOBS, as drive
 
 test('every host refusal code has a case refused with it and one that loads', () => {
   const host = Object.values(drive.CODES).map(([n]) => n)
-    .filter(n => !['ok', 'missing', 'changed', 'range', 'busy', 'site', 'flashed', 'early', 'stock', 'region', 'outside'].includes(n))
+    .filter(n => !['ok', 'missing', 'changed', 'range', 'busy', 'site', 'flashed', 'early', 'stock', 'region', 'outside',
+      'payloads'].includes(n))   // payloads: tests/test_drive_payload_skip.py has its cases
   const cases = [...V.cases, ...V.knobs.cases]   // ids: on the A4's build
   for (const code of host) {
     assert.ok(cases.some((c: any) => c.name === `${code}: refused` && c.summary.choices.some((x: any) => x.reason === code)), code)
