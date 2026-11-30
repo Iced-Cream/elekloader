@@ -104,6 +104,12 @@ static struct dl_status *cst;
 static char (*cdet)[32];
 static char label[48];
 
+/* TELOS's SysEx (telos.c): its writes of /mods/active, and its SET's check, which the page's checks
+ * wait for */
+extern volatile unsigned dl_active_gen;
+extern volatile u8 dl_telos_busy;
+static unsigned seen_agen;
+
 /* Saved data (PAGE.md, "Saved data"): the mods /mods/.store keeps fields, lock codes or CCs of,
  * read when the page opens and after FORGET DATA. A build row of such a mod has "* " before its
  * KEEP, ADD, DROP or "!" (decided 2026-11-18, the A4's, in place of PARK rows). The parked ones
@@ -438,6 +444,8 @@ static int save_active(void)
     } else {
         dl_fs_delete(tmp);
     }
+    dl_active_gen++;                     /* TELOS's list (telos.c) reads it again */
+    seen_agen = dl_active_gen;           /* ... and the page has it */
     dl_unlock();
     dl_free(text);
     return r;
@@ -1469,7 +1477,7 @@ static void save_step(void)
 static int save_set(u8 what, int n, int k)
 {
     int i, m = 0;
-    if (job.what) {
+    if (job.what || dl_telos_busy) {     /* TELOS's SET checks a set (telos.c) */
         show_box("BUSY: TRY AGAIN");
         return -1;
     }
@@ -2186,7 +2194,7 @@ static u32 probed;                       /* the tick check_next last asked for a
 
 static void check_next(void)
 {
-    if (!view || !lrows || job.what)
+    if (!view || !lrows || job.what || dl_telos_busy)   /* TELOS's SET has the check (telos.c) */
         return;
     /* A frame asked for SHOWN ticks ago never came: the page has closed (or something covers it)
      * partway through a file's read. The staging buffer goes back, so the route no longer answers
@@ -2228,6 +2236,19 @@ int dl_page_shown(void)
         VIEW_DIRTY((char *)view + 0x38);
     }
     return 1;
+}
+
+/* TELOS (telos.c): a save or FORGET DATA of the page's runs; and a background read gives the
+ * staging buffer back before TELOS's SET checks (the file is read again later) */
+int dl_page_busy(void)
+{
+    return job.what != J_NONE;
+}
+
+void dl_page_yield(void)
+{
+    if (!job.what)
+        read_stop();
 }
 
 /* The route's changes over USB (route.c): dl_fs_gen counts them, and a move leaves its FROM and TO
@@ -2276,6 +2297,31 @@ static void follow_route(void)
 {
     unsigned g;
     int i;
+    if (!job.what && seen_agen != dl_active_gen) {   /* /mods/active written over TELOS (telos.c) */
+        char keep[DL_NAME_MAX + 1];
+        seen_agen = dl_active_gen;
+        if (lrows) {                     /* the page has been opened: its build again, its folder kept */
+            copy_str(keep, cwd, sizeof keep);
+            if (scan() == 0 && keep[0]) {
+                dl_lock();
+                i = folder_there(keep);
+                dl_unlock();
+                if (i) {
+                    copy_str(cwd, keep, sizeof cwd);
+                    for (depth = 0, i = 0; cwd[i]; i++)
+                        depth += cwd[i] == '/';
+                    depth++;
+                    read_folder();
+                }
+            }
+            build_list();
+            if (view) {
+                page_rows();
+                cursor_to(0);
+            }
+            redraw = 1;
+        }
+    }
     if (job.what || (seen_gen == dl_fs_gen && dl_move_seen))
         return;
     dl_lock();

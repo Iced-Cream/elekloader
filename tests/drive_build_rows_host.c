@@ -37,6 +37,9 @@
 #include <string.h>
 
 #include "../mods/drive-loader-ar2/page.c"
+/* telos.c's (drive-loader-ar2 0.13): its writes of /mods/active and its SET's check */
+volatile unsigned dl_active_gen;
+volatile u8 dl_telos_busy;
 #include "../mods/drive-loader-ar2/park.c"
 
 u32 dl_crc32_add(u32 c, const u8 *p, u32 n)   /* dlink.c's, which isn't linked here */
