@@ -74,8 +74,8 @@ SAMPLES:
   behind a `<`, measured with stock's font so that it ends before the state column
   (`clip.inc`, `tests/test_drive_page.py`). Each row shows what the next boot does: `KEEP`
   (loaded, stays), `ADD` (loads at the next boot), `DROP` (loaded, gone after the next boot;
-  these rows stay until the reboot), `!` (the last boot refused it), `UPDATE` or `LOST` (docs/DRIVE.md,
-  "Payloads on the +Drive"). Its action panel has
+  these rows stay until the reboot), `!` (the last boot refused it; a mod whose payload the table
+  had no room for is one, `PAYLOAD TABLE FULL`), or `UPDATE` (docs/DRIVE.md, "Payloads on the +Drive"). Its action panel has
   UNLOAD, which saves the build without the ticked mods through the same checks
   (`MOD NOT LOADED` for a ticked mod the build does not hold), and INFO, which shows the
   cursor's mod's folder (`/mods/drums/kicks`, clipped from the left behind a `<` past 30
@@ -132,8 +132,7 @@ SAMPLES:
 - **A save in steps.** LOAD TO BUILD, UPDATE BUILD, UNLOAD and CLEAR BUILD check the new set
   one file a tick (`dl_check_start`, `dl_check_step`, `dl_check_finish`: the same check as
   `dl_check`), taking the staging buffer and the mutex for one file at a time, so the key path
-  and USB stay free between files (a LOAD of 18 files of 482 KB in one call held them for
-  minutes). A box says `CHECKING n MODS`, and the result's box follows. Until it ends, the
+  and USB stay free between files. A box says `CHECKING n MODS`, and the result's box follows. Until it ends, the
   page's actions answer `BUSY: TRY AGAIN` and its background check waits. FORGET DATA runs
   the same way, and waits 1 s after a key as the save does.
 - **Keys first.** Work in the UI task holds stock's UI event queue. Reading a whole 481 KB

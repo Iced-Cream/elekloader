@@ -25,7 +25,6 @@
  *   reason C A D  the "!" box of refusal code C, arg A, detail D (the rest of the line), against
  *                 the set's records -> "REASON line1~line2"
  *   inuse PATH    the Drive payload table keeps PATH's payload (skip.h dl_payload_held: in use)
- *   lost PATH     PATH's payload found the table full (dl_payload_lost_of)
  *   update PATH   PATH.new is there: an upload over the file in use waits for the next boot
  *                 (the three take effect at the page's next folder read: "open")
  *   delwhy PATH   DELETE's refusal of PATH alone (delete_why) -> "DELWHY text" or "DELWHY ok"
@@ -100,8 +99,8 @@ void core_restart(void)                  /* never returns: the script ends here 
     exit(0);
 }
 /* the Drive payload table's answers and the pending updates, by path below DL_DIR */
-static char inuse[8][DL_NAME_MAX + 2], lostp[8][DL_NAME_MAX + 2], updates[8][DL_NAME_MAX + 2];
-static int ninuse, nlost, nupdates;
+static char inuse[8][DL_NAME_MAX + 2], updates[8][DL_NAME_MAX + 2];
+static int ninuse, nupdates;
 static int listed(char (*v)[DL_NAME_MAX + 2], int n, const char *path, const char *tail)
 {
     size_t d = strlen(DL_DIR "/"), t = strlen(tail), k = strlen(path);
@@ -114,7 +113,6 @@ static int listed(char (*v)[DL_NAME_MAX + 2], int n, const char *path, const cha
     return 0;
 }
 int dl_payload_held(const char *path, int dir) { return !dir && listed(inuse, ninuse, path, ""); }
-int dl_payload_lost_of(const char *path) { return listed(lostp, nlost, path, ""); }
 int dl_fs_file_size(const char *path)
 {
     size_t k = strlen(path);
@@ -230,8 +228,6 @@ int main(void)
             }
         } else if (!strncmp(line, "inuse ", 6) && ninuse < 8) {
             strcpy(inuse[ninuse++], line + 6);
-        } else if (!strncmp(line, "lost ", 5) && nlost < 8) {
-            strcpy(lostp[nlost++], line + 5);
         } else if (!strncmp(line, "update ", 7) && nupdates < 8) {
             strcpy(updates[nupdates++], line + 7);
         } else if (!strcmp(line, "bcols")) {   /* the build list's rows with their right-hand column */

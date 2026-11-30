@@ -130,19 +130,20 @@ class BuildRows(unittest.TestCase):
         got = self.run_page(['boot ~T FCR/~T SRC/~T fnm-02-0.1.elemod|' + FCR_ACTIVE[0][:27], 'build'])
         self.assertEqual(got, [NAMES])   # a long path's prefix is no id either
 
-    def test_files_in_use_show_their_update_and_lost_payload_and_refuse_delete(self):
+    def test_files_in_use_show_their_update_and_refuse_delete(self):
         """drive-loader 0.12: a loaded mod whose payload the table keeps is in use. An upload over it
-        waits as <name>.new (UPDATE in both lists, a line in INFO), one whose payload found the table
-        full reads LOST, and DELETE refuses a file in use even after it left the saved build."""
+        waits as <name>.new (UPDATE in both lists, a line in INFO), and DELETE refuses a file in use
+        even after it left the saved build. No LOST state (decided 2026-11-30): a payload the table
+        has no room for is a boot refusal, "!" with PAYLOAD TABLE FULL."""
         tree, active = ['a.elemod', 'b.elemod', 'c.elemod'], ['a.elemod', 'c.elemod']
         setup = ['boot a.elemod|a', 'boot b.elemod|b', 'boot c.elemod|c', 'inuse a.elemod', 'inuse b.elemod',
-                 'update a.elemod', 'lost c.elemod', 'open']
+                 'update a.elemod', 'open']
         self.assertEqual(self.lines(setup + ['drive'], 'DRIVE', tree, active), ['a=UPDATE|b=|c='])
-        self.assertEqual(self.lines(setup + ['bcols'], 'BCOLS', tree, active), ['a=UPDATE|c=LOST|b=DROP'])
+        self.assertEqual(self.lines(setup + ['bcols'], 'BCOLS', tree, active), ['a=UPDATE|c=KEEP|b=DROP'])
         self.assertEqual(self.lines(setup + ['delwhy a.elemod', 'delwhy b.elemod', 'delwhy c.elemod'], 'DELWHY',
                                     tree, active), ['MOD IN USE', 'IN USE: RESTART FIRST', 'MOD IN USE'])
         self.assertEqual(self.lines(setup + ['binfo 0', 'binfo 1'], 'INFO', tree, active),
-                         ['/mods~a.elemod~UPDATE AT NEXT RESTART', '/mods~c.elemod~PAYLOAD LOST: TABLE FULL'])
+                         ['/mods~a.elemod~UPDATE AT NEXT RESTART', '/mods~c.elemod'])
         self.assertEqual(self.lines(['boot b.elemod|b', 'open', 'delwhy b.elemod'], 'DELWHY', tree, active),
                          ['ok'])         # loaded, no payload kept: deletable as before
 

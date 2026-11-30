@@ -385,6 +385,7 @@ nothing loads.
 | 30 | `clash` | a site, copied block or claim clashes (DRIVE.md; detail: address) |
 | 31 | `std` | an event not in the core's `std` map |
 | 32 | `ids` | knob ids taken, none free |
+| 33 | `payloads` | the payload table is full (argument: its 64 entries; drive-loader-ar2 0.13) |
 
 When nothing is linked, the loader keeps why:
 
