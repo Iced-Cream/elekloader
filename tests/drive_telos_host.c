@@ -171,6 +171,35 @@ int dl_fs_write(dl_file *f, const void *buf, unsigned n)
     return 0;
 }
 void dl_fs_close(dl_file *f) { (void)f; }
+int dl_fs_read(dl_file *f, void *buf, unsigned n)
+{
+    struct hf *h = (struct hf *)f->raw;
+    unsigned k;
+    if (h->i < 0)
+        return -1;
+    k = fsn[h->i].n - h->at < n ? fsn[h->i].n - h->at : n;
+    memcpy(buf, fsn[h->i].data + h->at, k);
+    h->at += k;
+    return (int)k;
+}
+int dl_fs_mkdir(const char *p)
+{
+    const char *r = rel_of(p);
+    if (!r || find(r) >= 0)
+        return -1;
+    add(r, 1);
+    return 0;
+}
+s32 dl_read_active(char **text)
+{
+    int i = find("active");
+    *text = 0;
+    if (i < 0 || !fsn[i].n)
+        return 0;
+    *text = calloc(1, fsn[i].n + 1);
+    memcpy(*text, fsn[i].data, fsn[i].n);
+    return (s32)fsn[i].n;
+}
 
 int dl_list_dir(const char *rel, struct dl_ent *out, int max)
 {
@@ -194,6 +223,7 @@ int dl_list_dir(const char *rel, struct dl_ent *out, int max)
             strncpy(out[k].name, rest, DL_SEG_MAX);
             out[k].name[DL_SEG_MAX] = 0;
             out[k].dir = (unsigned char)fsn[i].dir;
+            out[k].size = fsn[i].dir ? 0 : (int)fsn[i].n;
         }
         k++;
     }
