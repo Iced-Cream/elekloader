@@ -78,7 +78,6 @@ struct file {                            /* a file the page knows: ticked, saved
     u8 checked;                          /* read and checked (crc, id, ver, file_code known) */
     u8 held;                             /* loaded with its payload in the table: in use (skip.h) */
     u8 pending;                          /* ... with an update waiting as <name>.new */
-    u8 lost;                             /* loaded, its payload lost to a full table */
     u8 big;                              /* larger than the live stage but not the +Drive area:
                                           * read for its size and CRC, and its pass 1 and layout
                                           * left to the next boot (STAGE.md) */
@@ -371,7 +370,7 @@ static void reason_line(const char *line, char *at, char *end, int code, u32 arg
         "TOO MANY NAMES", "OVER 256 MODS",
         /* 21 to 28: TELOS's (DL_SITES, DL_REGIONS), which this loader doesn't build with */
         "REFUSED", "REFUSED", "REFUSED", "REFUSED", "REFUSED", "REFUSED", "REFUSED", "REFUSED",
-        "NO STORAGE ROOM", "SITE", "EVENT NOT MAPPED"};
+        "NO STORAGE ROOM", "SITE", "EVENT NOT MAPPED", "KNOB IDS", "PAYLOAD TABLE FULL"};
     at = cat(at, end, code < (int)(sizeof what / sizeof what[0]) ? what[code] : "REFUSED");
     if (code == DL_R_STORE) {            /* always on two lines: the detail is the whole of it */
         store_line(cat(at, end, "\n"), end, d ? d : "");
@@ -459,18 +458,17 @@ static int save_active(void)
     return r;
 }
 
-/* a loaded file's payload marks (skip.h), under dl_lock: in use, lost, and an update pending for
+/* a loaded file's payload marks (skip.h), under dl_lock: in use, and an update pending for
  * one in use (one size read each, for the files in use alone, never for every listed file) */
 static void pay_marks(struct file *r)
 {
     char path[DL_PATH_MAX + 4];
     u32 k;
-    r->held = r->lost = r->pending = 0;
+    r->held = r->pending = 0;
     if (r->boot != DL_ST_LOADED)
         return;
     path_of(path, r->name);
     r->held = (u8)dl_payload_held(path, 0);
-    r->lost = (u8)dl_payload_lost_of(path);
     if (!r->held)
         return;
     k = dl_strlen(path);
@@ -1138,8 +1136,9 @@ static void publish_check(void)
  * Folders and "..": "(D)"; a folder with n ticked files below it "(n)" in its place (decided
  * 2026-11-09). Build: KEEP (loaded now, stays), ADD (loads at the next boot), DROP (loaded now,
  * gone after the next boot), "!" (the last boot refused it). From 0.2 a loaded mod in use with an
- * upload waiting for the next boot reads UPDATE in either list, and one whose payload found the
- * table full LOST in the build. -> 1 when the row also gets the saved
+ * upload waiting for the next boot reads UPDATE in either list. From 0.3 a mod whose payload the
+ * table has no room for is refused at boot (DL_R_PAYLOADS, "!"), so no loaded mod is without its
+ * payload (decided 2026-11-30). -> 1 when the row also gets the saved
  * data mark "*" (.store keeps data of the mod): drawn in a column of its own left of the widest
  * state word, so every row's "*" lines up; a parked mod not on the build has the "*" alone
  * (decided 2026-11-18, in place of the Rytm's PARK). */
@@ -1170,8 +1169,8 @@ static int row_column(int i, char *t, char *end)
             cat(t, end, "DROP");
         else if (r->boot != DL_ST_LOADED)
             cat(t, end, "ADD");
-        else                             /* a lost payload, then an update, before KEEP */
-            cat(t, end, r->lost ? "LOST" : r->pending ? "UPDATE" : "KEEP");
+        else                             /* an update before KEEP */
+            cat(t, end, r->pending ? "UPDATE" : "KEEP");
     }
     return star;
 }
@@ -1180,12 +1179,12 @@ static int row_column(int i, char *t, char *end)
  * while a build row shows it, so the column stays where it was otherwise */
 static int star_right(void)
 {
-    static const char *const words[] = {"KEEP", "ADD", "DROP", "!", "LOST", "UPDATE"};
-    int i, w, most = 0, n = 5;
-    for (i = 0; i < nbuild && n == 5; i++) {
+    static const char *const words[] = {"KEEP", "ADD", "DROP", "!", "UPDATE"};
+    int i, w, most = 0, n = 4;
+    for (i = 0; i < nbuild && n == 4; i++) {
         const struct file *r = &files[build_rows[i]];
-        if (r->on && r->boot == DL_ST_LOADED && !r->lost && r->pending)
-            n = 6;
+        if (r->on && r->boot == DL_ST_LOADED && r->pending)
+            n = 5;
     }
     for (i = 0; i < n; i++)
         if ((w = text_w(words[i])) > most)
@@ -1864,12 +1863,10 @@ static void info_text(const struct file *r, char *out, char *end)
     *at = 0;
 }
 
-/* INFO's last line for a loaded mod's payload (0.2): lost to a full table, or an update waiting */
+/* INFO's last line for a loaded mod's payload (0.2): an update waiting */
 static void pay_info(const struct file *r, char *out, char *end)
 {
-    if (r->lost)
-        cat(out + dl_strlen(out), end, "\nPAYLOAD LOST: TABLE FULL");
-    else if (r->pending)
+    if (r->pending)
         cat(out + dl_strlen(out), end, "\nUPDATE AT NEXT RESTART");
 }
 

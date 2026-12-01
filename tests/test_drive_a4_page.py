@@ -129,20 +129,20 @@ class Page(unittest.TestCase):
         return [line[len(tag) + 1:] for line in out if line.startswith(tag + ' ')]
 
     PAY = ['a.elemod', 'b.elemod', 'c.elemod', '@active=a.elemod', '@active=c.elemod', '@boot=a.elemod',
-           '@boot=b.elemod', '@boot=c.elemod', '@inuse=a.elemod', '@inuse=b.elemod', '@update=a.elemod',
-           '@lost=c.elemod']
+           '@boot=b.elemod', '@boot=c.elemod', '@inuse=a.elemod', '@inuse=b.elemod', '@update=a.elemod']
 
-    def test_files_in_use_show_their_update_and_lost_payload_and_refuse_delete(self):
+    def test_files_in_use_show_their_update_and_refuse_delete(self):
         """drive-loader-a4mk2 0.2, as the Rytm's 0.12: a loaded mod whose payload the table keeps is
-        in use. An upload over it waits as <name>.new (UPDATE in both lists, a line in INFO), one
-        whose payload found the table full reads LOST, and DELETE refuses a file in use even after
-        it left the saved build."""
+        in use. An upload over it waits as <name>.new (UPDATE in both lists, a line in INFO), and
+        DELETE refuses a file in use even after it left the saved build. No LOST state (0.3, decided
+        2026-11-30): a payload the table has no room for is a boot refusal, "!" with PAYLOAD TABLE
+        FULL."""
         self.assertEqual(self.run_lines('oc', 'C', *self.PAY), ['a.elemod=UPDATE|b.elemod=|c.elemod='])
-        self.assertEqual(self.run_lines('olyc', 'C', *self.PAY), ['a.elemod=UPDATE|c.elemod=LOST|b.elemod=DROP'])
+        self.assertEqual(self.run_lines('olyc', 'C', *self.PAY), ['a.elemod=UPDATE|c.elemod=KEEP|b.elemod=DROP'])
         self.assertEqual(self.run_lines('ow', 'W', *self.PAY),
                          ['a.elemod=MOD IN USE|c.elemod=MOD IN USE|b.elemod=IN USE: RESTART FIRST'])
         self.assertEqual(self.run_lines('olyi', 'I', *self.PAY),
-                         ['/mods~a.elemod~UPDATE AT NEXT RESTART', '/mods~c.elemod~PAYLOAD LOST: TABLE FULL',
+                         ['/mods~a.elemod~UPDATE AT NEXT RESTART', '/mods~c.elemod',
                           '/mods~b.elemod'])
         self.assertEqual(self.run_lines('ow', 'W', 'b.elemod', '@boot=b.elemod'), ['b.elemod=ok'])   # no payload kept
 

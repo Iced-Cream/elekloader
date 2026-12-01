@@ -32,6 +32,4 @@ entry. One request at a time: another meanwhile gets `S_BUSY`. While SET's check
 page's checks wait (`dl_telos_busy`); while the page saves, SET, DELETE, FORMAT and RESTART get
 `S_BUSY`; a SET that writes `/mods/active` bumps `dl_active_gen` and the page reads it again.
 
-Not yet: a payload the Drive payload table has no room for is still counted lost here
-(drive-loader-ar2 0.13 refuses it, code 33), and the hidden library (names listed twice or over
-31 bytes) waits for the Rytm's.
+Not yet: the hidden library (names listed twice or over 31 bytes) waits for the Rytm's.

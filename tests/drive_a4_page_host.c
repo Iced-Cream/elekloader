@@ -14,7 +14,7 @@
  * and /mods/.store's made-up content: "@park=ID" a mod with parked data, "@store=ID" one with
  * live data only. From 0.2: "@active=PATH" a line of /mods/active, "@boot=PATH" the last boot
  * loaded PATH, "@inuse=PATH" the Drive payload table keeps its payload (skip.h dl_payload_held),
- * "@lost=PATH" its payload found the table full, "@update=PATH" PATH.new waits for the next boot;
+ * "@update=PATH" PATH.new waits for the next boot;
  * and the script's c (each list row's right-hand column, "C" line), w (DELETE's refusal of each
  * file, "W" line), i (INFO with its payload line on each build row, "I" lines). From 0.3 the
  * script's G: TELOS's SET wrote /mods/active, with b.elemod added (telos.c bumps dl_active_gen). */
@@ -181,8 +181,8 @@ int dl_list_dir(const char *rel, struct dl_ent *out, int max)
 }
 
 /* the Drive payload table's answers and the pending updates, by path below DL_DIR */
-static char inuse[8][DL_NAME_MAX + 1], lostp[8][DL_NAME_MAX + 1], updates[8][DL_NAME_MAX + 1];
-static int ninuse, nlost, nupdates;
+static char inuse[8][DL_NAME_MAX + 1], updates[8][DL_NAME_MAX + 1];
+static int ninuse, nupdates;
 static int named(char (*v)[DL_NAME_MAX + 1], int n, const char *rel)
 {
     int i;
@@ -192,7 +192,6 @@ static int named(char (*v)[DL_NAME_MAX + 1], int n, const char *rel)
     return 0;
 }
 int dl_payload_held(const char *path, int dir) { return !dir && named(inuse, ninuse, rel_of(path)); }
-int dl_payload_lost_of(const char *path) { return named(lostp, nlost, rel_of(path)); }
 
 int dl_fs_file_size(const char *path)
 {
@@ -442,10 +441,6 @@ int main(int argc, char **argv)
         }
         if (!strncmp(argv[i], "@inuse=", 7) && ninuse < 8) {
             snprintf(inuse[ninuse++], sizeof inuse[0], "%s", argv[i] + 7);
-            continue;
-        }
-        if (!strncmp(argv[i], "@lost=", 6) && nlost < 8) {
-            snprintf(lostp[nlost++], sizeof lostp[0], "%s", argv[i] + 6);
             continue;
         }
         if (!strncmp(argv[i], "@update=", 8) && nupdates < 8) {

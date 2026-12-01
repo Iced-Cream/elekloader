@@ -55,7 +55,7 @@ int dl_payload_held(const char *path, int dir)
     return 0;
 }
 unsigned dl_payload_status_size(void) { return 32; }
-char *dl_payload_status(char *at, char *end) { return cat(at, end, "payloads: 1 kept, 0 lost\n"); }
+char *dl_payload_status(char *at, char *end) { return cat(at, end, "payloads: 1 kept\n"); }
 
 const unsigned char core_desc[16];
 int dl_list_inv(void) { return 0; }
@@ -352,7 +352,7 @@ int main(void)
         CHECK(mv("use", "used") && !strcmp(mv("use", "used"), IN_USE), "... and of a folder holding it");
         CHECK(dl_fs_file_size(held1) == 4000, "... and it is still there");
         status_text();
-        CHECK(strstr(dl_status_text, "payloads: 1 kept, 0 lost\n") != 0, ".status carries the table's lines");
+        CHECK(strstr(dl_status_text, "payloads: 1 kept\n") != 0, ".status carries the table's lines");
         held_paths[0] = 0;                /* the next boot swapped it in: an upload saves over it */
         CHECK(upload("use/p.elemod", 7000, 12, &why) == 0 && dl_fs_file_size(nw) < 0,
               "not in use, an upload saves over the file and drops a stale .new");
