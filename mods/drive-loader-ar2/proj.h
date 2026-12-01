@@ -23,10 +23,13 @@
 #define PJ_FORMAT 1
 
 /* ---- the entry: DL_DIR/.projects/sNNN ------------------------------------------------------
- * +0 "DLPJ", u16 format 1, u8 slot, u8 0, +8 u32 the layout ID, +12 u32 CRC-32 of the file with this
- * word 0, +16 the list: /mods/active's lines ("<name> <crc>\n"). */
+ * +0 "DLPJ", u16 format 1, u8 slot, u8 flags, +8 u32 the layout ID, +12 u32 CRC-32 of the file with
+ * this word 0, +16 the list: /mods/active's lines ("<name> <crc>\n"). PJ_IMAGE: no list, only the
+ * layout the slot's image carries, kept so the sweep leaves its file. */
+#define PJ_IMAGE 1
 struct pj_entry {
     u8 slot;
+    u8 flags;
     u32 layout;
     int n;                               /* lines */
     struct dl_choice *list;              /* from the heap (pj_entry_free) */

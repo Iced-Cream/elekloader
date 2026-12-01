@@ -21,10 +21,13 @@ def _seal(raw):
     return bytes(raw)
 
 
-def entry_encode(slot, layout, lines):
+IMAGE = 1                                                      # an image record: no list
+
+
+def entry_encode(slot, layout, lines, flags=0):
     """lines: [(name, crc)] -> sNNN's bytes"""
     text = ''.join('%s %08x\n' % (n, c) for n, c in lines).encode()
-    raw = bytearray(b'DLPJ' + struct.pack('>HBBII', 1, slot, 0, layout, 0) + text)
+    raw = bytearray(b'DLPJ' + struct.pack('>HBBII', 1, slot, flags, layout, 0) + text)
     return _seal(raw)
 
 

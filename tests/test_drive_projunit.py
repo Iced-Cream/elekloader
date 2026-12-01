@@ -13,7 +13,9 @@ for the computer by tests/drive_projunit_host.c over a made-up ekFS and core:
   today with the guard off; a stale entry (an image of another layout) goes;
 - the converter (ev_store_adopt): an item of a known layout gets its fields at the live places, and
   only those bits are set; an unknown one is left alone;
-- the sweep: a layout file no entry names goes, L0 and the live one stay;
+- image records: a load of a known layout's image with no entry (or a stale one) keeps a record of the
+  layout, a guarded SAVE AS copies it, and the sweep keeps every layout an entry or a record names;
+- the sweep: a layout file no entry or record names goes, L0 and the live one stay;
 - FORGET DATA: a new ID, the live slot's entry and layout file follow, the old layout file stays for
   the other slot.
 
@@ -141,6 +143,22 @@ class Unit(unittest.TestCase):
         self.assertEqual(out[1], "LIVE ab00000000b400")    # amt at 40..45; the other handler's byte stays
         self.assertEqual(out[2], "LIVE 0000000000b400")    # an ancestor's ID
         self.assertEqual(out[3:5], ["LIVE 00000000000000"] * 2)   # unknown; another generation
+
+    def test_image_records(self):
+        stale = pm.entry_encode(6, 0x1111, RUN)                   # Transfer put an OLD image in slot 6
+        files = [(".projects/s006", stale), (".projects/L00002222", ds.encode(OLD)),
+                 (".projects/legacy", b"00001111\n"), (".projects/known", pm.known_index([LIVE, OLD]))]
+        out = self.ask("boot", "core 6 0x2222", "load", "key no", "cat .projects/s006",
+                       "core 30 0x2000", "load", "key no", "cat .projects/s030",
+                       "save %d 31" % OTHER, "cat .projects/s031",
+                       "core 40 0x1111", "load", "cat .projects/s040",
+                       "slot 1 30 0", "slot 1 31 0", "ticks 130", "ls", files=files)
+        rec = lambda slot, lay: "CAT " + pm.entry_encode(slot, lay, [], pm.IMAGE).hex()
+        self.assertEqual(out[1:4], ["ASK 1 guarded=0", "ASK 0 guarded=1", rec(6, 0x2222)])
+        self.assertEqual(out[4:7], ["ASK 1 guarded=1", "ASK 0 guarded=1", rec(30, 0x2222)])   # an ancestor
+        self.assertEqual(out[7], rec(31, 0x2222))                 # the guarded SAVE AS copy
+        self.assertEqual(out[8:10], ["ASK 0 guarded=0", rec(40, 0x1111)])
+        self.assertEqual(out[10], "LS L00001111 L00002222 known legacy s006 s040")   # slot 6 keeps 2222
 
     def test_sweep_and_forget(self):
         e5 = pm.entry_encode(5, 0x2222, RUN)

@@ -25,8 +25,10 @@ The allocator is unchanged; what changes is which files hold its input.
   only; `elekloader.patch --drive-store .store --drive-units .units` keeps
   their codes and CCs free.
 - **`/mods/.projects/`** is hidden, as `.lib` is: `sNNN` a slot's entry
-  (`DLPJ`, u16 format 1, u8 slot, u8 0, u32 layout ID, u32 CRC-32 of the file
-  with this word 0, then `/mods/active`'s lines); `Lxxxxxxxx` a layout's
+  (`DLPJ`, u16 format 1, u8 slot, u8 flags, u32 layout ID, u32 CRC-32 of the
+  file with this word 0, then `/mods/active`'s lines), or with flag 1 an image
+  record (no lines: the layout the slot's image carries, see "The slots' map");
+  `Lxxxxxxxx` a layout's
   `.store` bytes, by its ID in hex, shared by every slot naming it;
   `known`, the converter's index (`DLKN`, u16 format 1, u16 count, u32 size,
   u32 CRC, then per layout its ID, flashed ID, ancestors, sound and kit
@@ -55,7 +57,10 @@ After the link writes `.store` and `.units` (`pj_boot`, from `boot.c`):
 - **The guard.** `core_store_guard_auto(1)`: core guards by itself any load whose layout isn't the
   live one or an ancestor of it, the boot's own load too.
 - **The slots' map.** One entry a tick is read in the background. Once all 128 are read, layout
-  files no entry names go, except L0 and the live layout, and leave `known`.
+  files no entry or image record names go, except L0 and the live layout, and leave `known`
+  (decided 2026-12-01: a layout a project image still uses stays). The loader learns an image's
+  layout only when it loads or saves the slot: a slot Transfer wrote keeps its layout file from
+  its first load on, and until then only while another slot names it.
 
 Per-project mode needs a boot that linked normally (no skip) and placed +Drive storage.
 
@@ -66,11 +71,13 @@ At the tick after `ev_project` (a load), with the slot and the image's layout ID
 | case | what happens |
 |---|---|
 | entry whose layout doesn't read the image (Transfer or SysEx wrote the slot) | the entry goes; as no entry |
+| image record | as no entry |
 | entry, its layout live (or an ancestor of the live one) and its list the running one | nothing; the guard off |
 | the boot's own load, entry layout live, list different | nothing (S3) |
 | entry, anything else | LOAD PROJECT MODS? with the list's lines; MOD DATA: RESTART TO LOAD when only the layout differs |
-| no entry, the image's ID a known layout's (or its ancestor's), not live | LOAD SAVED MOD DATA? |
-| no entry, the image's ID live, unknown or 0 | nothing; the guard off, so it loads as today |
+| no entry, the image's ID a known layout's (or its ancestor's), not live | LOAD SAVED MOD DATA?; an image record of that layout |
+| no entry, the image's ID live | nothing; the guard off; an image record of the live layout |
+| no entry, the image's ID unknown or 0 | nothing; the guard off, so it loads as today |
 | CREATE NEW | nothing |
 
 The list's symbols are TELOS's: `+` on, `-` off, `~` the project's version of a running mod, `?` not
@@ -99,9 +106,9 @@ that didn't fail:
 |---|---|
 | SAVE PROJECT, SAVE PROJECT AS, a new project's first save, not guarded | the running list and the live layout; its layout file written and indexed when new |
 | SAVE PROJECT, guarded | unchanged |
-| SAVE PROJECT AS, guarded | a copy of the source slot's entry (core copies its mod bytes) |
+| SAVE PROJECT AS, guarded | a copy of the source slot's entry or image record (core copies its mod bytes) |
 | CLEAR, INIT | removed |
-| PASTE | a copy of the copied slot's entry; removed when core doesn't know the source |
+| PASTE | a copy of the copied slot's entry or record; removed when core doesn't know the source |
 
 The running list is the boot's set, so an entry records what runs, not what LOAD TO BUILD or TELOS
 SET saved since.
@@ -124,4 +131,4 @@ guard, converter, the pasted slot's source), so a change of that API changes onl
 `js/test/drivestore.test.ts` the port) and
 `tests/test_drive_projunit.py` (the unit's half over a made-up ekFS and core,
 `tests/drive_projunit_host.c`: migration, saves, slot events, prompts, YES and NO, stale entries,
-the converter, the sweep, FORGET DATA).
+the converter, image records, the sweep, FORGET DATA).

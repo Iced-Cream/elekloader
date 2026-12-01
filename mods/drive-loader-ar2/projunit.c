@@ -190,7 +190,7 @@ static void layout_put(u32 id, const u8 *lay, u32 n)
         known_add(lay, n);
 }
 
-/* ---- the slots' layouts (each entry's ID, for the sweep) ------------------------------------------ */
+/* ---- the slots' layouts (each entry's or image record's ID, for the sweep) ------------------------ */
 #define SLOT_UNREAD 0xFFFFFFFFu
 static u32 slot_layout[PJ_SLOTS];        /* 0 no entry, SLOT_UNREAD before the scan reaches it */
 static int scan_at;                      /* the next slot the background reads, PJ_SLOTS when done */
@@ -222,13 +222,14 @@ static void entry_remove(int slot)
     slot_layout[slot] = 0;
 }
 
-static void entry_write(int slot, u32 layout, const struct dl_choice *list, int n)
+static void entry_write(int slot, u32 layout, const struct dl_choice *list, int n, u8 flags)
 {
     struct pj_entry e;
     char name[16];
     u8 *p;
     u32 len;
     e.slot = (u8)slot;
+    e.flags = flags;
     e.layout = layout;
     e.list = (struct dl_choice *)list;
     e.n = n;
@@ -244,7 +245,17 @@ static void entry_write(int slot, u32 layout, const struct dl_choice *list, int 
     dl_free(p);
 }
 
-/* the layout files no entry names go, but L0 and the live one (S5), and leave the index */
+/* the slot's image carries layout (a known one's ID), and no entry with a list names it: an image
+ * record keeps its file through the sweep (Transfer wrote the slot, or a guarded SAVE AS copied one) */
+static void image_write(int slot, u32 layout)
+{
+    if (layout == live_id)
+        layout_put(live_id, live_lay, live_lay_n);
+    entry_write(slot, layout, 0, 0, PJ_IMAGE);
+}
+
+/* the layout files no entry or image record names go, but L0 and the live one (S5), and leave the
+ * index */
 static void sweep(void)
 {
     struct dl_ent *ents;
@@ -575,7 +586,11 @@ static void on_load(void)
     }
     if (slot >= 0 && slot < PJ_SLOTS)
         slot_layout[slot] = has ? e.layout : 0;
-    if (has) {
+    if (has && e.flags & PJ_IMAGE) {     /* an image record: the image's layout is kept already */
+        pj_entry_free(&e);
+        has = 2;
+    }
+    if (has == 1) {
         int same = pj_same_list(e.list, e.n, run, nrun);
         if (is_live(e.layout) && (same || boot)) {
             if (PJ_GUARDED())
@@ -595,6 +610,8 @@ static void on_load(void)
         return;
     }
     lay = is_live(img) ? 0 : known_of(img);
+    if (!has && slot >= 0 && slot < PJ_SLOTS && (lay || (img && is_live(img))))
+        image_write(slot, lay ? lay : live_id);
     if (lay) {
         ask_slot = slot;
         ask_layout = lay;
@@ -658,14 +675,14 @@ static void live_entry(int slot)
     int nrun;
     run = run_list(&nrun);
     layout_put(live_id, live_lay, live_lay_n);
-    entry_write(slot, live_id, run, nrun);
+    entry_write(slot, live_id, run, nrun, 0);
 }
 
 static void copy_entry(int from, int to)
 {
     struct pj_entry e;
     if (from >= 0 && from < PJ_SLOTS && from != to && !entry_read(from, &e)) {
-        entry_write(to, e.layout, e.list, e.n);
+        entry_write(to, e.layout, e.list, e.n, e.flags);
         pj_entry_free(&e);
     } else if (from != to)
         entry_remove(to);

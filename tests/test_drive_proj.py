@@ -82,6 +82,12 @@ class Entry(Host):
         self.assertEqual(self.ask("decode " + bytes(bad).hex())[0], "BAD")
         self.assertEqual(self.ask("decode " + pm.entry_encode(3, 1, []).hex())[0], "3 1 0")
 
+    def test_image_record(self):
+        rec = pm.entry_encode(9, 0x2222, [], pm.IMAGE)
+        self.assertEqual(self.ask("encode %d 0x2222 0" % (9 | pm.IMAGE << 8))[0], rec.hex())
+        self.assertEqual(self.ask("decode " + rec.hex())[0], "%d 8738 0" % (9 | pm.IMAGE << 8))
+        self.assertEqual(self.ask("decode " + pm.entry_encode(9, 0x2222, [], 2).hex())[0], "BAD")   # unknown flag
+
 
 class Known(Host):
     A = layout(0xa, [F('duck', 'amt', 50, 6), F('duck', 'k', 60, 4, 'kit', init=3)], [F('old', 'p', 40, 8)],

@@ -58,6 +58,7 @@ u8 *pj_entry_encode(const struct pj_entry *e, u32 *len)
     dl_memcpy(p, "DLPJ", 4);
     dl_wr16(p + 4, PJ_FORMAT);
     p[6] = e->slot;
+    p[7] = e->flags;
     dl_wr32(p + 8, e->layout);
     at = p + 16;
     for (i = 0; i < (u32)e->n; i++) {
@@ -79,12 +80,13 @@ int pj_entry_decode(const u8 *p, u32 len, struct pj_entry *e)
     int n;
     dl_memset(e, 0, sizeof *e);
     if (!p || len < 16 || p[0] != 'D' || p[1] != 'L' || p[2] != 'P' || p[3] != 'J' || dl_rd16(p + 4) != PJ_FORMAT
-        || p[6] >= PJ_SLOTS || crc_with_zero(p, len) != dl_rd32(p + 12))
+        || p[6] >= PJ_SLOTS || p[7] & ~PJ_IMAGE || crc_with_zero(p, len) != dl_rd32(p + 12))
         return -1;
     n = dl_parse_active((const char *)p + 16, len - 16, 0);
     if (n < 0)
         return -1;
     e->slot = p[6];
+    e->flags = p[7];
     e->layout = dl_rd32(p + 8);
     if (n) {
         e->list = dl_alloc((u32)n * sizeof *e->list);

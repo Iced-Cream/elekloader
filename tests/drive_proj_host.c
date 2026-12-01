@@ -2,8 +2,8 @@
 /* mods/drive-loader-ar2/proj.c's pure half (per-project mods, proj.h) on the computer, for
  * tests/test_drive_proj.py. One request a line on stdin, one answer a line on stdout:
  *
- *   encode SLOT LAYOUT N (NAME CRC)...       -> the entry's bytes, hex
- *   decode HEX                               -> SLOT LAYOUT N (NAME CRC)..., or BAD
+ *   encode SLOT LAYOUT N (NAME CRC)...       -> the entry's bytes, hex (SLOT | flags << 8)
+ *   decode HEX                               -> SLOT LAYOUT N (NAME CRC)..., or BAD (the same SLOT)
  *   add INDEX|- LAY                          -> the index with LAY's record, hex (BAD for none)
  *   drop INDEX ID                            -> the index without ID, hex
  *   count INDEX                              -> the layouts, or -1
@@ -90,9 +90,12 @@ int main(void)
         char *w = next();
         if (!strcmp(w, "encode")) {
             struct pj_entry e;
+            int i;
             u32 n;
             u8 *p;
-            e.slot = (u8)strtol(next(), 0, 0);
+            i = (int)strtol(next(), 0, 0);
+            e.slot = (u8)i;
+            e.flags = (u8)(i >> 8);
             e.layout = (u32)strtoul(next(), 0, 0);
             e.n = lines(&e.list);
             p = pj_entry_encode(&e, &n);
@@ -107,7 +110,7 @@ int main(void)
             if (pj_entry_decode(p, n, &e))
                 printf("BAD\n");
             else {
-                printf("%u %u %d", e.slot, e.layout, e.n);
+                printf("%u %u %d", e.slot | e.flags << 8, e.layout, e.n);
                 for (i = 0; i < e.n; i++)
                     printf(" %s %08x", e.list[i].name, e.list[i].crc);
                 printf("\n");
