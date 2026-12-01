@@ -10,6 +10,7 @@
 #include "fs.h"
 #include "dstore.h"
 #include "skip.h"
+#include "lib.h"
 
 #define EMMC_ERROR (*(volatile u32 *)0x419ae2c0)     /* 0 = the eMMC came up */
 #define EKFS_MOUNT (*(volatile u32 *)0x419ae2bc)     /* 0 = ekFS is mounted */
@@ -532,6 +533,12 @@ static void boot(void)
         remove_file(".armed");
         dl_skip_reason = DL_SKIP_ARMED;
         return;
+    }
+    if (dl_list_dir("", 0, 0) > 2) {     /* the library's housekeeping (lib.h), guarded as the link
+                                          * is: a fault in it skips the next boot's, once */
+        write_armed();
+        dl_lib_boot();
+        remove_file(".armed");
     }
     t_checks = DTCN0;
     len = dl_read_active(&active);

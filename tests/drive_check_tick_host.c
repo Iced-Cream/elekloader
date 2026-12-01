@@ -48,6 +48,7 @@ int dl_list_dir(const char *rel, struct dl_ent *out, int max)
         if (out && k < max) {
             snprintf(out[k].name, sizeof out[k].name, "~T DL-%03d.elemod", i + 1);
             out[k].dir = 0;
+            out[k].size = 4;             /* a pointer of the library (lib.h): its size alone tells it */
         }
         k++;
     }

@@ -4,7 +4,8 @@
  * host's cc and drives it. The FCR emulator run (2026-11-09) drew one mod three times in VIEW
  * BUILD after the page had changed folder: read_folder gave build_rows new, zeroed memory and
  * only some of its callers made the build list again.
- * stdin: the +Drive's DL_DIR as paths below it, one a line (a folder ends in "/"), then "--",
+ * stdin: the +Drive's DL_DIR as paths below it, one a line (a folder ends in "/"; "PATH@" a
+ * pointer of the library to the entry of its own name, "PATH@NAME" one to .lib/NAME, lib.h), then "--",
  * then the saved build (/mods/active's names, in order), one a line, then "--", then requests:
  *   open REL      the page opens the folder REL ("" DL_DIR itself), as go() and the opening do
  *   mv FROM|TO    a move over USB (route.c move: the tree changes, dl_move_from/to are set),
@@ -80,15 +81,52 @@ int dl_list_dir(const char *rel, struct dl_ent *out, int max)
         if (!*rest || (slash && slash[1]))
             continue;
         if (out && k < max) {
-            size_t n = slash ? (size_t)(slash - rest) : strlen(rest);
+            const char *at = strchr(rest, '@');
+            size_t n = slash ? (size_t)(slash - rest) : at ? (size_t)(at - rest) : strlen(rest);
             memcpy(out[k].name, rest, n);
             out[k].name[n] = 0;
             out[k].dir = slash != 0;
+            out[k].size = slash ? 0 : at ? 4 + (int)strlen(at + 1) : 100;
         }
         k++;
     }
     return out ? (k < max ? k : max) : k;
 }
+
+/* a pointer's "@" part, for a path DL_DIR "/" rel, or 0 */
+static const char *ptr_of(const char *path)
+{
+    size_t d = strlen(DL_DIR "/"), k;
+    int i;
+    if (strncmp(path, DL_DIR "/", d))
+        return 0;
+    path += d;
+    k = strlen(path);
+    for (i = 0; i < ntree; i++)
+        if (!strncmp(tree[i], path, k) && tree[i][k] == '@')
+            return tree[i] + k + 1;
+    return 0;
+}
+static char ptr_data[DL_PTR_MAX + 1];
+int dl_fs_open(dl_file *f, const char *path, int write)
+{
+    const char *p = ptr_of(path);
+    (void)f;
+    if (write || !p)
+        return -1;
+    snprintf(ptr_data, sizeof ptr_data, "LIB:%s", p);
+    return 0;
+}
+int dl_fs_read(dl_file *f, void *buf, unsigned n)
+{
+    unsigned k = (unsigned)strlen(ptr_data);
+    (void)f;
+    if (n > k)
+        n = k;
+    memcpy(buf, ptr_data, n);
+    return (int)n;
+}
+void dl_fs_close(dl_file *f) { (void)f; }
 
 static int locked, guard_off, kept;
 void dl_lock(void) { locked++; }
@@ -116,11 +154,15 @@ static int listed(char (*v)[DL_NAME_MAX + 2], int n, const char *path, const cha
     return 0;
 }
 int dl_payload_held(const char *path, int dir) { return !dir && listed(inuse, ninuse, path, ""); }
+static const char *ptr_of(const char *path);
 int dl_fs_file_size(const char *path)
 {
     size_t k = strlen(path);
+    const char *p;
     if (k > 4 && !strcmp(path + k - 4, DL_NEW))
         return listed(updates, nupdates, path, DL_NEW) ? 100 : -1;
+    if ((p = ptr_of(path)) != 0)
+        return 4 + (int)strlen(p);
     return 100;
 }
 void *dl_alloc(u32 n) { return calloc(1, n ? n : 1); }   /* zeroed, as boot.c's */

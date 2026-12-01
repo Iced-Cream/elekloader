@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* drive-loader-ar2 0.13: TELOS's SysEx transfer on the Rytm's /mods (TELOS.md).
+/* drive-loader-ar2 0.14: TELOS's SysEx transfer on the Rytm's /mods (TELOS.md).
  *
  * The other boxes' TELOS (telos's upload.c) answers tools/telos.py and the web view over SysEx:
  *
@@ -7,12 +7,11 @@
  *   reply    F0 7D 54 4C <cmd | 0x40> <seq> <status, then the reply's body, 7-bit groups> F7
  *
  * Here the same commands map onto /mods; the Data router's /mods route stays as it is. The
- * computer sees a flat list of mods (decision 4): every .elemod file below DL_DIR, to DL_DEPTH
- * folders deep, by its file name. Until the hidden library (work order step 2) makes the names
- * unique, a name met twice lists once, the first in the walk (DL_DIR's files, then its folders'
- * in listing order), and SET and DELETE act on that one; a name longer than TELOS's 31 bytes
- * isn't listed. Uploads go to `transfers/` at the top of DL_DIR (made when missing), or over the
- * listed file of the same name, wherever it is (decision 23: a same-name upload replaces it).
+ * computer sees a flat list of mods (decision 4): the hidden library's entries, DL_DIR "/" DL_LIB
+ * (lib.h, LIBRARY.md), by file name, so each name lists once; a name longer than TELOS's 31 bytes
+ * isn't listed. An upload goes to the library entry of its name: a new one gets a pointer in
+ * `transfers/` at the top of DL_DIR (made when missing; <name>-2 .. -99 when that name is
+ * another entry's there), and one already there is replaced with its pointers kept (decision 23).
  *
  *   01 INFO     -> u8 protocol 1, u8 store 1, u16 entries, u16 most (256), u32 sectors, u32 free,
  *                  u32 largest (each the live stage in 512-byte sectors: the largest upload the
@@ -27,8 +26,9 @@
  *   06 SET      u8 on, name: the MODS page's check (dl_check) on /mods/active with the file added
  *               (its CRC now) or left out; written only when every mod in it would load, else
  *               S_NO_FIT with the first refusal (decision 8)
- *   07 DELETE   name: refused (S_IN_USE) while the file is in /mods/active or in use; saved data
- *               stays parked (FORGET DATA is the page's) (decision 3)
+ *   07 DELETE   name: refused (S_IN_USE) while the entry is in /mods/active or in use; else every
+ *               pointer naming it, the entry and its <name>.new go; saved data stays parked
+ *               (FORGET DATA is the page's) (decision 3)
  *   08 RESTART  the reply, then APPLY & RESTART's restart: the working project kept, the crash
  *               guard off, core_restart (decision 9)
  *   09 ABORT    drops an upload in progress
@@ -50,6 +50,7 @@
 #include "dl.h"
 #include "fs.h"
 #include "skip.h"
+#include "lib.h"
 #ifndef DL_HOST
 #include <analog-rytm-mk2/system.h>
 #include <analog-rytm-mk2/moments.h>
@@ -245,16 +246,12 @@ static int ix_find(const char *name)
     return -1;
 }
 
-/* one folder of the walk, under dl_lock: its .elemod files to the list, its folders (above
- * DL_DEPTH) to the walk. -> 0, or -1 for no memory */
+/* the library (lib.h), under dl_lock: its entries to the list, each once by construction (decision
+ * 23). -> 0, or -1 for no memory */
 static int ix_folder(const char *rel)
 {
     struct dl_ent *ents;
-    int n, i, depth = 0;
-    const char *p;
-    for (p = rel; *p; p++)
-        depth += *p == '/';
-    depth += rel[0] != 0;
+    int n, i;
     n = dl_list_dir(rel, 0, 0);
     ents = dl_alloc((u32)(n > 0 ? n : 1) * sizeof *ents);
     if (!ents)
@@ -264,16 +261,9 @@ static int ix_folder(const char *rel)
         u32 lr = dl_strlen(rel), ln = dl_strlen(ents[i].name);
         if (ents[i].name[0] == '.' || ents[i].name[0] == ' ' || lr + 1 + ln > DL_NAME_MAX)
             continue;
-        if (ents[i].dir) {
-            if (depth < DL_DEPTH && ntodo < TL_MAX) {
-                char *t = todo[ntodo++];
-                t[0] = 0;
-                if (lr)
-                    cat(cat(t, t + DL_NAME_MAX + 1, rel), t + DL_NAME_MAX + 1, "/");
-                cat(t + dl_strlen(t), t + DL_NAME_MAX + 1, ents[i].name);
-            }
-        } else if (ends_elemod(ents[i].name) && ln < TL_NAME && nix < TL_MAX
-                   && ix_find(ents[i].name) < 0) {
+        if (ents[i].dir)
+            continue;
+        if (ends_elemod(ents[i].name) && ln < TL_NAME && nix < TL_MAX && ix_find(ents[i].name) < 0) {
             struct tl_ent *e = &ix[nix++];
             dl_memset(e, 0, sizeof *e);
             if (lr)
@@ -352,7 +342,7 @@ static int ix_step(void)
         }
         ix_gen = dl_fs_gen;
         ix_agen = dl_active_gen;
-        todo[0][0] = 0;
+        cat(todo[0], todo[0] + DL_NAME_MAX + 1, DL_LIB);
         ntodo = 1;
         return 0;
     }
@@ -393,10 +383,44 @@ static int ix_step(void)
 static struct {
     volatile u8 active;
     u8 on;
-    char rel[DL_NAME_MAX + 1];           /* where it goes, below DL_DIR */
+    char rel[DL_NAME_MAX + 1];           /* the library entry it goes to, below DL_DIR */
+    char link[DL_NAME_MAX + 1];          /* a new entry's pointer in TL_TRANSFERS, or "" */
     u32 size, crc, next;
     volatile unsigned idle;              /* ticks since the last DATA */
 } up;
+
+/* a new entry's pointer: TL_TRANSFERS "/" name, or name-2 .. name-99 when that name is taken
+ * there (by another entry's pointer). -> 0, -1 */
+static int transfer_link(const char *name, char *out)
+{
+    char path[DL_PATH_MAX];
+    u32 n = dl_strlen(name) - 7;
+    int k, r;
+    for (k = 1; k <= DL_LIB_DUPS; k++) {
+        char *at, *end = out + DL_NAME_MAX + 1;
+        out[0] = 0;
+        at = cat(cat(out, end, TL_TRANSFERS), end, "/");
+        if ((u32)(end - at) <= n + 11)
+            return -1;
+        dl_memcpy(at, name, n);
+        at += n;
+        if (k > 1) {
+            *at++ = '-';
+            if (k >= 10)
+                *at++ = (char)('0' + k / 10);
+            *at++ = (char)('0' + k % 10);
+        }
+        *at = 0;
+        cat(at, end, ".elemod");
+        path_of(path, out);
+        dl_lock();
+        r = dl_fs_file_size(path);
+        dl_unlock();
+        if (r < 0)
+            return 0;
+    }
+    return -1;
+}
 
 /* an upload given up: the stage back */
 static void up_drop(void)
@@ -876,11 +900,13 @@ static void carry_out(void)
             return;
         }
         dl_memset(up.rel, 0, sizeof up.rel);
-        if (k >= 0)
-            cat(up.rel, up.rel + sizeof up.rel, ix[k].rel);     /* replaces it where it is (decision 23) */
-        else
-            cat(cat(cat(up.rel, up.rel + sizeof up.rel, TL_TRANSFERS), up.rel + sizeof up.rel, "/"),
-                up.rel + sizeof up.rel, name);
+        dl_memset(up.link, 0, sizeof up.link);
+        cat(cat(up.rel, up.rel + sizeof up.rel, DL_LIB "/"), up.rel + sizeof up.rel, name);
+        if (k < 0 && transfer_link(name, up.link)) {   /* a new entry: its pointer in transfers */
+            dl_staging_give();
+            answer(S_DIR_FULL, 0, 0);
+            return;
+        }                                /* a same-name entry is replaced, its links kept (decision 23) */
         up.size = size;
         up.crc = rd32(pend.req + 4);
         up.on = pend.req[8] != 0;
@@ -918,17 +944,11 @@ static void carry_out(void)
             answer(S_IN_USE, 0, 0);
             return;
         }
-        {
-            char path[DL_PATH_MAX], nw[DL_PATH_MAX];
-            path_of(path, ix[k].rel);
-            cat(cat(nw, nw + sizeof nw, path), nw + sizeof nw, DL_NEW);
-            dl_lock();
-            s = dl_fs_delete(path);
-            dl_fs_delete(nw);            /* an update left from before goes with it */
-            dl_fs_gen++;
-            dl_unlock();
-            answer(s ? S_WRITE : S_OK, 0, 0);
-        }
+        dl_lock();                       /* every pointer, then the entry and its update (decision 23) */
+        s = dl_lib_links(ix[k].rel, 0, 1) < 0 ? -1 : dl_lib_drop(ix[k].rel);
+        dl_fs_gen++;
+        dl_unlock();
+        answer(s ? S_WRITE : S_OK, 0, 0);
         return;
     }
     }
@@ -1044,6 +1064,8 @@ static int end_upload(void)
     }
     c = dl_crc32(dl_stage_at, up.size);
     r = c != up.crc ? -1 : dl_commit_file(up.rel, dl_stage_at, up.size, &pending);
+    if (!r && up.link[0] && dl_lib_put(up.link, up.rel))
+        r = 4;                           /* saved, but no pointer: the next boot's sweep removes it */
     up.active = 0;
     dl_unlock();
     dl_staging_give();

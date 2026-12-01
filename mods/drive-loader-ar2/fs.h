@@ -57,6 +57,7 @@ void dl_fs_seek(dl_file *f, unsigned at);
 struct dl_ent {
     char name[DL_SEG_MAX + 1];
     unsigned char dir;                   /* a folder */
+    int size;                            /* a file's data size from its node (no open), or <= 0 unknown */
 };
 /* the entries of DL_DIR "/" rel (rel "" for DL_DIR itself), folders and files, without "." and
  * ".." and without a name past DL_SEG_MAX, up to max; out == 0 gives the folder's entry count, an
