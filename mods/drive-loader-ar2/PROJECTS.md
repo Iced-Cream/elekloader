@@ -89,9 +89,10 @@ CRC, as `/mods/active` names it.
   `.projects/after`, then restarts as APPLY & RESTART does (2 s, the working project kept, the
   crash guard off, `core_restart`). The kept working project carries the layout that ran before:
   a guarded load kept the project's own bytes and ID, an unguarded one the live layout's, which
-  the next boot's layout reads when the link keeps it as an ancestor (a link that repacks a scope
-  doesn't, and the project then asks LOAD SAVED MOD DATA?). That boot's load of the slot keeps
-  its entry. If it finds lines still missing (`?`, `!`) or refused by the boot (`E<code>`), a box
+  the next boot's layout keeps as an ancestor. A link that repacks a scope keeps the ancestor and
+  bumps that scope's generation: sounds and kits then convert through `ev_store_adopt`, and the
+  other scopes' fields there read as zero, as after any repack (docs/DRIVE.md). That boot's load
+  of the slot keeps its entry. If it finds lines still missing (`?`, `!`) or refused by the boot (`E<code>`), a box
   lists them once.
 - **NO** keeps the running mods and turns core's guard on: the project's saved mod data stays as
   saved through its saves. The MODS page opens with `PROJECT MODS NOT LOADED` over `SAVES KEEP ITS
