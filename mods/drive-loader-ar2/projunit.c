@@ -756,11 +756,18 @@ static void live_from(const u8 *lay, u32 n)
     live_lay = c;
     live_lay_n = n;
     live_id = st->id;
-    if (nlive_anc < DS_MAX_IDS + 1 && !is_live(st->id))
+    {                                    /* the new ID and its ancestors first, then what was there */
+        u32 was[DS_MAX_IDS + 1], nwas = nlive_anc, k;
+        dl_memcpy(was, live_anc, sizeof was);
+        nlive_anc = 0;
         live_anc[nlive_anc++] = st->id;
-    for (i = 0; i < st->nids && nlive_anc < DS_MAX_IDS + 1; i++)
-        if (!is_live(st->ids[i]))
-            live_anc[nlive_anc++] = st->ids[i];
+        for (i = 0; i < st->nids && nlive_anc < DS_MAX_IDS + 1; i++)
+            if (!is_live(st->ids[i]))
+                live_anc[nlive_anc++] = st->ids[i];
+        for (k = 0; k < nwas && nlive_anc < DS_MAX_IDS + 1; k++)
+            if (!is_live(was[k]))
+                live_anc[nlive_anc++] = was[k];
+    }
     ds_state_free(st);
 }
 

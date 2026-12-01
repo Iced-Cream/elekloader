@@ -206,6 +206,19 @@ class Unit(unittest.TestCase):
         self.assertEqual(out[1], "FORGOT %08x" % nid)
         self.assertEqual(out[2], "CAT " + pm.entry_encode(8, nid, RUN).hex())
 
+    def test_forget_with_a_full_history(self):
+        # 15 ancestors fill the live list: FORGET DATA's new ID still counts as live, so a project saved
+        # right after it loads with no prompt
+        full = layout(0x1111, LIVE['fields'], ids=list(range(0x1000, 0x100f)))
+        new = ds.decode(pm.rekey(ds.encode(full)))['id']
+        r = subprocess.run([self.exe], input="\n".join([
+            "lay " + ds.encode(full).hex(), "run " + run_words(RUN), "lib .lib/duck.elemod d0c", "boot",
+            "core 2 0", "load", "core 8 0x1111", "forget " + ds.encode(full).hex(),
+            "save %d 9" % OTHER, "core 9 0x%x" % new, "load", "cat .projects/s009"]) + "\n",
+            capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertEqual(r[2], "FORGOT %08x" % new)
+        self.assertEqual(r[3:], ["ASK 0 guarded=0", "CAT " + pm.entry_encode(9, new, RUN).hex()])
+
 
 if __name__ == "__main__":
     unittest.main()
