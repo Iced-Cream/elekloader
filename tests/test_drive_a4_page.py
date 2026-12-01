@@ -146,6 +146,13 @@ class Page(unittest.TestCase):
                           '/mods~b.elemod'])
         self.assertEqual(self.run_lines('ow', 'W', 'b.elemod', '@boot=b.elemod'), ['b.elemod=ok'])   # no payload kept
 
+    def test_a_build_telos_wrote_shows_in_the_build_list(self):
+        """drive-loader-a4mk2 0.3, as the Rytm's 0.13: a SET over TELOS writes /mods/active and bumps
+        dl_active_gen (telos.c); the open page reads the build again at its next tick."""
+        files = ['a.elemod', 'b.elemod', '@active=a.elemod', '@boot=a.elemod']
+        self.assertEqual(self.run_lines('olyc', 'C', *files), ['a.elemod=KEEP'])
+        self.assertEqual(self.run_lines('olyGtc', 'C', *files), ['a.elemod=KEEP|b.elemod=ADD'])
+
     def test_the_star_column_makes_room_for_update_only_while_a_row_shows_it(self):
         files = ['a.elemod', 'b.elemod', '@active=a.elemod', '@active=b.elemod', '@boot=a.elemod',
                  '@boot=b.elemod', '@inuse=a.elemod', '@store=a', '@store=b']

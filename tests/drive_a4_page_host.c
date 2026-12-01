@@ -16,7 +16,8 @@
  * loaded PATH, "@inuse=PATH" the Drive payload table keeps its payload (skip.h dl_payload_held),
  * "@lost=PATH" its payload found the table full, "@update=PATH" PATH.new waits for the next boot;
  * and the script's c (each list row's right-hand column, "C" line), w (DELETE's refusal of each
- * file, "W" line), i (INFO with its payload line on each build row, "I" lines). */
+ * file, "W" line), i (INFO with its payload line on each build row, "I" lines). From 0.3 the
+ * script's G: TELOS's SET wrote /mods/active, with b.elemod added (telos.c bumps dl_active_gen). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +27,10 @@ static unsigned long long bus;
 #define DL_BUS_NOW() ((unsigned)bus)
 
 #include "../mods/drive-loader-a4mk2/page.c"
+
+/* telos.c's (drive-loader-a4mk2 0.3): its writes of /mods/active and its SET's check */
+volatile unsigned dl_active_gen;
+volatile u8 dl_telos_busy;
 
 /* ---- std1's helpers: text is logged per frame, boxes are not drawn ---- */
 static char flog[64][96];
@@ -459,6 +464,11 @@ int main(int argc, char **argv)
     for (s = argv[1]; *s; s++) {
         switch (*s) {
         case 'o': dl_settings(0); break;
+        case 'G':
+            active_len = (active_len < 0 ? 0 : active_len)
+                       + sprintf(active + (active_len < 0 ? 0 : active_len), "b.elemod 12345678\n");
+            dl_active_gen++;
+            break;
         case 'u': key(K_UP, 0); break;
         case 'd': key(K_DOWN, 0); break;
         case 'U': key(K_DOWN, F_FUNC); break;

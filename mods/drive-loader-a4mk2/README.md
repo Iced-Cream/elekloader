@@ -7,7 +7,8 @@ carried over as a mod of its own; what differs is the A4's +Drive, which has no 
 
 State: built, linted and patched in the cloud against stock 1.56 with core-a4mk2 0.9; the store runs
 on the computer (tests/test_drive_a4_store.py). Not yet run in the emulator or on a unit. The MODS
-page, drawn with core's std1 helpers, is in [PAGE.md](PAGE.md).
+page, drawn with core's std1 helpers, is in [PAGE.md](PAGE.md); TELOS's SysEx transfer (0.3) in
+[TELOS.md](TELOS.md).
 
 ## The store
 
@@ -188,6 +189,7 @@ kind 4. `F_KNOBS` (`drive_knobs` in `route.s`) tells host tools (tests/test_driv
 | `dl.h`, `flush.s` | comments, `DL_PAYLOAD_SKIP` and `DL_COLLECTIONS` | the linker's interface; the site writes and cache push (the A4 sets the Rytm's CACR and ACR0) |
 | `skip.c`, `skip.h`, `payload.c` | `payload.c` checks the file's sector too | payload skip while staging (tests/test_drive_payload_skip.py), the Drive payload table, its API and reader (tests/test_drive_a4_payload.py) |
 | `page.c`, `page.s`, `clip.inc` | model kept, view new (std1; stock addresses only for the row's label and icon, `page.s`) | the MODS page ([PAGE.md](PAGE.md); tests/test_drive_a4_page.py) |
+| `telos.c` | uploads straight to a reserved run of the store, USB only, FORMAT in one directory write | TELOS's SysEx transfer ([TELOS.md](TELOS.md); tests/drive_a4_telos_host.c, tests/test_drive_a4_telos.py) |
 
 ## Still to prove
 
@@ -203,7 +205,7 @@ switch, the card's own sector count, boot time with a full area.
 ```bash
 python -m elekloader.sdk.build mods/core-a4mk2 --stock Analog-Four_MKII_OS1.56.syx
 python -m elekloader.sdk.build mods/drive-loader-a4mk2 --stock Analog-Four_MKII_OS1.56.syx
-python -m elekloader.patch --stock Analog-Four_MKII_OS1.56.syx --mod core-0.8.elemod --mod drive-loader-0.2.elemod --out test.syx --version XXXX
+python -m elekloader.patch --stock Analog-Four_MKII_OS1.56.syx --mod core-0.11.elemod --mod drive-loader-0.3.elemod --out test.syx --version XXXX
 ```
 
 `-DDL_TEST_DIR` keeps the mods in `/~T MODS` for a unit run under the test rules; `-DDL_TEST_ARMED`
