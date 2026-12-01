@@ -1,13 +1,13 @@
 # drive-loader (Analog Rytm MKII)
 
-The +Drive mods loader's flashed part, for core-ar2 0.14 and newer on OS 1.74. It imports
+The +Drive mods loader's flashed part, for core-ar2 0.24 and newer on OS 1.74. It imports
 `core_desc`, so the linker writes the build descriptor into every build that has it
 (docs/DRIVE.md, "The build descriptor"). It exports its staging buffer's floor as
 `drive_staging` and `drive_staging_size` (64 KB, its `.bss`; `DL_STAGING_SIZE` in `fs.h` and
 the `.space` in `route.s`, which change together), which the descriptor's area record names,
 and `drive_stage_top`, which sets the descriptor's `F_STAGE_TOP` (ABI 1.3). The boot reads
-each file into the +Drive area itself, and after it the route and the MODS page use the
-area's free tail (STAGE.md), so a mod file may be as large as the area.
+each file into the +Drive area itself, then the route and the MODS page use the area's free
+tail (STAGE.md), so a mod file may be as large as the area.
 
 It holds the `/mods` route, links the mods `/mods/active` names into the +Drive
 mods' area at boot, adds the MODS page in SETTINGS > GLOBAL, which writes `/mods/active`, and
@@ -23,14 +23,15 @@ a third `RouteTypeHandler`, so the unit's Data root listing shows `mods`:
 
 | path | what |
 |---|---|
-| `/mods` | the folders and files in the +Drive's `/mods` folder (`DL_DIR` in `fs.h`), then `.build`, `.status` and `.store` |
-| `/mods/<folder>`... | one folder's folders and files, to 3 folders below `/mods` (`DL_DEPTH`). A folder inside a third-level one (made over USB) is left out of its listing and off the MODS page, and no route reaches it or its files (`tests/drive_depth_host.c`, `tests/test_drive_route.py`) |
-| `/mods/<name>`, `/mods/<folder>/.../<name>` | read, upload or Clear one file, in `/mods` or a folder up to 3 deep. Uploads take `*.elemod` (at any depth) and `active` (in `/mods` only); an upload makes the folders it needs. An `.elemod` is a pointer (LIBRARY.md, "Who changes what"). Other files can be read and cleared. A Clear of a folder removes it when it is empty, as SAMPLES' DELETE DIR |
-| `/mods/<folder>/.../.dir` | upload only: an upload (of nothing, `elekloader mods mkdir`) makes the folder, and any parents not there yet, empty, up to 3 deep. No file is written, and a folder already there is kept |
+| `/mods` | the folders and files in the +Drive's `/mods` folder (`DL_DIR` in `fs.h`), then `.build`, `.status`, `.store` and `.units` |
+| `/mods/<folder>`... | one folder's folders and files, to 3 folders below `/mods` (`DL_DEPTH`). A folder inside a third-level one (made over USB) is left out of its listing and off the MODS page, and no route reaches it or its files |
+| `/mods/<name>`, `/mods/<folder>/.../<name>` | read, upload or Clear one file, in `/mods` or a folder up to 3 deep. Uploads take `*.elemod` (at any depth) and `active` (in `/mods` only); an upload makes the folders it needs. An `.elemod` is a pointer (LIBRARY.md, "Who changes what"). A Clear of a folder removes it when it is empty, as SAMPLES' DELETE DIR |
+| `/mods/<folder>/.../.dir` | upload only: an upload (of nothing, `elekloader mods mkdir`) makes the folder and its parents, empty, up to 3 deep. No file is written, and a folder already there is kept |
 | `/mods/.mv` | upload only: an upload of `FROM\nTO` (paths below `/mods`; `elekloader mods mv`) moves or renames a `.elemod` file or a folder with everything in it, and rewrites `/mods/active`'s lines naming FROM or a file below it. No file is written |
 | `/mods/.build` | read only: the build descriptor, byte for byte (`python -m elekloader.desc dump`) |
 | `/mods/.status` | read only: plain text, the route's last commit, the MODS page's check, the boot's time, the library's migration, payloads, then the boot linker's records |
 | `/mods/.store` | read only, when there is one: docs/DRIVE.md, "+Drive storage" |
+| `/mods/.units` | read only: unit-wide CCs, knob runs (PROJECTS.md) |
 
 Each transfer goes through stock's data container (31-byte header, body, 12-byte footer with
 CRC-32). An upload's header must say family 2, file type `0x454d4f44` (`'EMOD'`), not
@@ -47,10 +48,10 @@ every folder there, `/mods` too: its root is ekFS's `/`, and its directory scan
 every entry, so no name hides a folder. LOAD TO
 PROJECT reads a file's first 16 bytes as FsSample's own header. A raw `.elemod` there hangs
 stock, and a project that holds one stalls the next OS upgrade in PREPARING until a CREATE NEW.
-So every file the loader writes starts with 16 zero bytes, which stock loads as an
-empty sample. `fs.c` writes the
+So every file the loader writes starts with 16 zero bytes, an empty sample to stock.
+`fs.c` writes the
 header at each open for writing and skips it at each open for reading; stock's node size
-(`0x4007d9ec`, the length less 16) is then the data's size. A file without the header doesn't
+(`0x4007d9ec`, the length less 16) is then the data's size. A file without it doesn't
 open. The header is the loader's storage only: the route, the
 `.elemod` files on the computer and `/mods/active`'s CRCs are of the data after it.
 
@@ -197,6 +198,7 @@ background checks and firmware calls are in [PAGE.md](PAGE.md).
   `tests/test_drive_link.py`, `tests/test_drive_top_stage.py`.
 - `skip.c`, `payload.c`: payloads. Tests: `tests/test_drive_payload_skip.py`, `tests/test_drive_payload.py`.
 - `telos.c`: TELOS. Tests: `tests/drive_telos_host.c`, `tests/test_drive_telos.py`.
+- `proj.c`, `projunit.c`, `proj.h`: [PROJECTS.md](PROJECTS.md).
 - `page.c`, `page.s`, `clip.inc` (the build list's label clip), `park.c` (parked data, the build list's saved data `*`): the
   MODS page. Tests: `tests/drive_page_clip_host.c`, `tests/drive_build_rows_host.c` (the build
   list after folder changes and moves over USB, parked data against `elekloader/drive_store.py`),
@@ -208,5 +210,5 @@ background checks and firmware calls are in [PAGE.md](PAGE.md).
 ```bash
 python -m elekloader.sdk.build mods/core-ar2 --stock Analog-Rytm_MKII_OS1.74.syx
 python -m elekloader.sdk.build mods/drive-loader-ar2 --stock Analog-Rytm_MKII_OS1.74.syx
-python -m elekloader.patch --stock Analog-Rytm_MKII_OS1.74.syx --mod core-0.18.elemod --mod drive-loader-0.14.elemod --out dl.syx --version 1.74
+python -m elekloader.patch --stock Analog-Rytm_MKII_OS1.74.syx --mod core-0.24.elemod --mod drive-loader-0.15.elemod --out dl.syx --version 1.74
 ```

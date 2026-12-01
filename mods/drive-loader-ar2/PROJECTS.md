@@ -1,0 +1,127 @@
+# drive-loader: per-project mods and storage
+
+The Analog Rytm MKII Drive Loader's per-project mods (`proj.c`, `projunit.c`, `proj.h`; TELOS
+parity step 3, design signed off 2026-12-01), on core-ar2 0.24's per-project calls and
+`ev_store_adopt`. The allocator is [docs/DRIVE.md](../../docs/DRIVE.md)'s; the route, boot link
+and page are in [README.md](README.md) and [PAGE.md](PAGE.md).
+
+Each project slot has an entry naming its mod list and its own +Drive layout. Loading a project
+whose list or layout isn't the running one asks; CCs and knob ids stay unit-wide.
+
+## The files
+
+The allocator is unchanged; what changes is which files hold its input.
+
+- **`/mods/.store`** is the live layout only: format 1 with no CC records
+  and no knob runs.
+- **`/mods/.units`** holds what stays unit-wide: a `.store`-format file with
+  the same header (IDs, generations, low marks) and only the CCs, the freed
+  CCs and the knob runs (format 1, or 4 with runs). The boot reads the two
+  merged into one state (`drive_store.merge_units`, `ds_units_merge`), places
+  as before, and writes them split again (`split_units`). A field keeps its
+  CC by its mod id and symbol in every project's layout. A `.store` from
+  before the split carries its own CCs and runs, and the first boot moves
+  them out. FORGET DATA leaves `.units` as it is. The route serves both read
+  only; `elekloader.patch --drive-store .store --drive-units .units` keeps
+  their codes and CCs free.
+- **`/mods/.projects/`** is hidden, as `.lib` is: `sNNN` a slot's entry
+  (`DLPJ`, u16 format 1, u8 slot, u8 0, u32 layout ID, u32 CRC-32 of the file
+  with this word 0, then `/mods/active`'s lines); `Lxxxxxxxx` a layout's
+  `.store` bytes, by its ID in hex, shared by every slot naming it;
+  `known`, the converter's index (`DLKN`, u16 format 1, u16 count, u32 size,
+  u32 CRC, then per layout its ID, flashed ID, ancestors, sound and kit
+  generations, and its sound and kit fields, live then parked, as `.store`'s
+  field records); `legacy`, the ID of the layout the first boot found
+  (L0), kept until FORMAT.
+- **Conversion** (`ev_store_adopt`). A sound or kit whose ID is a known layout's or one of its
+  ancestors', with that layout's generation, has each field moved to the
+  live layout's place of the same mod id, symbol, bits and init, live or
+  parked, and its flashed fields kept when the flashed IDs match; a field
+  with no place is zeroed. Any other item is zeroed, as before.
+  `ev_store_adopt` passes the stored item; the loader reads its mod bytes and
+  generation at core-ar2 store.c's places (`SOUND_SPARE`, `SOUND_SPARE2`,
+  `KIT_SPARE`), and a change there changes `projunit.c`'s block with them.
+
+## The boot
+
+After the link writes `.store` and `.units` (`pj_boot`, from `boot.c`):
+
+- **Migration.** With no `.projects/legacy`, the live layout becomes layout file L0, recorded in
+  `legacy` and `known`. No entry is made, so every project from before loads under it as now.
+- **The converter's table.** Each layout in `known` gets a move list against the live layout, read
+  from RAM by `dl_store_adopt` (`ev_store_adopt`) in whatever task loads a sound or kit: an item of
+  a known layout gets its bits at the live places, set field-run by field-run so other handlers'
+  fields stay.
+- **The guard.** `core_store_guard_auto(1)`: core guards by itself any load whose layout isn't the
+  live one or an ancestor of it, the boot's own load too.
+- **The slots' map.** One entry a tick is read in the background. Once all 128 are read, layout
+  files no entry names go, except L0 and the live layout, and leave `known`.
+
+Per-project mode needs a boot that linked normally (no skip) and placed +Drive storage.
+
+## Loading a project
+
+At the tick after `ev_project` (a load), with the slot and the image's layout ID from core:
+
+| case | what happens |
+|---|---|
+| entry whose layout doesn't read the image (Transfer or SysEx wrote the slot) | the entry goes; as no entry |
+| entry, its layout live (or an ancestor of the live one) and its list the running one | nothing; the guard off |
+| the boot's own load, entry layout live, list different | nothing (S3) |
+| entry, anything else | LOAD PROJECT MODS? with the list's lines; MOD DATA: RESTART TO LOAD when only the layout differs |
+| no entry, the image's ID a known layout's (or its ancestor's), not live | LOAD SAVED MOD DATA? |
+| no entry, the image's ID live, unknown or 0 | nothing; the guard off, so it loads as today |
+| CREATE NEW | nothing |
+
+The list's symbols are TELOS's: `+` on, `-` off, `~` the project's version of a running mod, `?` not
+in the library, `!` the library holds another version. A line's CRC is the library entry's staged
+CRC, as `/mods/active` names it.
+
+- **YES** writes `/mods/active` from the entry (LOAD PROJECT MODS? only), the layout file over
+  `.store`, and the slot to `.projects/after`, then restarts as APPLY & RESTART does (2 s, the
+  working project kept, the crash guard off, `core_restart`). After the boot, if the project's
+  load finds lines still missing (`?`, `!`) or refused by the boot (`E<code>`), a box lists them
+  once.
+- **NO** keeps the running mods and turns core's guard on: the project's saved mod data stays as
+  saved through its saves. The MODS page opens with `PROJECT MODS NOT LOADED` over `SAVES KEEP ITS
+  MOD DATA`, and `.status` says so.
+
+While a prompt shows it takes every key: YES, NO, and any encoder scrolls the list. It is drawn
+over the screen in `ev_draw`, title inverted, five lines, `[YES] RESTART  [NO] KEEP` at the
+bottom. YES is key 0x44, as on the A4 (to confirm in the emulator gate).
+
+## Saves and slot events
+
+`ev_project_save` and `ev_project_slot` are queued (8 deep) and done at the next tick, after a save
+that didn't fail:
+
+| event | the slot's entry |
+|---|---|
+| SAVE PROJECT, SAVE PROJECT AS, a new project's first save, not guarded | the running list and the live layout; its layout file written and indexed when new |
+| SAVE PROJECT, guarded | unchanged |
+| SAVE PROJECT AS, guarded | a copy of the source slot's entry (core copies its mod bytes) |
+| CLEAR, INIT | removed |
+| PASTE | a copy of the copied slot's entry; removed when core doesn't know the source |
+
+The running list is the boot's set, so an entry records what runs, not what LOAD TO BUILD or TELOS
+SET saved since.
+
+## FORGET DATA
+
+Refused while guarded (`LOAD PROJECT MODS FIRST`, S7). Otherwise the rewritten `.store` takes a new
+ID whose first ancestor is the old one (`pj_rekey`), and the live slot's entry and a new layout file
+follow at once; the old layout file stays for any other slot naming it.
+
+## Core
+
+Every call to core's per-project hooks is in one block at the top of `projunit.c` (slot, image ID,
+guard, converter, the pasted slot's source), so a change of that API changes only it.
+
+## Tests
+
+`tests/test_drive_proj.py` (the pure half, `tests/drive_proj_host.c`, against
+`tests/drive_projects_model.py`; the `.store`/`.units` split against `drive_store.py`;
+`js/test/drivestore.test.ts` the port) and
+`tests/test_drive_projunit.py` (the unit's half over a made-up ekFS and core,
+`tests/drive_projunit_host.c`: migration, saves, slot events, prompts, YES and NO, stale entries,
+the converter, the sweep, FORGET DATA).

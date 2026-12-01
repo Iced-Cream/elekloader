@@ -1,0 +1,873 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* drive-loader-ar2 0.15: per-project mods and storage, the unit's half (proj.h, PROJECTS.md): the
+ * .projects files, the migration, the converter's table, the project, save and slot events, the
+ * prompts (LOAD PROJECT MODS?, LOAD SAVED MOD DATA?) and FORGET DATA's entry. */
+#include "proj.h"
+#include "fs.h"
+#include "skip.h"
+#include <analog-rytm-mk2/system.h>
+#include <analog-rytm-mk2/store.h>
+#include <analog-rytm-mk2/moments.h>
+#include <analog-rytm-mk2/screen.h>
+
+/* ---- core's per-project hooks ---------------------------------------------------------------------
+ * Every call to the per-project core goes through this block (core-ar2's README, "Per-project
+ * layouts"), so a change of that API changes only these lines. */
+#define PJ_SLOT() core_project_slot()
+#define PJ_IMAGE_ID() core_project_layout_id()
+#define PJ_GUARD(on) core_store_guard(on)
+#define PJ_GUARDED() core_store_guarded()
+#define PJ_SLOT_FROM(how) CORE_SLOT_FROM(how)
+static void hooks_on(void)
+{
+    core_store_guard_auto(1);
+}
+/* the stored item's mod bytes and generation (core-ar2 store.c: SOUND_SPARE, SOUND_SPARE2, KIT_SPARE) */
+#define PJ_SOUND_BIT_BYTE(j) ((j) < 3 ? 0x70 + (j) : 0x78 + (j) - 3)
+#define PJ_SOUND_GEN 0x77
+#define PJ_KIT_SPARE (0x7c6 + 0x50)
+#define PJ_KIT_GEN (PJ_KIT_SPARE + 12)
+
+/* the panel's keys (analog-rytm-mk2/keys.h; YES as the A4's, to confirm in the emulator gate) */
+#define KEY_YES 0x44
+#define KEY_NO 0x45
+#define EV_KEY 12
+#define EV_FLAGS 16
+#define KEY_DOWN 0x01
+#define KEY_UP 0x10
+
+extern struct dl_choice *dl_boot_choice;
+extern u8 *pj_live_lay_boot;             /* boot.c: the live layout's .store bytes as written */
+extern u32 pj_live_lay_boot_n;
+int dl_write_active(const struct dl_choice *ch, int n);   /* boot.c */
+void dl_guard_off(void);                 /* boot.c */
+
+u8 pj_mode, pj_not_loaded;
+u32 pj_stats[4];
+
+static struct pj_table table;            /* the converter's: read-only once the boot built it */
+static u32 legacy_id;
+static u32 live_id;                      /* the layout an unguarded save records now */
+static u8 *live_lay;                     /* its .store bytes (the heap) */
+static u32 live_lay_n;
+static u32 live_anc[DS_MAX_IDS + 1];     /* the running layout's ID and its ancestors, and FORGET's */
+static u32 nlive_anc;
+static int after_slot = -1;              /* the slot a YES restarted for */
+static u8 boot_load = 1;                 /* the next ev_project is the boot's own load */
+
+/* ---- files below DL_DIR ---------------------------------------------------------------------------- */
+static void path_of(char *out, const char *name)
+{
+    const char *d = DL_DIR;
+    u32 k = 0;
+    while (*d)
+        out[k++] = *d++;
+    out[k++] = '/';
+    while (*name && k < DL_PATH_MAX - 5)
+        out[k++] = *name++;
+    out[k] = 0;
+}
+
+/* name whole into the heap -> its length, -1 missing or unreadable, -2 no memory */
+static s32 read_whole(const char *name, u8 **out, u32 max)
+{
+    char path[DL_PATH_MAX];
+    dl_file f;
+    s32 size, r;
+    *out = 0;
+    path_of(path, name);
+    size = dl_fs_file_size(path);
+    if (size < 0 || (u32)size > max)
+        return -1;
+    *out = dl_alloc((u32)size + 1);
+    if (!*out)
+        return -2;
+    dl_memset(&f, 0, sizeof f);
+    r = dl_fs_open(&f, path, 0) ? -1 : dl_fs_read(&f, *out, (u32)size);
+    dl_fs_close(&f);
+    if (r != size) {
+        dl_free(*out);
+        *out = 0;
+        return -1;
+    }
+    return size;
+}
+
+/* name written whole: to name.tmp, then over name. -> 0, or -1 */
+static int write_whole(const char *name, const void *p, u32 n)
+{
+    char path[DL_PATH_MAX], tmp[DL_PATH_MAX];
+    dl_file f;
+    int r;
+    u32 k;
+    path_of(path, name);
+    dl_memcpy(tmp, path, sizeof path);
+    k = dl_strlen(tmp);
+    dl_memcpy(tmp + k, ".tmp", 5);
+    dl_memset(&f, 0, sizeof f);
+    r = dl_fs_open(&f, tmp, 1);
+    if (!r)
+        r = dl_fs_write(&f, p, n);
+    dl_fs_close(&f);
+    if (!r && dl_fs_file_size(tmp) != (int)n)
+        r = -1;
+    if (!r) {
+        dl_fs_delete(path);
+        r = dl_fs_rename(tmp, path);
+    } else
+        dl_fs_delete(tmp);
+    if (r)
+        pj_stats[3]++;
+    return r ? -1 : 0;
+}
+
+static void remove_file(const char *name)
+{
+    char path[DL_PATH_MAX];
+    path_of(path, name);
+    dl_fs_delete(path);
+}
+
+static int has_file(const char *name)
+{
+    char path[DL_PATH_MAX];
+    path_of(path, name);
+    return dl_fs_file_size(path) >= 0;
+}
+
+static void hex8(char *at, u32 v)
+{
+    int i;
+    for (i = 7; i >= 0; i--, v >>= 4)
+        at[i] = "0123456789abcdef"[v & 15];
+    at[8] = '\n';
+}
+
+static u32 unhex8(const u8 *p, u32 n)
+{
+    u32 v = 0, i;
+    for (i = 0; i < 8 && i < n; i++)
+        v = v << 4 | (u32)(p[i] <= '9' ? p[i] - '0' : (p[i] | 0x20) - 'a' + 10);
+    return v;
+}
+
+/* ---- the known index on the +Drive ---------------------------------------------------------------- */
+static void known_add(const u8 *lay, u32 n)
+{
+    u8 *ix, *nx;
+    u32 len;
+    s32 k = read_whole(PJ_DIR "/" PJ_KNOWN, &ix, DS_MAX_FILE * 4);
+    nx = pj_known_add(k > 0 ? ix : 0, k > 0 ? (u32)k : 0, lay, n, &len);
+    dl_free(ix);
+    if (nx)
+        write_whole(PJ_DIR "/" PJ_KNOWN, nx, len);
+    dl_free(nx);
+}
+
+static void known_drop(u32 id)
+{
+    u8 *ix, *nx;
+    u32 len;
+    s32 k = read_whole(PJ_DIR "/" PJ_KNOWN, &ix, DS_MAX_FILE * 4);
+    if (k <= 0)
+        return;
+    nx = pj_known_drop(ix, (u32)k, id, &len);
+    dl_free(ix);
+    if (nx)
+        write_whole(PJ_DIR "/" PJ_KNOWN, nx, len);
+    dl_free(nx);
+}
+
+/* the layout file of id, written from bytes when it isn't there, and indexed */
+static void layout_put(u32 id, const u8 *lay, u32 n)
+{
+    char name[24];
+    pj_layout_name(name, id);
+    if (has_file(name))
+        return;
+    if (!write_whole(name, lay, n))
+        known_add(lay, n);
+}
+
+/* ---- the slots' layouts (each entry's ID, for the sweep) ------------------------------------------ */
+#define SLOT_UNREAD 0xFFFFFFFFu
+static u32 slot_layout[PJ_SLOTS];        /* 0 no entry, SLOT_UNREAD before the scan reaches it */
+static int scan_at;                      /* the next slot the background reads, PJ_SLOTS when done */
+static u8 sweep_due;
+
+static int entry_read(int slot, struct pj_entry *e)
+{
+    char name[16];
+    u8 *p;
+    s32 n;
+    int r;
+    dl_memset(e, 0, sizeof *e);
+    pj_entry_name(name, slot);
+    n = read_whole(name, &p, 0x10000);
+    r = n > 0 && !pj_entry_decode(p, (u32)n, e) && e->slot == slot ? 0 : -1;
+    dl_free(p);
+    if (r)
+        pj_entry_free(e);
+    return r;
+}
+
+static void entry_remove(int slot)
+{
+    char name[16];
+    pj_entry_name(name, slot);
+    remove_file(name);
+    if (slot_layout[slot])
+        sweep_due = 1;
+    slot_layout[slot] = 0;
+}
+
+static void entry_write(int slot, u32 layout, const struct dl_choice *list, int n)
+{
+    struct pj_entry e;
+    char name[16];
+    u8 *p;
+    u32 len;
+    e.slot = (u8)slot;
+    e.layout = layout;
+    e.list = (struct dl_choice *)list;
+    e.n = n;
+    p = pj_entry_encode(&e, &len);
+    if (!p)
+        return;
+    pj_entry_name(name, slot);
+    if (!write_whole(name, p, len)) {
+        if (slot_layout[slot] && slot_layout[slot] != layout)
+            sweep_due = 1;
+        slot_layout[slot] = layout;
+    }
+    dl_free(p);
+}
+
+/* the layout files no entry names go, but L0 and the live one (S5), and leave the index */
+static void sweep(void)
+{
+    struct dl_ent *ents;
+    int n, i, k;
+    sweep_due = 0;
+    n = dl_list_dir(PJ_DIR, 0, 0);
+    if (n <= 0)
+        return;
+    ents = dl_alloc((u32)n * sizeof *ents);
+    if (!ents)
+        return;
+    n = dl_list_dir(PJ_DIR, ents, n);
+    for (i = 0; i < n; i++) {
+        char name[24];
+        u32 id;
+        if (ents[i].dir || ents[i].name[0] != 'L' || dl_strlen(ents[i].name) != 9)
+            continue;
+        id = unhex8((const u8 *)ents[i].name + 1, 8);
+        if (id == legacy_id || id == live_id)
+            continue;
+        for (k = 0; k < PJ_SLOTS && slot_layout[k] != id; k++)
+            ;
+        if (k < PJ_SLOTS)
+            continue;
+        pj_layout_name(name, id);
+        remove_file(name);
+        known_drop(id);
+    }
+    dl_free(ents);
+}
+
+/* ---- the running set ------------------------------------------------------------------------------- */
+static const struct dl_choice *run_list(int *n)
+{
+    *n = dl_boot_choice ? (int)dl_status_n : 0;
+    return dl_boot_choice;
+}
+
+static int is_live(u32 id)
+{
+    u32 i;
+    if (!id)
+        return 0;
+    for (i = 0; i < nlive_anc; i++)
+        if (live_anc[i] == id)
+            return 1;
+    return 0;
+}
+
+/* a library entry's staged CRC, as /mods/active names it (boot.c dl_read_open and dl_read_more, read
+ * through a heap buffer: the CRC is the whole file's past it) */
+static s32 have(const char *name, u32 *crc)
+{
+    struct dl_reader rd;
+    u8 *buf;
+    int r;
+    char path[DL_PATH_MAX];
+    path_of(path, name);
+    if (dl_fs_file_size(path) < 0)
+        return -1;
+    buf = dl_alloc(0x8000);
+    if (!buf || dl_read_open(&rd, name) < 0) {
+        dl_free(buf);
+        return -1;
+    }
+    while (!(r = dl_read_more(&rd, buf, 0x8000)))
+        ;
+    dl_free(buf);
+    if (r != 1 && r != -2)
+        return -1;
+    *crc = ~rd.st.crc;
+    return 0;
+}
+
+/* ---- the prompt ------------------------------------------------------------------------------------ */
+enum { Q_NONE, Q_MODS, Q_DATA, Q_REPORT, Q_RESTART };
+#define LIST_MAX 64
+#define ROWS 5
+static u8 ask;                           /* the prompt up: Q_* */
+static u8 layout_only;
+static int ask_slot = -1;
+static u32 ask_layout;                   /* the layout file YES puts in place */
+static struct pj_entry ask_entry;        /* Q_MODS: the project's list */
+static struct pj_line *lines;            /* the list (heap), LIST_MAX */
+static int nlines, top;
+static u32 restart_at;
+static u32 ticks;
+static void *ctrl_last;
+
+static void dirty(void)
+{
+    if (ctrl_last)
+        *((volatile u8 *)ctrl_last + 0x20) = 1;
+}
+
+static void close_ask(void)
+{
+    ask = Q_NONE;
+    pj_entry_free(&ask_entry);
+    dirty();
+}
+
+static void list_from(const struct dl_choice *want, int nwant)
+{
+    const struct dl_choice *run;
+    int nrun;
+    if (!lines)
+        lines = dl_alloc(LIST_MAX * sizeof *lines);
+    run = run_list(&nrun);
+    nlines = lines ? pj_diff(want, nwant, run, nrun, have, lines, LIST_MAX) : 0;
+    if (nlines > LIST_MAX)
+        nlines = LIST_MAX;
+    top = 0;
+}
+
+int pj_prompt_up(void)
+{
+    return ask != Q_NONE;
+}
+
+int pj_guarded(void)
+{
+    return pj_mode && PJ_GUARDED();
+}
+
+/* YES: the project's list and layout go live, then APPLY & RESTART's restart (page.c restart_tick) */
+static void yes(void)
+{
+    char name[24];
+    u8 *lay;
+    s32 n;
+    dl_lock();
+    if (ask == Q_MODS)
+        dl_write_active(ask_entry.list, ask_entry.n);
+    pj_layout_name(name, ask_layout);
+    n = read_whole(name, &lay, DS_MAX_FILE);
+    if (n > 0)
+        write_whole(DL_STORE, lay, (u32)n);
+    dl_free(lay);
+    {
+        char t[9];
+        hex8(t, (u32)ask_slot);
+        write_whole(PJ_DIR "/" PJ_AFTER, t, 9);
+    }
+    dl_unlock();
+    pj_entry_free(&ask_entry);
+    ask = Q_RESTART;
+    restart_at = ticks + 40;             /* 2 s, as APPLY & RESTART (page.c RESTART_TICKS) */
+    dirty();
+}
+
+/* NO: the running mods stay, and core's guard keeps the project's saved mod data as saved */
+static void no(void)
+{
+    if (!PJ_GUARDED())
+        PJ_GUARD(1);
+    pj_not_loaded = 1;
+    close_ask();
+}
+
+int pj_key(void *ev)
+{
+    u32 key, flags;
+    if (ask == Q_NONE)
+        return 0;
+    if (ask == Q_RESTART)
+        return 1;
+    key = *(const u32 *)((const u8 *)ev + EV_KEY);
+    flags = *(const u32 *)((const u8 *)ev + EV_FLAGS);
+    if (!(flags & KEY_DOWN) || (flags & KEY_UP))
+        return 1;                        /* every key is the prompt's while it shows */
+    if (ask == Q_REPORT) {
+        if (key == KEY_YES || key == KEY_NO)
+            close_ask();
+    } else if (key == KEY_YES)
+        yes();
+    else if (key == KEY_NO)
+        no();
+    return 1;
+}
+
+int pj_enc(void *ev)
+{
+    s32 d;
+    if (ask == Q_NONE)
+        return 0;
+    d = *(const s32 *)((const u8 *)ev + 16);
+    top += d > 0 ? 1 : d < 0 ? -1 : 0;
+    if (top > nlines - ROWS)
+        top = nlines - ROWS;
+    if (top < 0)
+        top = 0;
+    dirty();
+    return 1;
+}
+
+static void row(void *bmp, int y, const char *s, int invert)
+{
+    static const char blank[] = "                                        ";   /* clears the row */
+    core_text_draw(bmp, 0, 0, y, CORE_ALIGN_LEFT | (invert ? CORE_TEXT_INVERT : 0), blank);
+    core_text_draw(bmp, 0, 2, y, CORE_ALIGN_LEFT | (invert ? CORE_TEXT_INVERT : 0), s);
+}
+
+void dl_draw(void *bmp, void *ctrl)
+{
+    static const char *const title[] = {"", "LOAD PROJECT MODS?", "LOAD SAVED MOD DATA?", "PROJECT MODS", "RESTARTING"};
+    char t[DL_LINE_NAME_MAX + 4];
+    int i, y;
+    (void)ctrl;
+    if (ask == Q_NONE)
+        return;
+    row(bmp, 56, title[ask], 1);
+    for (i = 0, y = 48; i < ROWS; i++, y -= 8) {
+        int k = top + i;
+        t[0] = 0;
+        if (ask == Q_MODS && layout_only && i == 0)
+            dl_memcpy(t, "MOD DATA: RESTART TO LOAD", 26);
+        else if (ask == Q_DATA && i == 0)
+            dl_memcpy(t, "ITS MOD DATA: RESTART TO LOAD", 30);
+        else if ((ask == Q_MODS || ask == Q_REPORT) && !layout_only && k < nlines) {
+            u32 n = dl_strlen(lines[k].name);
+            t[0] = lines[k].sym;
+            t[1] = ' ';
+            dl_memcpy(t + 2, lines[k].name, n + 1);
+        }
+        row(bmp, y, t, 0);
+    }
+    row(bmp, 8, "", 0);
+    row(bmp, 0, ask == Q_RESTART ? "" : ask == Q_REPORT ? "[YES] OK" : "[YES] RESTART  [NO] KEEP", 0);
+}
+
+/* ---- the project load ------------------------------------------------------------------------------ */
+static u8 load_due;
+static u8 load_new;
+
+void dl_project(int how, unsigned dropped)
+{
+    (void)dropped;
+    load_due = 1;
+    load_new = how == CORE_PROJECT_NEW;
+}
+
+/* the entry's layout reads the image: it is the layout or one of its ancestors */
+static int entry_reads(const struct pj_entry *e, u32 img)
+{
+    u32 i, k;
+    if (!img)
+        return 0;
+    if (img == e->layout)
+        return 1;
+    if (e->layout == live_id)
+        return is_live(img);
+    for (k = 0; k < table.n; k++)
+        if (table.l[k].id == e->layout)
+            for (i = 0; i < table.l[k].nanc; i++)
+                if (table.l[k].anc[i] == img)
+                    return 1;
+    return 0;
+}
+
+/* a known layout reading img, as YES's .store: -> its ID, 0 none */
+static u32 known_of(u32 img)
+{
+    u32 k, i;
+    for (k = 0; img && k < table.n; k++) {
+        if (table.l[k].id == img)
+            return img;
+        for (i = 0; i < table.l[k].nanc; i++)
+            if (table.l[k].anc[i] == img)
+                return table.l[k].id;
+    }
+    return 0;
+}
+
+/* after a YES's restart: what is still not as the project had it (?, !, and the boot's refusals) */
+static void report(const struct pj_entry *e)
+{
+    const struct dl_choice *run;
+    int nrun, i, k = 0;
+    list_from(e->list, e->n);
+    for (i = 0; i < nlines; i++)
+        if (lines[i].sym == PJ_GONE || lines[i].sym == PJ_OTHER)
+            lines[k++] = lines[i];
+    run = run_list(&nrun);
+    for (i = 0; i < nrun && k < LIST_MAX && lines; i++)
+        if (dl_status && dl_status[i].state == DL_ST_REFUSED) {
+            const char *s = run[i].name;
+            u32 n;
+            if (s[0] == '.' && s[1] == 'l' && s[2] == 'i' && s[3] == 'b' && s[4] == '/')
+                s += 5;
+            n = dl_strlen(s);
+            if (n > sizeof lines[k].name - 4)
+                n = sizeof lines[k].name - 4;
+            lines[k].sym = 'E';
+            lines[k].name[0] = (char)('0' + dl_status[i].code / 10);
+            lines[k].name[1] = (char)('0' + dl_status[i].code % 10);
+            lines[k].name[2] = ' ';
+            dl_memcpy(lines[k].name + 3, s, n);
+            lines[k].name[3 + n] = 0;
+            k++;
+        }
+    nlines = k;
+    top = 0;
+    if (k) {
+        layout_only = 0;
+        ask = Q_REPORT;
+        dirty();
+    }
+}
+
+static void on_load(void)
+{
+    struct pj_entry e;
+    int slot = PJ_SLOT(), boot = boot_load, has, nrun;
+    u32 img = PJ_IMAGE_ID(), lay;
+    const struct dl_choice *run = run_list(&nrun);
+    boot_load = 0;
+    pj_not_loaded = 0;
+    if (ask != Q_NONE && ask != Q_RESTART)
+        close_ask();                     /* a prompt left up by a load before this one */
+    if (load_new || ask == Q_RESTART)
+        return;
+    has = slot >= 0 && slot < PJ_SLOTS && !entry_read(slot, &e);
+    if (has && !entry_reads(&e, img)) {  /* Transfer or SysEx wrote the slot since: stale */
+        pj_entry_free(&e);
+        entry_remove(slot);
+        has = 0;
+    }
+    if (slot >= 0 && slot < PJ_SLOTS)
+        slot_layout[slot] = has ? e.layout : 0;
+    if (has) {
+        int same = pj_same_list(e.list, e.n, run, nrun);
+        if (is_live(e.layout) && (same || boot)) {
+            if (PJ_GUARDED())
+                PJ_GUARD(0);
+            if (boot && after_slot == slot)
+                report(&e);
+            pj_entry_free(&e);
+            return;
+        }
+        ask_entry = e;
+        ask_slot = slot;
+        ask_layout = e.layout;
+        layout_only = (u8)same;
+        list_from(e.list, e.n);
+        ask = Q_MODS;
+        dirty();
+        return;
+    }
+    lay = is_live(img) ? 0 : known_of(img);
+    if (lay) {
+        ask_slot = slot;
+        ask_layout = lay;
+        layout_only = 1;
+        nlines = 0;
+        ask = Q_DATA;
+        dirty();
+        return;
+    }
+    if (PJ_GUARDED())                    /* unknown or no layout: it loads as today, zeroed */
+        PJ_GUARD(0);
+}
+
+/* ---- saves and slot events (queued from the job task, done at the tick) ---------------------------- */
+#define Q_LEN 8
+struct ev {
+    u8 kind;                             /* CORE_SAVE_* or 0x80 | CORE_SLOT_* */
+    u8 guarded;
+    short slot, src;
+};
+static struct ev q[Q_LEN];
+static volatile u32 q_in, q_out;
+static short save_src;
+static u8 save_guarded;
+
+static void push(u8 kind, int slot, int src, int guarded)
+{
+    u32 i = q_in;
+    if (i - q_out >= Q_LEN)
+        return;                          /* a burst past 8: the stale check catches it at the load */
+    q[i % Q_LEN].kind = kind;
+    q[i % Q_LEN].slot = (short)slot;
+    q[i % Q_LEN].src = (short)src;
+    q[i % Q_LEN].guarded = (u8)guarded;
+    q_in = i + 1;
+}
+
+void dl_project_save(unsigned pre, unsigned how)
+{
+    if (!pj_mode)
+        return;
+    if (pre) {
+        save_src = (short)PJ_SLOT();
+        save_guarded = (u8)PJ_GUARDED();
+        return;
+    }
+    if (!(how & CORE_SAVE_FAILED) && CORE_SAVE_SLOT(how) < PJ_SLOTS)
+        push((u8)CORE_SAVE_KIND(how), (int)CORE_SAVE_SLOT(how), save_src,
+             CORE_SAVE_KIND(how) != CORE_SAVE_NEW && save_guarded);
+}
+
+void dl_project_slot(int slot, unsigned how)
+{
+    if (pj_mode && !(how & CORE_SLOT_FAILED) && slot >= 0 && slot < PJ_SLOTS)
+        push((u8)(0x80 | CORE_SLOT_KIND(how)), slot, (int)PJ_SLOT_FROM(how), 0);
+}
+
+static void live_entry(int slot)
+{
+    const struct dl_choice *run;
+    int nrun;
+    run = run_list(&nrun);
+    layout_put(live_id, live_lay, live_lay_n);
+    entry_write(slot, live_id, run, nrun);
+}
+
+static void copy_entry(int from, int to)
+{
+    struct pj_entry e;
+    if (from >= 0 && from < PJ_SLOTS && from != to && !entry_read(from, &e)) {
+        entry_write(to, e.layout, e.list, e.n);
+        pj_entry_free(&e);
+    } else if (from != to)
+        entry_remove(to);
+}
+
+static void do_event(const struct ev *v)
+{
+    if (v->kind == (0x80 | CORE_SLOT_CLEARED) || v->kind == (0x80 | CORE_SLOT_INIT))
+        entry_remove(v->slot);
+    else if (v->kind == (0x80 | CORE_SLOT_PASTED))
+        copy_entry(v->src, v->slot);     /* 255, unknown: the target's entry goes */
+    else if (!v->guarded)
+        live_entry(v->slot);             /* SAVE, SAVE AS, a new project's first save */
+    else if (v->kind == CORE_SAVE_OTHER)
+        copy_entry(v->src, v->slot);     /* a guarded SAVE AS: the copy takes its source's entry */
+}
+
+/* ---- FORGET DATA ---------------------------------------------------------------------------------- */
+void pj_forget_rekey(u8 **p, s32 *len)
+{
+    u8 *n;
+    u32 k;
+    if (!pj_mode || *len <= 0)
+        return;
+    n = pj_rekey(*p, (u32)*len, &k);
+    if (!n)
+        return;
+    dl_free(*p);
+    *p = n;
+    *len = (s32)k;
+}
+
+static void live_from(const u8 *lay, u32 n)
+{
+    struct ds_state *st = ds_decode(lay, n);
+    u8 *c = dl_alloc(n);
+    u32 i;
+    if (!st || !c) {
+        ds_state_free(st);
+        dl_free(c);
+        return;
+    }
+    dl_memcpy(c, lay, n);
+    dl_free(live_lay);
+    live_lay = c;
+    live_lay_n = n;
+    live_id = st->id;
+    if (nlive_anc < DS_MAX_IDS + 1 && !is_live(st->id))
+        live_anc[nlive_anc++] = st->id;
+    for (i = 0; i < st->nids && nlive_anc < DS_MAX_IDS + 1; i++)
+        if (!is_live(st->ids[i]))
+            live_anc[nlive_anc++] = st->ids[i];
+    ds_state_free(st);
+}
+
+void pj_forgot(const u8 *lay, u32 len)
+{
+    int slot;
+    if (!pj_mode)
+        return;
+    live_from(lay, len);
+    slot = PJ_SLOT();
+    dl_lock();
+    if (slot >= 0 && slot < PJ_SLOTS)
+        live_entry(slot);
+    else
+        layout_put(live_id, live_lay, live_lay_n);
+    dl_unlock();
+}
+
+/* ---- the converter: ev_store_adopt ------------------------------------------------------------------ */
+/* A sound or kit of a layout this build doesn't read loads with its fields zeroed; when a known
+ * layout wrote it, its bits go to the live layout's places. Only the bits the conversion owns are
+ * set (raw: init slot 0), so other handlers' fields stay as they set them. */
+void dl_store_adopt(unsigned scope, void *live, const unsigned char *src, unsigned id)
+{
+    u8 bits[8], mask[8];
+    u32 n, i, gen, run;
+    if (!pj_mode || !id || (scope != STORE_SOUND && scope != STORE_KIT))
+        return;
+    if (scope == STORE_SOUND) {
+        n = 7;
+        for (i = 0; i < n; i++)
+            bits[i] = src[PJ_SOUND_BIT_BYTE(i)];
+        gen = src[PJ_SOUND_GEN];
+    } else {
+        n = 8;
+        for (i = 0; i < n; i++)
+            bits[i] = src[PJ_KIT_SPARE + i];
+        gen = src[PJ_KIT_GEN];
+    }
+    if (!pj_convert(&table, (int)scope, id, gen, bits, mask))
+        return;
+    for (i = 0; i < 8 * n; i += run) {   /* each run of written bits, at most 32 at a time */
+        u32 v = 0, k;
+        if (!(mask[i >> 3] & 0x80 >> (i & 7))) {
+            run = 1;
+            continue;
+        }
+        for (run = 0; i + run < 8 * n && run < 32 && mask[(i + run) >> 3] & 0x80 >> ((i + run) & 7); run++)
+            ;
+        for (k = 0; k < run; k++)
+            v = v << 1 | (bits[(i + k) >> 3] >> (7 - ((i + k) & 7)) & 1);
+        core_store_set(scope << 28 | run << 22 | i, live, 0, v);
+    }
+}
+
+/* ---- the boot and the tick ------------------------------------------------------------------------- */
+
+void pj_boot(void)
+{
+    char path[DL_PATH_MAX];
+    u8 *p;
+    s32 n;
+    u32 i;
+    if (!pj_live_lay_boot || dl_skip_reason != DL_SKIP_NONE)
+        return;
+    live_from(pj_live_lay_boot, pj_live_lay_boot_n);
+    for (i = 0; i < dl_store_out.nanc && nlive_anc < DS_MAX_IDS + 1; i++)
+        if (!is_live(dl_store_out.anc[i]))
+            live_anc[nlive_anc++] = dl_store_out.anc[i];
+    if (!live_lay)
+        return;
+    path_of(path, PJ_DIR);
+    dl_fs_mkdir(path);
+    n = read_whole(PJ_DIR "/" PJ_LEGACY, &p, 64);
+    if (n >= 8) {
+        legacy_id = unhex8(p, (u32)n);
+    } else {                             /* the first boot: today's layout is L0, every project's */
+        char t[9];
+        legacy_id = live_id;
+        layout_put(live_id, live_lay, live_lay_n);
+        hex8(t, legacy_id);
+        write_whole(PJ_DIR "/" PJ_LEGACY, t, 9);
+        pj_stats[2] = 1;
+    }
+    dl_free(p);
+    n = read_whole(PJ_DIR "/" PJ_AFTER, &p, 64);
+    if (n >= 8) {
+        after_slot = (int)unhex8(p, (u32)n);
+        remove_file(PJ_DIR "/" PJ_AFTER);
+    }
+    dl_free(p);
+    n = read_whole(PJ_DIR "/" PJ_KNOWN, &p, DS_MAX_FILE * 4);
+    if (n > 0) {
+        u32 used[2];
+        used[0] = dl_store_used[0];
+        used[1] = dl_store_used[1];
+        if (pj_table_build(&table, p, (u32)n, live_lay, live_lay_n, used))
+            dl_memset(&table, 0, sizeof table);
+    }
+    dl_free(p);
+    pj_stats[0] = table.n;
+    for (i = 0; i < PJ_SLOTS; i++)
+        slot_layout[i] = SLOT_UNREAD;
+    scan_at = 0;
+    hooks_on();
+    pj_mode = 1;
+}
+
+void pj_tick(void *ctrl)
+{
+    ctrl_last = ctrl;
+    ticks++;
+    if (!pj_mode)
+        return;
+    if (ask == Q_RESTART) {
+        if (ticks - restart_at < 0x80000000u) {
+            core_project_keep();
+            dl_lock();
+            dl_guard_off();
+            core_restart();
+        }
+        return;
+    }
+    if (load_due) {
+        load_due = 0;
+        dl_lock();
+        on_load();
+        dl_unlock();
+    }
+    while (q_out != q_in) {
+        struct ev v = q[q_out % Q_LEN];
+        q_out++;
+        dl_lock();
+        do_event(&v);
+        dl_unlock();
+    }
+    if (scan_at < PJ_SLOTS) {            /* one entry a tick: the sweep's map */
+        struct pj_entry e;
+        dl_lock();
+        if (slot_layout[scan_at] == SLOT_UNREAD) {
+            slot_layout[scan_at] = entry_read(scan_at, &e) ? 0 : e.layout;
+            pj_entry_free(&e);
+            if (slot_layout[scan_at])
+                pj_stats[1]++;
+        }
+        dl_unlock();
+        if (++scan_at == PJ_SLOTS)
+            sweep_due = 1;
+    } else if (sweep_due) {
+        dl_lock();
+        sweep();
+        dl_unlock();
+    }
+}

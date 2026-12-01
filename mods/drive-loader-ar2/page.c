@@ -26,6 +26,7 @@
 #include "park.h"
 #include "skip.h"
 #include "lib.h"
+#include "proj.h"
 #include <analog-rytm-mk2/system.h>
 
 /* stock's menus (core-ar2 README; trace 2, section 1) */
@@ -1681,6 +1682,7 @@ static void forget_step(void)
             job_end("NOT SAVED");
             return;
         }
+        pj_forget_rekey(&store_out, &store_len);   /* per-project: a new ID, the old its ancestor */
         path_of(tmp, DL_STORE_NAME ".tmp");
         dl_lock();
         dl_memset(&f, 0, sizeof f);
@@ -1711,6 +1713,7 @@ static void forget_step(void)
         return;
     }
     n = job.n;
+    pj_forgot(store_out, (u32)store_len);    /* the live project's entry names the forgotten layout */
     if (parks_from(store_out, store_len)) {
         job_end("NO MEMORY");
         return;
@@ -1753,6 +1756,10 @@ static void ask_forget(void)
     int n;
     if (!npark) {
         show_box("NO PARKED DATA");
+        return;
+    }
+    if (pj_guarded()) {                  /* S7: the live layout isn't this project's (proj.h) */
+        show_box("LOAD PROJECT MODS FIRST");
         return;
     }
     n = forget_marks();
@@ -2334,6 +2341,8 @@ void dl_mods_open(void **f)
         show_box("NO MEMORY");
     else if (dl_skip_reason && dl_skip_reason < sizeof skip / sizeof skip[0])
         show_box(skip[dl_skip_reason]);
+    else if (pj_not_loaded)              /* NO at LOAD PROJECT MODS? (proj.h; decided 2026-12-01) */
+        show_box("PROJECT MODS NOT LOADED\nSAVES KEEP ITS MOD DATA");
 }
 
 static const void *const mods_row[4] = {
@@ -2344,16 +2353,18 @@ static const void *const mods_row[4] = {
 /* ev_key, ev_enc: note the time, take nothing (the page's checks wait QUIET ticks after it) */
 int dl_key(void *brain, void *ev)
 {
-    (void)brain, (void)ev;
+    (void)brain;
     last_input = ticks;
+    if (pj_key(ev))                      /* a project prompt takes every key while it shows (proj.h) */
+        return 1;
     return restarting;                   /* after APPLY & RESTART's YES: RESTARTING stays up */
 }
 
 int dl_enc(void *brain, void *ev)
 {
-    (void)brain, (void)ev;
+    (void)brain;
     last_input = ticks;
-    return 0;
+    return pj_enc(ev);
 }
 
 /* ev_settings: GLOBAL's rows are built; MODS goes last */

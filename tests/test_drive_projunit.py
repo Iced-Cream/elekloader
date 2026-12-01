@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Per-project mods on the Rytm, the unit's half (mods/drive-loader-ar2/projunit.c, PROJECTS.md), built
+for the computer by tests/drive_projunit_host.c over a made-up ekFS and core:
+
+- the migration: the first boot makes today's layout L0 (legacy, the known index), a second boot changes
+  nothing;
+- saves: SAVE writes the slot's entry (the running list, the live layout) and its layout file; a guarded
+  SAVE leaves it; a guarded SAVE AS copies the source's entry; CLEAR and INIT remove it; PASTE copies the
+  copied slot's, an unknown source removes the target's;
+- loads: an entry whose list and layout are live asks nothing; another list asks LOAD PROJECT MODS? and
+  YES writes /mods/active and .store from the entry, then restarts with the project kept; NO turns the
+  guard on; an entry-less project of a known layout asks LOAD SAVED MOD DATA?; an unknown one loads as
+  today with the guard off; a stale entry (an image of another layout) goes;
+- the converter (ev_store_adopt): an item of a known layout gets its fields at the live places, and
+  only those bits are set; an unknown one is left alone;
+- the sweep: a layout file no entry names goes, L0 and the live one stay;
+- FORGET DATA: a new ID, the live slot's entry and layout file follow, the old layout file stays for
+  the other slot.
+
+    python tests/test_drive_projunit.py
+
+Needs a C compiler (cc)."""
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+from elekloader import drive_store as ds  # noqa: E402
+import drive_projects_model as pm  # noqa: E402
+from test_drive_proj import layout, F  # noqa: E402
+
+MOD = os.path.join(os.path.dirname(HERE), "mods", "drive-loader-ar2")
+SDK = os.path.join(os.path.dirname(HERE), "elekloader", "sdk", "include")
+SAME, OTHER, NEW = 1, 2, 3
+
+LIVE = layout(0x1111, [F('duck', 'amt', 40, 6)], ids=[0x1000])
+OLD = layout(0x2222, [F('duck', 'amt', 30, 6), F('gone', 'g', 20, 3)], ids=[0x2000])
+RUN = [('.lib/duck.elemod', 0xd0c)]
+
+
+def run_words(v):
+    return "%d %s" % (len(v), " ".join("%s %x" % (n, c) for n, c in v))
+
+
+class Unit(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.work = tempfile.TemporaryDirectory()
+        cls.exe = os.path.join(cls.work.name, "drive_projunit_host")
+        inc = os.environ.get("ELEKLOADER_CORE_INCLUDE")   # a core's headers ahead of the SDK's, if given
+        subprocess.run(["cc", "-O1", "-w", "-DDL_HOST", "-I", MOD] + (["-I", inc] if inc else []) + ["-I", SDK,
+                        "-o", cls.exe, os.path.join(HERE, "drive_projunit_host.c"),
+                        os.path.join(MOD, "projunit.c"), os.path.join(MOD, "proj.c"), os.path.join(MOD, "dstore.c"),
+                        os.path.join(MOD, "sha256.c"), os.path.join(MOD, "dlink.c"), os.path.join(MOD, "json.c"),
+                        "-Wl,--unresolved-symbols=ignore-all"], check=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.work.cleanup()
+
+    def ask(self, *lines, files=()):
+        setup = ["lay " + ds.encode(LIVE).hex(), "run " + run_words(RUN), "lib .lib/duck.elemod d0c"]
+        setup += ["put %s %s" % (n, b.hex()) for n, b in files]
+        r = subprocess.run([self.exe], input="\n".join(setup + list(lines)) + "\n", capture_output=True,
+                           text=True, check=True)
+        return r.stdout.splitlines()
+
+    def test_migration(self):
+        out = self.ask("boot", "ls", "cat .projects/legacy")
+        self.assertEqual(out[0], "BOOT 1 1 1")
+        self.assertEqual(out[1], "LS L00001111 known legacy")
+        self.assertEqual(bytes.fromhex(out[2][4:]), b"00001111\n")
+        known = pm.known_index([LIVE])
+        lay = ds.encode(LIVE)
+        again = self.ask(files=[(".projects/legacy", b"00001111\n"), (".projects/L00001111", lay),
+                                (".projects/known", known)], *["boot", "ls"])
+        self.assertEqual(again, ["BOOT 1 1 0", "LS L00001111 known legacy"])
+
+    def test_saves_and_slot_events(self):
+        entry = pm.entry_encode(4, 0x1111, RUN)
+        out = self.ask("boot", "core 4 0x1111", "save %d 4" % SAME, "cat .projects/s004",
+                       "save %d 9" % OTHER, "slot 3 12 9", "slot 3 13 255", "ls",
+                       "slot 1 9 0", "ls")
+        self.assertEqual(out[1], "CAT " + entry.hex())
+        self.assertEqual(out[2], "LS L00001111 known legacy s004 s009 s012")
+        self.assertEqual(out[3], "LS L00001111 known legacy s004 s012")
+
+    def test_guarded_saves(self):
+        e7 = pm.entry_encode(7, 0x2222, [('.lib/old.elemod', 5)])
+        files = [(".projects/s007", e7), (".projects/L00002222", ds.encode(OLD))]
+        out = self.ask("boot", "core 7 0x2222", "load", "key no", "guarded", "save %d 7" % SAME,
+                       "cat .projects/s007", "save %d 20" % OTHER, "cat .projects/s020", files=files)
+        self.assertEqual(out[1], "ASK 1 guarded=0")
+        self.assertEqual(out[2], "ASK 0 guarded=1")
+        self.assertEqual(out[4], "CAT " + e7.hex())            # a guarded SAVE: the entry stays
+        self.assertEqual(out[5], "CAT " + pm.entry_encode(20, 0x2222, [('.lib/old.elemod', 5)]).hex())
+
+    def test_load_prompts(self):
+        same = pm.entry_encode(2, 0x1111, RUN)
+        other = pm.entry_encode(5, 0x2222, [('.lib/old.elemod', 5)])
+        known = pm.known_index([LIVE, OLD])
+        files = [(".projects/s002", same), (".projects/s005", other), (".projects/known", known),
+                 (".projects/legacy", b"00001111\n"), (".projects/L00002222", ds.encode(OLD)),
+                 (".projects/L00001111", ds.encode(LIVE))]
+        out = self.ask("boot", "core 2 0x1111", "load", "core 5 0x2222", "load", "key yes",
+                       "cat active", "cat .store", files=files)
+        self.assertEqual(out[1:4], ["ASK 0 guarded=0", "ASK 1 guarded=0", "RESTART kept=1"])
+        self.assertEqual(bytes.fromhex(out[4][4:]), b".lib/old.elemod 00000005\n")
+        self.assertEqual(bytes.fromhex(out[5][4:]), ds.encode(OLD))
+
+    def test_old_and_unknown_projects(self):
+        known = pm.known_index([LIVE, OLD])
+        files = [(".projects/known", known), (".projects/legacy", b"00002222\n"),
+                 (".projects/L00002222", ds.encode(OLD))]
+        out = self.ask("boot", "core 30 0x2000", "load", "key no", "core 31 0x9999", "load", "guarded",
+                       files=files)
+        self.assertEqual(out[1:3], ["ASK 1 guarded=0", "ASK 0 guarded=1"])   # an ancestor of OLD: DATA
+        self.assertEqual(out[3:5], ["ASK 0 guarded=0", "GUARDED 0"])          # unknown: as today
+
+    def test_stale_entry_goes(self):
+        e = pm.entry_encode(6, 0x2222, RUN)
+        files = [(".projects/s006", e), (".projects/L00002222", ds.encode(OLD)),
+                 (".projects/known", pm.known_index([OLD]))]
+        out = self.ask("boot", "core 6 0x7777", "load", "cat .projects/s006", files=files)
+        self.assertEqual(out[1:], ["ASK 0 guarded=0", "CAT none"])
+
+    def test_adopt(self):
+        files = [(".projects/known", pm.known_index([LIVE, OLD])), (".projects/legacy", b"00001111\n")]
+        bits = bytearray(7)
+        for i, b in enumerate('101101'):                                       # amt = 0b101101 at 30..35
+            if b == '1':
+                bits[(30 + i) >> 3] |= 0x80 >> ((30 + i) & 7)
+        bits[2] |= 0x0e                                                        # gone, no live place
+        out = self.ask("boot", "adopt 1 0x2222 1 %s ab" % bits.hex(), "adopt 1 0x2000 1 %s 00" % bits.hex(),
+                       "adopt 1 0x9999 1 %s 00" % bits.hex(), "adopt 1 0x2222 2 %s 00" % bits.hex(),
+                       files=files)
+        self.assertEqual(out[1], "LIVE ab00000000b400")    # amt at 40..45; the other handler's byte stays
+        self.assertEqual(out[2], "LIVE 0000000000b400")    # an ancestor's ID
+        self.assertEqual(out[3:5], ["LIVE 00000000000000"] * 2)   # unknown; another generation
+
+    def test_sweep_and_forget(self):
+        e5 = pm.entry_encode(5, 0x2222, RUN)
+        files = [(".projects/s005", e5), (".projects/L00002222", ds.encode(OLD)),
+                 (".projects/L00003333", ds.encode(layout(0x3333, []))), (".projects/legacy", b"00001111\n"),
+                 (".projects/known", pm.known_index([OLD, layout(0x3333, [])]))]
+        out = self.ask("boot", "ticks 130", "ls", files=files)
+        self.assertEqual(out[1], "LS L00002222 known legacy s005")    # 3333: no entry; 1111 live, no file
+        new = pm.rekey(ds.encode(LIVE))
+        out = self.ask("boot", "core 8 0x1111", "save %d 8" % SAME, "forget " + ds.encode(LIVE).hex(),
+                       "cat .projects/s008", files=files)
+        nid = ds.decode(new)['id']
+        self.assertEqual(out[1], "FORGOT %08x" % nid)
+        self.assertEqual(out[2], "CAT " + pm.entry_encode(8, nid, RUN).hex())
+
+
+if __name__ == "__main__":
+    unittest.main()
