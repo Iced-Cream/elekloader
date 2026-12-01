@@ -538,7 +538,7 @@ static void report(const struct pj_entry *e)
     list_from(e->list, e->n);
     for (i = 0; i < nlines; i++)
         if (lines[i].sym == PJ_GONE || lines[i].sym == PJ_OTHER)
-            lines[k++] = lines[i];
+            dl_memcpy(&lines[k++], &lines[i], sizeof *lines);   /* not a struct copy: gcc makes that a memcpy call, which no mod exports */
     run = run_list(&nrun);
     for (i = 0; i < nrun && k < LIST_MAX && lines; i++)
         if (dl_status && dl_status[i].state == DL_ST_REFUSED) {
