@@ -20,7 +20,7 @@ number at +2, its command | 0x80 at +4 and a status byte at +5 (1: done). The Da
   0x5c clear   path
 
 What goes through it is a data container (container.py). The Drive Loader's `/mods` route takes
-`.elemod` files and `active`, and serves `.build` (the build descriptor), `.status` and `.store`
+`.elemod` files and `active`, and serves `.build` (the build descriptor), `.status`, `.store` and `.units`
 (+Drive storage's places, read only). The router has
 no command for a folder and refuses its own Rename on the route's entries: an upload of an empty
 file to `FOLDER/.dir` asks the route to make FOLDER (`Mods.mkdir`), an upload of "FROM\nTO" to `.mv`
@@ -518,7 +518,7 @@ def add_arguments(p):
     q.add_argument('folder_path', nargs='?', help='a folder below /mods (default: /mods itself)')
     sub.add_parser('room', help='the most bytes one upload or read takes on the unit now '
                    '(/mods/.status, stage: the +Drive area\'s free tail, or the loader\'s buffer)')
-    q = sub.add_parser('get', help='download a file (also .build, .status and .store)')
+    q = sub.add_parser('get', help='download a file (also .build, .status, .store and .units)')
     q.add_argument('name')
     q.add_argument('--out', help='where to write it (default: its name)')
     q = sub.add_parser('put', help='check the files against the unit\'s build, then upload them')
