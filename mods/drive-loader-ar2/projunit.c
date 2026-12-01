@@ -9,6 +9,7 @@
 #include <analog-rytm-mk2/store.h>
 #include <analog-rytm-mk2/moments.h>
 #include <analog-rytm-mk2/screen.h>
+#include <analog-rytm-mk2/keys.h>
 
 /* ---- core's per-project hooks ---------------------------------------------------------------------
  * Every call to the per-project core goes through this block (core-ar2's README, "Per-project
@@ -28,9 +29,9 @@ static void hooks_on(void)
 #define PJ_KIT_SPARE (0x7c6 + 0x50)
 #define PJ_KIT_GEN (PJ_KIT_SPARE + 12)
 
-/* the panel's keys (analog-rytm-mk2/keys.h; YES 0x44 measured on the Rytm, as the A4's) */
-#define KEY_YES 0x44
-#define KEY_NO 0x45
+/* the panel's keys */
+#define KEY_YES KEYID_YES
+#define KEY_NO KEYID_NO
 #define EV_KEY 12
 #define EV_FLAGS 16
 #define KEY_DOWN 0x01
