@@ -2196,7 +2196,7 @@ def test_core_ar2_0_12_room_for_drive_mods():
             assert isinstance(v, dict) and v.get('spare') == 256, (name, v)
     # 0.14: the boot link's own event, which no +Drive mod joins (README, "+Drive storage at boot")
     assert cols['ev_boot_drive'] == {'entry': 4, 'spare': 0}
-    assert cols['core_machines'] == {'entry': 4, 'spare': 10, 'max': 10}   # less the flashed mods' machines
+    assert cols['core_machines'] == {'entry': 4, 'spare': 19, 'max': 19}   # slots 34..52, less the flashed mods' machines
     for name in ('core_pages', 'core_page_fns', 'core_view_pages'):
         assert cols[name] == {'entry': 4, 'spare': 10 * 16 - 11}, name
     for name in ('core_params', 'core_param_locks', 'core_param_scales'):
@@ -2716,6 +2716,57 @@ def test_the_rytm_pre_link_ranges_are_ordered_and_inside_the_main_os():
     assert not any(lo <= 0x401009e0 < hi for lo, hi, _k, _w in pre)
     assert sum(k == 1 and w.startswith('constructor') for lo, hi, k, w in pre) == 146   # the table's count
 
+def test_core_ar2_0_21_starts_the_mods_area_above_the_usb_feedback_ring():
+    """Stock 1.74 rewrites 0x47B47440-0x47B47480 (its USB audio feedback ring) while a host has the
+    audio alternate setting selected: from core-ar2 0.21 the linker's area starts at the 4 KB boundary
+    above it; 0.11..0.20 keep theirs."""
+    from elekloader.devices.analog_rytm_mk2 import DEVICE as dev
+    ring = (0x47B47440, 0x47B47480)
+    assert dev.ddr_for('0.10') == dev.ddr
+    assert dev.ddr_for('0.11') == dev.ddr_for('0.20') == (0x47B10000, 0x47FFF000)
+    lo, hi = dev.ddr_for('0.21')
+    assert (lo, hi) == (0x47B48000, 0x47FFF000) == dev.ddr_for('0.22')
+    assert lo % 0x1000 == 0 and lo >= ring[1]
+    old = dev.ddr_for('0.20')
+    assert old[0] < ring[1] and ring[0] < old[1]
+    path = os.path.join(HERE, '..', 'mods', 'core-ar2', 'mod.json')
+    if not os.path.exists(path):
+        return      # under Pyodide (tests/test_web.mjs): a few of the repository's files, not its folders
+    with open(path, encoding='utf-8') as fh:
+        version = json.load(fh)['version']
+    assert tuple(map(int, version.split('.'))) >= (0, 21), version     # main's core-ar2 gets the new area
+
+
+def test_probed_cflags_go_in_only_when_the_compiler_takes_them():
+    """Issue #448: -fno-fold-mem-offsets is added for a gcc that takes it (14 and later), asked once
+    per compiler; a gcc that rejects it (13) or a missing one gets nothing, so its build is unchanged."""
+    if os.name == 'nt' or sys.platform == 'emscripten':
+        print('  skipped: the stand-in compilers are shell scripts')
+        return
+    from elekloader.sdk import build
+    with tempfile.TemporaryDirectory() as d:
+        log = os.path.join(d, 'calls')
+
+        def fake(name, code):
+            path = os.path.join(d, name)
+            with open(path, 'w') as fh:
+                fh.write('#!/bin/sh\necho "$@" >> %s\ncat > /dev/null\nexit %d\n' % (log, code))
+            os.chmod(path, 0o755)
+            return path
+
+        takes, rejects = fake('gcc14', 0), fake('gcc13', 1)
+        build._probed.clear()
+        assert build.probed_cflags(takes) == ['-fno-fold-mem-offsets']
+        assert build.probed_cflags(takes) == ['-fno-fold-mem-offsets']
+        assert build.probed_cflags(rejects) == []
+        assert build.probed_cflags(os.path.join(d, 'no-such-gcc')) == []
+        with open(log) as fh:
+            calls = fh.read().splitlines()
+        assert len(calls) == 2, calls                       # once per compiler, not per file
+        assert all(c.startswith('-fno-fold-mem-offsets -Werror') for c in calls), calls
+        build._probed.clear()
+
+
 if __name__ == '__main__':
     import traceback
     ok = failed = 0
@@ -2730,3 +2781,13 @@ if __name__ == '__main__':
             failed += 1
     print('%d passed, %d failed' % (ok, failed))
     sys.exit(1 if failed else 0)
+
+
+def test_a_build_of_many_mods_gets_a_short_file_name():
+    """Issue #406: 25 mods' ids made a name past 255 characters, which the web
+    page's file system could neither write beside (.map.json) nor remove."""
+    from elekloader import gui
+    few = [{'id': 'digihealth'}, {'id': 'digislicer'}, {'id': 'core'}]
+    assert gui.suggested_name(few, '1.54') == 'custom-1.54-digihealth+digislicer.syx'
+    many = [{'id': 'some-mod-%d' % i} for i in range(25)]
+    assert gui.suggested_name(many, '1.54') == 'custom-1.54-25-mods.syx'
