@@ -131,6 +131,21 @@ class Unit(unittest.TestCase):
                        "cat .projects/s123", files=files + [(".projects/after", b"0000007b\n")])
         self.assertEqual(out[1:], ["ASK 0 guarded=0", "CAT " + e.hex()])
 
+    def test_boot_load_is_the_working_copy(self):
+        # the boot's load reads the working copy, whose ID needn't be the slot's saved image's: the
+        # entry stays (an ancestor's entry under the live layout, an unread ID), no record is written
+        e = pm.entry_encode(122, 0x1000, RUN)
+        o = pm.entry_encode(50, 0x2222, RUN)
+        files = [(".projects/s122", e), (".projects/s050", o), (".projects/L00002222", ds.encode(OLD)),
+                 (".projects/known", pm.known_index([LIVE, OLD])), (".projects/legacy", b"00001111\n")]
+        out = self.ask("boot", "core 122 0x1111", "load", "cat .projects/s122", files=files)
+        self.assertEqual(out[1:], ["ASK 0 guarded=0", "CAT " + e.hex()])
+        out = self.ask("boot", "core 50 0x3333", "load", "cat .projects/s050", "ls", files=files)
+        self.assertEqual(out[1:], ["ASK 0 guarded=0", "CAT " + o.hex(),
+                                   "LS L00002222 known legacy s050 s122"])
+        out = self.ask("boot", "core 2 0", "load", "core 122 0x7777", "load", "cat .projects/s122", files=files)
+        self.assertEqual(out[3], "CAT none")       # a load from the slot after the boot: stale, as before
+
     def test_old_and_unknown_projects(self):
         known = pm.known_index([LIVE, OLD])
         files = [(".projects/known", known), (".projects/legacy", b"00002222\n"),
@@ -144,8 +159,8 @@ class Unit(unittest.TestCase):
         e = pm.entry_encode(6, 0x2222, RUN)
         files = [(".projects/s006", e), (".projects/L00002222", ds.encode(OLD)),
                  (".projects/known", pm.known_index([OLD]))]
-        out = self.ask("boot", "core 6 0x7777", "load", "cat .projects/s006", files=files)
-        self.assertEqual(out[1:], ["ASK 0 guarded=0", "CAT none"])
+        out = self.ask("boot", "core 2 0", "load", "core 6 0x7777", "load", "cat .projects/s006", files=files)
+        self.assertEqual(out[2:], ["ASK 0 guarded=0", "CAT none"])
 
     def test_adopt(self):
         files = [(".projects/known", pm.known_index([LIVE, OLD])), (".projects/legacy", b"00001111\n")]
@@ -165,17 +180,17 @@ class Unit(unittest.TestCase):
         stale = pm.entry_encode(6, 0x1111, RUN)                   # Transfer put an OLD image in slot 6
         files = [(".projects/s006", stale), (".projects/L00002222", ds.encode(OLD)),
                  (".projects/legacy", b"00001111\n"), (".projects/known", pm.known_index([LIVE, OLD]))]
-        out = self.ask("boot", "core 6 0x2222", "load", "key no", "cat .projects/s006",
+        out = self.ask("boot", "core 2 0", "load", "core 6 0x2222", "load", "key no", "cat .projects/s006",
                        "core 30 0x2000", "load", "key no", "cat .projects/s030",
                        "save %d 31" % OTHER, "cat .projects/s031",
                        "core 40 0x1111", "load", "cat .projects/s040",
                        "slot 1 30 0", "slot 1 31 0", "ticks 130", "ls", files=files)
         rec = lambda slot, lay: "CAT " + pm.entry_encode(slot, lay, [], pm.IMAGE).hex()
-        self.assertEqual(out[1:4], ["ASK 1 guarded=0", "ASK 0 guarded=1", rec(6, 0x2222)])
-        self.assertEqual(out[4:7], ["ASK 1 guarded=1", "ASK 0 guarded=1", rec(30, 0x2222)])   # an ancestor
-        self.assertEqual(out[7], rec(31, 0x2222))                 # the guarded SAVE AS copy
-        self.assertEqual(out[8:10], ["ASK 0 guarded=0", rec(40, 0x1111)])
-        self.assertEqual(out[10], "LS L00001111 L00002222 known legacy s006 s040")   # slot 6 keeps 2222
+        self.assertEqual(out[2:5], ["ASK 1 guarded=0", "ASK 0 guarded=1", rec(6, 0x2222)])
+        self.assertEqual(out[5:8], ["ASK 1 guarded=1", "ASK 0 guarded=1", rec(30, 0x2222)])   # an ancestor
+        self.assertEqual(out[8], rec(31, 0x2222))                 # the guarded SAVE AS copy
+        self.assertEqual(out[9:11], ["ASK 0 guarded=0", rec(40, 0x1111)])
+        self.assertEqual(out[11], "LS L00001111 L00002222 known legacy s006 s040")   # slot 6 keeps 2222
 
     def test_sweep_and_forget(self):
         e5 = pm.entry_encode(5, 0x2222, RUN)

@@ -261,6 +261,9 @@ static void sweep(void)
     struct dl_ent *ents;
     int n, i, k;
     sweep_due = 0;
+    for (k = 0, pj_stats[1] = 0; k < PJ_SLOTS; k++)   /* .status: the slots with an entry or record */
+        if (slot_layout[k] && slot_layout[k] != SLOT_UNREAD)
+            pj_stats[1]++;
     n = dl_list_dir(PJ_DIR, 0, 0);
     if (n <= 0)
         return;
@@ -462,7 +465,12 @@ static void row(void *bmp, int y, const char *s, int invert)
 {
     static const char blank[] = "                                        ";   /* clears the row */
     core_text_draw(bmp, 0, 0, y, CORE_ALIGN_LEFT | (invert ? CORE_TEXT_INVERT : 0), blank);
-    core_text_draw(bmp, 0, 2, y, CORE_ALIGN_LEFT | (invert ? CORE_TEXT_INVERT : 0), s);
+    char up[48];
+    u32 i;
+    for (i = 0; s[i] && i < sizeof up - 1; i++)   /* stock's font has no lowercase */
+        up[i] = s[i] >= 'a' && s[i] <= 'z' ? (char)(s[i] - 32) : s[i];
+    up[i] = 0;
+    core_text_draw(bmp, 0, 2, y, CORE_ALIGN_LEFT | (invert ? CORE_TEXT_INVERT : 0), up);
 }
 
 void dl_draw(void *bmp, void *ctrl)
@@ -585,15 +593,24 @@ static void on_load(void)
     if (load_new || ask == Q_RESTART)
         return;
     has = slot >= 0 && slot < PJ_SLOTS && !entry_read(slot, &e);
-    /* the boot after a YES loads the kept working project: it carries the layout that ran before
-     * the restart (ask_layout's descendant), which the live one reads, not the entry's own */
-    if (has && !entry_reads(&e, img) && !(boot && slot == after_slot && is_live(img))) {
-        /* Transfer or SysEx wrote the slot since: stale */
-        pj_entry_free(&e);
-        entry_remove(slot);
-        has = 0;
+    if (has && !entry_reads(&e, img)) {
+        if (!boot) {                     /* Transfer or SysEx wrote the slot since: stale */
+            pj_entry_free(&e);
+            entry_remove(slot);
+            has = 0;
+        } else if (!is_live(img)) {      /* the boot's load is the working copy, not the slot's */
+            slot_layout[slot] = e.layout;    /* image: the entry stays, this load asks as none */
+            pj_entry_free(&e);
+            has = 3;
+        } else if (!is_live(e.layout)) { /* the working copy carries the live layout: as today */
+            slot_layout[slot] = e.layout;
+            pj_entry_free(&e);
+            if (PJ_GUARDED())
+                PJ_GUARD(0);
+            return;
+        }                                /* else the live layout reads both: as an entry that reads it */
     }
-    if (slot >= 0 && slot < PJ_SLOTS)
+    if (slot >= 0 && slot < PJ_SLOTS && has != 3)
         slot_layout[slot] = has ? e.layout : 0;
     if (has && e.flags & PJ_IMAGE) {     /* an image record: the image's layout is kept already */
         pj_entry_free(&e);
@@ -619,7 +636,7 @@ static void on_load(void)
         return;
     }
     lay = is_live(img) ? 0 : known_of(img);
-    if (!has && slot >= 0 && slot < PJ_SLOTS && (lay || (img && is_live(img))))
+    if (!has && !boot && slot >= 0 && slot < PJ_SLOTS && (lay || (img && is_live(img))))
         image_write(slot, lay ? lay : live_id);
     if (lay) {
         ask_slot = slot;

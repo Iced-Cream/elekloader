@@ -70,13 +70,14 @@ At the tick after `ev_project` (a load), with the slot and the image's layout ID
 
 | case | what happens |
 |---|---|
-| entry whose layout doesn't read the image (Transfer or SysEx wrote the slot) | the entry goes; as no entry |
+| entry whose layout doesn't read the image (Transfer or SysEx wrote the slot), not the boot's load | the entry goes; as no entry |
+| the boot's load, entry whose layout doesn't read the image (the working copy's ID, not the slot's) | the entry stays; nothing when the live layout reads both, else as no entry |
 | image record | as no entry |
 | entry, its layout live (or an ancestor of the live one) and its list the running one | nothing; the guard off |
 | the boot's own load, entry layout live, list different | nothing (S3) |
 | entry, anything else | LOAD PROJECT MODS? with the list's lines; MOD DATA: RESTART TO LOAD when only the layout differs |
-| no entry, the image's ID a known layout's (or its ancestor's), not live | LOAD SAVED MOD DATA?; an image record of that layout |
-| no entry, the image's ID live | nothing; the guard off; an image record of the live layout |
+| no entry, the image's ID a known layout's (or its ancestor's), not live | LOAD SAVED MOD DATA?; an image record of that layout (not at the boot's load) |
+| no entry, the image's ID live | nothing; the guard off; an image record of the live layout (not at the boot's load) |
 | no entry, the image's ID unknown or 0 | nothing; the guard off, so it loads as today |
 | CREATE NEW | nothing |
 
@@ -100,7 +101,7 @@ CRC, as `/mods/active` names it.
 
 While a prompt shows it takes every key: YES, NO, and any encoder scrolls the list. It is drawn
 over the screen in `ev_draw`, title inverted, five lines, `[YES] RESTART  [NO] KEEP` at the
-bottom. YES is key 0x44 (measured on the Rytm).
+bottom, names upper-case (stock's font has none lower). YES is key 0x44 (measured on the Rytm).
 
 ## Saves and slot events
 
