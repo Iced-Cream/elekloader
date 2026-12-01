@@ -85,10 +85,14 @@ in the library, `!` the library holds another version. A line's CRC is the libra
 CRC, as `/mods/active` names it.
 
 - **YES** writes `/mods/active` from the entry (LOAD PROJECT MODS? only), the layout file over
-  `.store`, and the slot to `.projects/after`, then restarts as APPLY & RESTART does (2 s, the
-  working project kept, the crash guard off, `core_restart`). After the boot, if the project's
-  load finds lines still missing (`?`, `!`) or refused by the boot (`E<code>`), a box lists them
-  once.
+  `.store` unless the live layout already reads it (it is live or an ancestor), and the slot to
+  `.projects/after`, then restarts as APPLY & RESTART does (2 s, the working project kept, the
+  crash guard off, `core_restart`). The kept working project carries the layout that ran before:
+  a guarded load kept the project's own bytes and ID, an unguarded one the live layout's, which
+  the next boot's layout reads when the link keeps it as an ancestor (a link that repacks a scope
+  doesn't, and the project then asks LOAD SAVED MOD DATA?). That boot's load of the slot keeps
+  its entry. If it finds lines still missing (`?`, `!`) or refused by the boot (`E<code>`), a box
+  lists them once.
 - **NO** keeps the running mods and turns core's guard on: the project's saved mod data stays as
   saved through its saves. The MODS page opens with `PROJECT MODS NOT LOADED` over `SAVES KEEP ITS
   MOD DATA`, and `.status` says so.

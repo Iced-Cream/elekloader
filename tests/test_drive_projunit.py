@@ -114,6 +114,23 @@ class Unit(unittest.TestCase):
         self.assertEqual(bytes.fromhex(out[4][4:]), b".lib/old.elemod 00000005\n")
         self.assertEqual(bytes.fromhex(out[5][4:]), ds.encode(OLD))
 
+    def test_yes_on_an_ancestor_layout(self):
+        # the entry's layout 0x1000 is an ancestor of the live 0x1111: YES keeps .store, and the boot
+        # after it loads the kept working project (carrying 0x1111) with the entry kept, no prompt
+        old = [('.lib/old.elemod', 5)]
+        e = pm.entry_encode(123, 0x1000, old)
+        files = [(".projects/s123", e), (".projects/known", pm.known_index([LIVE])),
+                 (".projects/legacy", b"00001111\n")]
+        out = self.ask("boot", "core 2 0", "load", "core 123 0x1000", "load", "key yes", "cat active",
+                       "cat .store", "cat .projects/after", files=files)
+        self.assertEqual(out[2:4], ["ASK 1 guarded=0", "RESTART kept=1"])
+        self.assertEqual(bytes.fromhex(out[4][4:]), b".lib/old.elemod 00000005\n")
+        self.assertEqual(out[5], "CAT none")                       # .store left as it was
+        self.assertEqual(bytes.fromhex(out[6][4:]), b"0000007b\n")
+        out = self.ask("run " + run_words(old), "lib .lib/old.elemod 5", "boot", "core 123 0x1111", "load",
+                       "cat .projects/s123", files=files + [(".projects/after", b"0000007b\n")])
+        self.assertEqual(out[1:], ["ASK 0 guarded=0", "CAT " + e.hex()])
+
     def test_old_and_unknown_projects(self):
         known = pm.known_index([LIVE, OLD])
         files = [(".projects/known", known), (".projects/legacy", b"00002222\n"),

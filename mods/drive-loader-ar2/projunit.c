@@ -381,7 +381,11 @@ int pj_guarded(void)
     return pj_mode && PJ_GUARDED();
 }
 
-/* YES: the project's list and layout go live, then APPLY & RESTART's restart (page.c restart_tick) */
+/* YES: the project's list and layout go live, then APPLY & RESTART's restart (page.c restart_tick).
+ * A layout the live one reads (the live one, or an ancestor) stays as .store: the project loaded
+ * unguarded, so the working project core_project_keep writes carries the live layout, which the
+ * next boot's layout reads too. Any other: its file over .store, and the guarded load kept the
+ * project's saved bytes and header in the working project. */
 static void yes(void)
 {
     char name[24];
@@ -390,11 +394,13 @@ static void yes(void)
     dl_lock();
     if (ask == Q_MODS)
         dl_write_active(ask_entry.list, ask_entry.n);
-    pj_layout_name(name, ask_layout);
-    n = read_whole(name, &lay, DS_MAX_FILE);
-    if (n > 0)
-        write_whole(DL_STORE, lay, (u32)n);
-    dl_free(lay);
+    if (!is_live(ask_layout)) {
+        pj_layout_name(name, ask_layout);
+        n = read_whole(name, &lay, DS_MAX_FILE);
+        if (n > 0)
+            write_whole(DL_STORE, lay, (u32)n);
+        dl_free(lay);
+    }
     {
         char t[9];
         hex8(t, (u32)ask_slot);
@@ -579,7 +585,10 @@ static void on_load(void)
     if (load_new || ask == Q_RESTART)
         return;
     has = slot >= 0 && slot < PJ_SLOTS && !entry_read(slot, &e);
-    if (has && !entry_reads(&e, img)) {  /* Transfer or SysEx wrote the slot since: stale */
+    /* the boot after a YES loads the kept working project: it carries the layout that ran before
+     * the restart (ask_layout's descendant), which the live one reads, not the entry's own */
+    if (has && !entry_reads(&e, img) && !(boot && slot == after_slot && is_live(img))) {
+        /* Transfer or SysEx wrote the slot since: stale */
         pj_entry_free(&e);
         entry_remove(slot);
         has = 0;
