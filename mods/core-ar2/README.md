@@ -968,7 +968,7 @@ Analog Rytm MKII)"; `elekloader/sdk/include/analog-rytm-mk2/moments.h`).
 | `ev_kit(kit, how)`: SELECTED | the kit select 0x400a65f6 (after it 0x400a65fe) | UI task, sent at `ev_tick` |
 | `ev_kit(kit, how)`: PUSHED | the whole-kit push 0x4011f90a (after it 0x4011f912) | UI, MIDI or job task, sent at `ev_tick` |
 | `ev_project_slot(slot, how)`: CLEARED, INIT | the slot clear 0x40034bd2 (after it 0x40034bd8; the manager's CLEAR and INIT NEW; slot -1, from Transfer, is CREATE NEW on the live project) | job or MIDI task, sent at `ev_tick` |
-| `ev_project_slot(slot, how)`: PASTED | the slot paste 0x400351d2 (after it 0x400351da) | job task, sent at `ev_tick` |
+| `ev_project_slot(slot, how)`: PASTED | the slot paste 0x400351d2 (after it 0x400351da); (0.20) the copied slot from the COPY 0x4003502c (after it 0x40035034) | job task, sent at `ev_tick` |
 | `core_handle_fields(fn)` | the table `core_handles` | UI task |
 
 - **The router** runs for every message from F0 that is not F0 7E, before
@@ -1221,6 +1221,75 @@ boot ([docs/DRIVE.md](../../docs/DRIVE.md)) sets the layout core reads with:
 - **Limits.** A project stock upgrades at boot is saved before the hook,
   so its +Drive fields load at defaults. A SysEx pattern dump's mod
   p-locks load only under the live ID itself (rows.c).
+
+## Per-project layouts (0.20)
+
+What a Drive Loader needs to give each project slot its own +Drive layout
+([docs/DRIVE.md](../../docs/DRIVE.md)); `analog-rytm-mk2/store.h` has the
+calls. Without a loader that uses them nothing changes.
+
+- **`core_project_slot()`**: the live project's slot, 0..127, or -1. It is
+  the loaded slot already in `ev_project`: stock makes the slot active
+  (0x405c8e4d, through 0x400aed2c) only after LOAD PROJECT's job
+  (0x400b3e8c) has loaded it, so core takes the slot at the job's call of
+  the slot load 0x40034f62 (the `keep2` site 0x400b3f3a). A save sets it to
+  the saved slot, CREATE NEW and a load with no slot (0x400b0f66, the
+  image loads from 0x40102fd0 and 0x4013c466) to -1, and the boot to
+  stock's byte, which is battery-backed and set at every load and save.
+- **`core_project_layout_id()`**: the layout ID the last loaded image's
+  store header carried, read before core writes this build's header; 0
+  after CREATE NEW or for an image with none.
+- **`core_store_convert`**: a pointer a mod sets, f(scope, id, gen, bits).
+  The sound and kit loads call it for an item whose ID is not the live
+  layout's or an ancestor's (or whose generation differs) before they
+  zero its bits: bits holds the item's mod bytes (a sound's 7, a kit's 8)
+  in `core_store_get`'s order, and f converts them in place and returns 1,
+  or returns 0 to have them zeroed. It runs in the load's task (UI, job or
+  MIDI), so it answers from RAM. A converted sound's velocity and
+  aftertouch routes to mod codes are dropped, as are a converted kit's
+  scene and performance entries: lock codes are a layout's own.
+- **The guard** (`core_store_guard(on)`, `core_store_guarded()`): while on,
+  the live project's saved mod data stays as saved. `core_store_set` writes
+  only the live item (no write-through), and a sound, kit or global save
+  into the stored project or into the image a whole save of the live
+  project writes keeps that item's mod bytes, ID and generation; a pattern
+  save writes no track or pattern fields there. After a guarded whole save
+  into another image (SAVE PROJECT, SAVE PROJECT AS, a SysEx project dump)
+  core copies the stored project's mod bytes into it, the reverse of the
+  copy after SAVE PROJECT AS, so SAVE PROJECT AS gives the copy its
+  source's mod data. Saves into anything else (the +Drive sound library,
+  SysEx item dumps, the SysEx commands' copies into other stored projects)
+  write the live bits and ID as ever: they describe themselves. An item a
+  guarded save writes over keeps the old item's mod bytes. Off, from on,
+  the stored project drops what the live layout can't read and takes the
+  build's header, as an unguarded load does. Every load sets the guard
+  again, CREATE NEW clears it.
+- **`core_store_guard_auto(on)`**, from `ev_boot_drive`: per-project mode.
+  A load whose image's layout ID is set and not the live layout's or an
+  ancestor's turns the guard on before `ev_project`, the boot's load too,
+  and the stored project then takes the image's mod bytes as they are
+  (the kits with their sounds and the working kit, the pool, the global
+  slots, the tagged store with its header), so it is that project's saved
+  copy. The loader turns the guard off for a project it adopts.
+- **The copied slot.** `ev_project_slot`'s PASTED gives the slot the
+  project manager last copied in `how`'s bits 8..15 (`CORE_SLOT_FROM`, 255
+  unknown): core takes it at the COPY job's call 0x4003502c, the only
+  writer of the clipboard's whole-project copy (`ProjectCopy`), which the
+  paste (0x400351d2) writes into its slot whole.
+
+Every route by which a sound or kit reaches the live project from another
+project goes through the loads 0x400081f6 and 0x4000863e (OS 1.74). The +Drive sound library's read is
+the store's method +0x34 (0x40094ab0: item n of 4,096 through 0x4009396c,
+then 0x4000dda4), the only reader of a sound's bytes among the store's
+eight raw readers, and the sound browser draws and loads through it; the
+SYSEX RECEIVE menu (`SysexReceiveMenuView`, 0x400f2480: types R/X/S/Y)
+loads kits and sounds through 0x4000db0c and 0x4000dda4, or writes a sound
+to the library raw with its ID (0x400f22bc, 0x400f2398); the dump
+handler's copies between stored projects (0x4018…) load, or copy raw with
+the ID. 0x40008384 (130 sounds) has no reference. The clipboards
+(`Clipboard`'s `SoundCopy`, `KitCopy`, `PatternCopy`, ...) are heap
+objects: they hold live data in the live layout, which changes only at a
+restart, so a paste needs no conversion.
 
 ## Knob faces (0.15)
 

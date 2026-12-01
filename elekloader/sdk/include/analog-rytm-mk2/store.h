@@ -78,6 +78,30 @@
 #define CORE_SAVE_SLOT(how) ((how) >> 8 & 255)
 #define CORE_SAVE_FAILED 0x10000u
 
+/* core-ar2 0.20: per-project layouts (mods/core-ar2/README.md, "Per-project
+ * layouts (0.20)"), for a Drive Loader that gives each project slot its own
+ * +Drive layout.
+ * core_project_slot: the live project's slot, 0..127, or -1 (none); in
+ *   ev_project already the slot just loaded.
+ * core_project_layout_id: the layout ID the last loaded project image
+ *   carried; 0 for none.
+ * core_store_convert: set it to f(scope, id, gen, bits): the sound and kit
+ *   loads call it for an item of another layout (STORE_SOUND: 7 bytes,
+ *   STORE_KIT: 8, in core_store_get's order) before they zero it; f
+ *   converts bits in place and returns 1, or returns 0. Any task: RAM only.
+ * core_store_guard(1) / (0): the live project's saved mod data stays as
+ *   saved while on; off writes the live layout's header into the stored
+ *   project. core_store_guarded: on or not.
+ * core_store_guard_auto(1), from ev_boot_drive: a load of a project whose
+ *   layout this build can't read turns the guard on before ev_project. */
+extern int core_project_slot(void);
+extern unsigned core_project_layout_id(void);
+typedef int (*core_store_convert_t)(int scope, unsigned id, unsigned gen, unsigned char *bits);
+extern core_store_convert_t volatile core_store_convert;
+extern void core_store_guard(int on);
+extern int core_store_guarded(void);
+extern void core_store_guard_auto(int on);
+
 unsigned core_store_get(unsigned field, void *item, int index);
 void core_store_set(unsigned field, void *item, int index, unsigned value);
 
