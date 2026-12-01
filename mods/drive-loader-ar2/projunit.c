@@ -28,7 +28,7 @@ static void hooks_on(void)
 #define PJ_KIT_SPARE (0x7c6 + 0x50)
 #define PJ_KIT_GEN (PJ_KIT_SPARE + 12)
 
-/* the panel's keys (analog-rytm-mk2/keys.h; YES as the A4's, to confirm in the emulator gate) */
+/* the panel's keys (analog-rytm-mk2/keys.h; YES 0x44 measured on the Rytm, as the A4's) */
 #define KEY_YES 0x44
 #define KEY_NO 0x45
 #define EV_KEY 12

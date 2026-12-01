@@ -88,7 +88,7 @@ CRC, as `/mods/active` names it.
 
 While a prompt shows it takes every key: YES, NO, and any encoder scrolls the list. It is drawn
 over the screen in `ev_draw`, title inverted, five lines, `[YES] RESTART  [NO] KEEP` at the
-bottom. YES is key 0x44, as on the A4 (to confirm in the emulator gate).
+bottom. YES is key 0x44 (measured on the Rytm).
 
 ## Saves and slot events
 
