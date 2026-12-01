@@ -9,7 +9,9 @@ so the computer manages the Rytm's `/mods` as it does the other boxes' mods. Req
 Elektron's 7-bit groups; the commands' bodies are at the top of `telos.c`.
 
 The unit shows the computer a flat list: the hidden library's entries ([LIBRARY.md](LIBRARY.md)),
-by file name, so each name lists once; a name over 31 bytes isn't listed. An upload goes to the
+by file name, so each name lists once; a name over 31 bytes isn't listed, and at most 256 entries
+list (`TL_MAX`: ENTRY's index is one byte); the rest stay on the unit unlisted, and an upload
+of a new name then gets `S_DIR_FULL`. An upload goes to the
 entry of its name, committed as the route's are (over `<name>.new` while the entry is in use). A
 new entry gets a pointer in `/mods/transfers/` (made when missing; `<name>-2` to `-99` when that
 name is another entry's there); a re-upload keeps its pointers and adds none (decided 2026-11-30).
