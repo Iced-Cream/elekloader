@@ -1244,13 +1244,14 @@ static void publish_check(void)
     dl_unlock();
 }
 
-/* the right-hand column, where SAMPLES puts sizes (0x400e5f94: x + width - 9, right-aligned), with
- * the other boxes' TELOS words in both lists (decision 12, 2026-11-30): ON (loaded now, stays), +ON
- * (loads at the next boot), -OFF (loaded now, gone after the next boot), OFF (not in the build),
- * E<n> (refused, its code: docs/FORMAT.md, "+Drive refusal codes"; in the file list a file pass 1
- * refuses, in both one the last boot refused, a mod whose payload the table had no room for
- * included). A file with an update waiting shows its normal word. Folders and "..": "(D)", as
- * SAMPLES; a folder with n ticked mods below it "(n)" in its place (decided 2026-11-09). */
+/* the right-hand column, where SAMPLES puts sizes (0x400e5f94: x + width - 9, right-aligned).
+ * The file list: whole KB rounded up once the check has read the file (blank before), E<n> for a
+ * file pass 1 refuses. The build list: the other boxes' TELOS words (decision 12, 2026-11-30; the
+ * KB size kept in the file list, decided 2026-12-01): ON (loaded now, stays), +ON (loads at the
+ * next boot), -OFF (loaded now, gone after the next boot), E<n> (the last boot refused it, a mod
+ * whose payload the table had no room for included; docs/FORMAT.md, "+Drive refusal codes"). A
+ * file with an update waiting shows its normal word. Folders and "..": "(D)", as SAMPLES; a
+ * folder with n ticked mods below it "(n)" in its place (decided 2026-11-09). */
 /* list row i's right-hand column into t -> 1 when the row also gets the saved data mark "*"
  * (.store keeps data of the mod, live or parked), drawn in a column of its own at star_x; a
  * parked mod not on the build has the "*" alone (decided 2026-11-18, the A4's, in place of PARK) */
@@ -1270,9 +1271,12 @@ static int row_column(int i, char *t, char *end)
         r = &files[k];
         if (mode == M_BUILD)
             star = park_of_file(k) >= 0 || dl_store_has(stored, (u32)nstored, r->id, 1);
-        if (mode == M_DRIVE && r->file_code)   /* the file itself refused (pass 1) */
-            num(cat(t, end, "E"), end, r->file_code);
-        else if (r->boot == DL_ST_REFUSED || r->boot == DL_ST_DROPPED)
+        if (mode == M_DRIVE) {
+            if (r->file_code)            /* the file itself refused (pass 1) */
+                num(cat(t, end, "E"), end, r->file_code);
+            else if (r->checked)         /* the size once the check has read the file */
+                cat(num(t, end, (r->size + 1023) / 1024), end, "KB");
+        } else if (r->boot == DL_ST_REFUSED || r->boot == DL_ST_DROPPED)
             num(cat(t, end, "E"), end, r->boot_code ? r->boot_code : DL_R_LIMIT);
         else if (!r->on)
             cat(t, end, r->boot == DL_ST_LOADED ? "-OFF" : "OFF");

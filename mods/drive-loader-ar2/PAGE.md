@@ -13,12 +13,10 @@ The page is stock's two-pane file view (`0x400734f2`, as SAMPLES and PROJECTS) a
 SAMPLES:
 
 - **The file list.** One row a file: its id (its file name until one is known) and, on the
-  right where SAMPLES puts sizes, its state word, or `E<code>` for a file pass 1 refuses (a bad
-  file, another device, a newer core, larger than the +Drive area). A file over the stage
-  (STAGE.md) is checked by the next boot, not a save.
-- **State words** (decided 2026-11-30), both lists: `ON` (built and loaded), `+ON` (loads at the
-  next boot), `-OFF` (loaded, gone after it), `OFF`, `E<code>` (the last boot refused it, or
-  `PAYLOAD TABLE FULL`). The ticks start as the saved build on entering MODS and after each change; coming
+  right where SAMPLES puts sizes, its size in whole KB once the check has read it (blank
+  before; decided 2026-12-01), or `E<code>` for a file pass 1 refuses (a bad file, another
+  device, a newer core, too large). A file over the stage (STAGE.md) is
+  checked by the next boot, not a save. The ticks start as the saved build on entering MODS and after each change; coming
   back from the build list keeps the ticks as they were.
 - **Why an `E`.** Ticking an `E<code>` row also shows its whole refusal in stock's message box: in the
   file list the file's own (`OTHER DEVICE/OS`, `NEEDS CORE 0.12`, `NOT FORMAT 2`...), in the
@@ -75,8 +73,9 @@ SAMPLES:
   save's check; a mod with no id known shows its file name without `.elemod`. Ids can't repeat
   in a build (the linker refuses `SAME ID AS`). A label too wide for the row keeps its tail
   behind a `<`, measured with stock's font so that it ends before the state column
-  (`clip.inc`, `tests/test_drive_page.py`). Each row shows its state word (above); `-OFF` rows
-  stay until the reboot. Its action panel has
+  (`clip.inc`, `tests/test_drive_page.py`). Each row shows a state word (decided 2026-11-30): `ON`
+  (loaded, stays), `+ON` (loads at the next boot), `-OFF` (loaded, gone after it; the row stays
+  until the reboot), `E<code>` (the last boot refused it, or `PAYLOAD TABLE FULL`). Its action panel has
   UNLOAD, which saves the build without the ticked mods through the same checks
   (`MOD NOT LOADED` for a ticked mod the build does not hold), and INFO, which shows the
   cursor's mod's folder (its first pointer's, `/mods/drums/kicks`, clipped from the left behind a `<` past 30
@@ -117,8 +116,8 @@ SAMPLES:
   on opening held the key path and USB for over 5 s, and reading 257 files for their sizes
   alone lost a key on a unit. The files are then read and checked one at a time in the
   background, at most one every 2 ticks and within a quarter of the UI task ("A quarter of
-  the UI task"), while the page's rows are drawn: a row shows `E<code>` once read when pass 1
-  refuses it. Each file is checked alone for its own verdict (id, version, a
+  the UI task"), while the page's rows are drawn: a row shows its size once read, and `E<code>`
+  for a file pass 1 refuses. Each file is checked alone for its own verdict (id, version, a
   refusal of the file itself), so no number of files reaches a set's limits. Ticking never
   reads a file (a row not yet checked shows no `E` and no reason box).
 - **The checked count.** `/mods/.status` has a line `check: n/N /mods/FOLDER`: `n` the open

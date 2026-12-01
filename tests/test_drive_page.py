@@ -139,7 +139,7 @@ class BuildRows(unittest.TestCase):
         tree, active = ['a.elemod', 'b.elemod', 'c.elemod'], ['a.elemod', 'c.elemod']
         setup = ['boot a.elemod|a', 'boot b.elemod|b', 'boot c.elemod|c', 'inuse a.elemod', 'inuse b.elemod',
                  'update a.elemod', 'open']
-        self.assertEqual(self.lines(setup + ['drive'], 'DRIVE', tree, active), ['a=ON|b=-OFF|c=ON'])
+        self.assertEqual(self.lines(setup + ['drive'], 'DRIVE', tree, active), ['a=|b=|c='])
         self.assertEqual(self.lines(setup + ['bcols'], 'BCOLS', tree, active), ['a=ON|c=ON|b=-OFF'])
         self.assertEqual(self.lines(setup + ['delwhy a.elemod', 'delwhy b.elemod', 'delwhy c.elemod'], 'DELWHY',
                                     tree, active), ['MOD IN USE', 'IN USE: RESTART FIRST', 'MOD IN USE'])
@@ -172,23 +172,23 @@ class BuildRows(unittest.TestCase):
 
     def test_folders_show_d_and_the_count_of_ticks_below(self):
         got = self.lines(['open ~T FCR', 'drive', 'open ~T FCR/~T MKA', 'drive'], 'DRIVE')
-        self.assertEqual(got, ['..=(D)|~T SRC=(2)|~T MKA=(D)|~T fnm-01-0.1=+ON', '..=(D)|~T MKB=(D)'])
+        self.assertEqual(got, ['..=(D)|~T SRC=(2)|~T MKA=(D)|~T fnm-01-0.1=', '..=(D)|~T MKB=(D)'])
 
-    def test_a_file_shows_its_state_word_before_its_check(self):
-        # decision 12 (2026-11-30): the other boxes' words in the file list, from the saved build and
-        # the boot's records, which need no read of the file (T230: the folder's read opens none)
+    def test_a_file_shows_its_size_once_checked(self):
+        # T230 (2026-11-09): the folder's read opens no file, so the size waits for the check; the file
+        # list keeps the size, the state words are the build list's (decided 2026-12-01)
         got = self.lines(['open ~T FCR', 'drive', 'checked ~T FCR/~T fnm-01-0.1.elemod', 'drive'], 'DRIVE')
-        self.assertEqual([g.split('|')[-1] for g in got], ['~T fnm-01-0.1=+ON', '~T fnm-01-0.1=+ON'])
+        self.assertEqual([g.split('|')[-1] for g in got], ['~T fnm-01-0.1=', '~T fnm-01-0.1=0KB'])
 
     def test_pointers_show_their_mod_once_whatever_folder(self):
         """drive-loader 0.14 (decision 23): the folders hold pointers to the library's entries. A row
-        shows the pointer's own name and its mod's state; a mod in two folders is one mod (its tick,
+        shows the pointer's own name; a mod in two folders is one mod (its tick,
         its folder counts), and the build list and INFO name it once, INFO by its first pointer."""
         tree = ['.lib/', '.lib/a.elemod', '.lib/b.elemod', '.lib/b-2.elemod', 'x/', 'x/a.elemod@',
                 'x/b.elemod@b-2.elemod', 'y/', 'y/a.elemod@', 'b.elemod@']
         active = ['.lib/a.elemod']
         got = self.lines(['drive', 'open x', 'drive', 'open y', 'drive'], 'DRIVE', tree, active)
-        self.assertEqual(got, ['x=(1)|y=(1)|b=OFF', '..=(D)|a=+ON|b=OFF', '..=(D)|a=+ON'])
+        self.assertEqual(got, ['x=(1)|y=(1)|b=', '..=(D)|a=|b=', '..=(D)|a='])
         self.assertEqual(self.lines(['build'], 'BUILD', tree, active), ['a'])
         self.assertEqual(self.lines(['info 0'], 'INFO', tree, active), ['/mods/x~a.elemod'])
 
