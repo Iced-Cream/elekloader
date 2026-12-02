@@ -345,6 +345,8 @@ static int nlines;
 static u32 restart_at;
 static u32 ticks;
 static void *ctrl_last;
+static char box_text[24];                /* the report's box, shown once no stock window has been up */
+static u8 box_due, box_settle;           /* for SETTLE ticks, as the prompt */
 
 static void close_ask(void)
 {
@@ -505,20 +507,26 @@ static u32 known_of(u32 img)
     return 0;
 }
 
-/* after a YES's restart: what is still not as the project had it (?, !, and the boot's refusals) */
+/* after a YES's restart: what is still not as the project had it (?, !, and the boot's refusals and
+ * drops). A line the library no longer has stays in the boot's set as dropped (dlink.c), with the
+ * entry's CRC, so the diff passes it as running: the boot's state counts it. A line the diff counted
+ * already (the entry names another version) is not counted again. */
 static void report(const struct pj_entry *e)
 {
     const struct dl_choice *run;
-    int nrun, i, k = 0;
+    int nrun, i, j, k = 0;
     list_from(e->list, e->n);
     for (i = 0; i < nlines; i++)
         if (lines[i].sym == PJ_GONE || lines[i].sym == PJ_OTHER)
             dl_memcpy(&lines[k++], &lines[i], sizeof *lines);   /* not a struct copy: gcc makes that a memcpy call, which no mod exports */
     run = run_list(&nrun);
     for (i = 0; i < nrun && k < LIST_MAX && lines; i++)
-        if (dl_status && dl_status[i].state == DL_ST_REFUSED) {
+        if (dl_status && (dl_status[i].state == DL_ST_REFUSED || dl_status[i].state == DL_ST_DROPPED)) {
             const char *s = run[i].name;
             u32 n;
+            j = pj_find_line(e->list, e->n, s);
+            if (j >= 0 && e->list[j].crc != run[i].crc)
+                continue;
             if (s[0] == '.' && s[1] == 'l' && s[2] == 'i' && s[3] == 'b' && s[4] == '/')
                 s += 5;
             n = dl_strlen(s);
@@ -535,12 +543,13 @@ static void report(const struct pj_entry *e)
     nlines = k;
     if (k) {                             /* a count, not the names (decided 2026-12-02) */
         const char *w = k == 1 ? " MOD FAILED TO LOAD" : " MODS FAILED TO LOAD";
-        char t[24], *at = t;
+        char *at = box_text;
         if (k >= 10)
             *at++ = (char)('0' + k / 10);
         *at++ = (char)('0' + k % 10);
         dl_memcpy(at, w, dl_strlen(w) + 1);
-        dl_win_box(ctrl_last, t);
+        box_due = 1;
+        box_settle = 0;
     }
 }
 
@@ -872,6 +881,14 @@ void pj_tick(void *ctrl)
         else if (++settle >= SETTLE) {
             show_due = 0;
             show_ask();
+        }
+    }
+    if (box_due && !show_due && !ask_win) {
+        if (core_stock_overlay() & CORE_OVERLAY_WINDOW)
+            box_settle = 0;
+        else if (++box_settle >= SETTLE) {
+            box_due = 0;
+            dl_win_box(ctrl, box_text);
         }
     }
     if (load_due) {

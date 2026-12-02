@@ -110,6 +110,8 @@ int pj_diff(const struct dl_choice *want, int nwant, const struct dl_choice *run
             pj_have_fn have, struct pj_line *out, int max);
 /* the same set: every line of one is a line of the other (names and CRCs, in any order) */
 int pj_same_list(const struct dl_choice *a, int na, const struct dl_choice *b, int nb);
+/* the line of v named name, -1 none */
+int pj_find_line(const struct dl_choice *v, int n, const char *name);
 
 /* FORGET DATA in per-project mode: the forgotten layout (.store bytes) under a new ID, its old one its
  * first ancestor, so the project's saved items still read and no other project's layout file changes.

@@ -148,6 +148,26 @@ class Unit(unittest.TestCase):
         out = self.ask("boot", "core 123 0x1111", "load", "win", files=files)
         self.assertEqual(out[1:], ["ASK 0 guarded=0", "WIN 1 MOD FAILED TO LOAD"])
 
+    def test_report_counts_the_boots_drops(self):
+        # a line the library lost stays in the boot's set as dropped, with the entry's CRC: the diff
+        # passes it as running, the boot's state counts it (the PRJ emulator spike, 2026-12-02); a
+        # line the diff counted already (another version named) is not counted again
+        old, duck = ('.lib/old.elemod', 5), ('.lib/duck.elemod', 0xd0c)
+        e = pm.entry_encode(123, 0x1111, [old, duck])
+        files = [(".projects/s123", e), (".projects/known", pm.known_index([LIVE])),
+                 (".projects/legacy", b"00001111\n"), (".projects/after", b"0000007b\n")]
+        out = self.ask("run " + run_words([old, duck]), "state 0 3", "boot", "core 123 0x1111", "load", "win",
+                       files=files)
+        self.assertEqual(out[1:], ["ASK 0 guarded=0", "WIN 1 MOD FAILED TO LOAD"])
+        out = self.ask("run " + run_words([old, duck]), "state 0 3", "state 1 2", "boot", "core 123 0x1111",
+                       "load", "win", files=files)
+        self.assertEqual(out[1:], ["ASK 0 guarded=0", "WIN 2 MODS FAILED TO LOAD"])
+        out = self.ask("run " + run_words([('.lib/old.elemod', 6), duck]), "state 0 3", "boot",
+                       "core 123 0x1111", "load", "win", files=files)
+        self.assertEqual(out[1:], ["ASK 0 guarded=0", "WIN 1 MOD FAILED TO LOAD"])
+        out = self.ask("run " + run_words([old, duck]), "boot", "core 123 0x1111", "load", "win", files=files)
+        self.assertEqual(out[1:], ["ASK 0 guarded=0", "WIN none"])
+
     def test_yes_on_an_ancestor_layout(self):
         # the entry's layout 0x1000 is an ancestor of the live 0x1111: YES keeps .store, and the boot
         # after it loads the kept working project (carrying 0x1111) with the entry kept, no prompt

@@ -407,7 +407,7 @@ int pj_convert(const struct pj_table *t, int scope, u32 id, u32 gen, u8 *bits, u
 /* ---- the prompt's list ----------------------------------------------------------------------------- */
 static int same_name(const char *a, const char *b) { return !dl_strcmp(a, b); }
 
-static int find_line(const struct dl_choice *v, int n, const char *name)
+int pj_find_line(const struct dl_choice *v, int n, const char *name)
 {
     int i;
     for (i = 0; i < n; i++)
@@ -422,7 +422,7 @@ int pj_same_list(const struct dl_choice *a, int na, const struct dl_choice *b, i
     if (na != nb)
         return 0;
     for (i = 0; i < na; i++)
-        if ((j = find_line(b, nb, a[i].name)) < 0 || b[j].crc != a[i].crc)
+        if ((j = pj_find_line(b, nb, a[i].name)) < 0 || b[j].crc != a[i].crc)
             return 0;
     return 1;
 }
@@ -450,7 +450,7 @@ int pj_diff(const struct dl_choice *want, int nwant, const struct dl_choice *run
     u32 crc;
     for (i = 0; i < nwant; i++) {
         char sym;
-        j = find_line(run, nrun, want[i].name);
+        j = pj_find_line(run, nrun, want[i].name);
         if (j >= 0 && run[j].crc == want[i].crc)
             continue;
         if (have(want[i].name, &crc) < 0)
@@ -462,7 +462,7 @@ int pj_diff(const struct dl_choice *want, int nwant, const struct dl_choice *run
         put_line(out, k++, max, sym, want[i].name);
     }
     for (i = 0; i < nrun; i++)
-        if (find_line(want, nwant, run[i].name) < 0)
+        if (pj_find_line(want, nwant, run[i].name) < 0)
             put_line(out, k++, max, PJ_OFF, run[i].name);
     return k;
 }

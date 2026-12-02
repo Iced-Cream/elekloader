@@ -4,6 +4,7 @@
  * stdin, one request a line:
  *   lay HEX                 the boot's live layout (.store bytes) and its ID as dl_store_out's
  *   run N (NAME CRC)...     the boot's set (dl_boot_choice), every line loaded
+ *   state I S               line I of the boot's set in state S (DL_ST_*: 2 refused, 3 dropped)
  *   lib NAME CRC            a library file whose staged CRC is CRC
  *   put NAME HEX            a file below DL_DIR
  *   boot                    pj_boot -> "BOOT mode known migrated"
@@ -206,6 +207,9 @@ int main(void)
                 dl_status[i].state = DL_ST_LOADED;
             }
             dl_status_n = (u32)n;
+        } else if (!strcmp(w, "state")) {
+            int i = atoi(next());
+            dl_status[i].state = (u8)atoi(next());
         } else if (!strcmp(w, "lib")) {
             strcpy(libs[nlibs].name, next());
             libs[nlibs++].crc = (u32)strtoul(next(), 0, 16);
