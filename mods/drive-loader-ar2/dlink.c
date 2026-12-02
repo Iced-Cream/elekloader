@@ -260,6 +260,7 @@ u8 dl_skip_reason;
 u32 *dl_inits;
 u32 dl_inits_n;
 const u8 *dl_store_prev;
+u32 dl_store_used[DS_SCOPES];            /* dstore.h: the flashed build's used bits, by scope */
 u32 dl_store_prev_n;
 struct ds_out dl_store_out;
 u32 dl_used_lo, dl_used_hi;
@@ -3759,6 +3760,7 @@ static void store_base(void)
         L.sb.room[i] = D32(o + 12 + 16 * i + 4);
         L.sb.used[i] = D32(o + 12 + 16 * i + 8);
         L.sb.gen[i] = D32(o + 12 + 16 * i + 12);
+        dl_store_used[i] = L.sb.used[i];
     }
     L.sb.flashed_id = dl_rd32(DL_MEM(table_addr(L.t_ids)));
     L.sb.nanc = table_count(L.t_ids) - 1;

@@ -38,6 +38,13 @@
 #include <string.h>
 
 #include "../mods/drive-loader-ar2/page.c"
+/* per-project mods (proj.h): off here, as on a boot that placed no +Drive storage */
+u8 pj_not_loaded;
+int pj_key(void *ev) { (void)ev; return 0; }
+int pj_enc(void *ev) { (void)ev; return 0; }
+int pj_guarded(void) { return 0; }
+void pj_forget_rekey(u8 **p, s32 *len) { (void)p; (void)len; }
+void pj_forgot(const u8 *lay, u32 len) { (void)lay; (void)len; }
 /* telos.c's (drive-loader-ar2 0.13): its writes of /mods/active and its SET's check */
 volatile unsigned dl_active_gen;
 volatile u8 dl_telos_busy;
