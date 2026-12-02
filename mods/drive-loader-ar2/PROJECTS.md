@@ -94,7 +94,7 @@ RESTART? Y/N`. A line's CRC is the library entry's staged CRC, as `/mods/active`
   bumps that scope's generation: sounds and kits then convert through `ev_store_adopt`, and the
   other scopes' fields there read as zero, as after any repack (docs/DRIVE.md). That boot's load
   of the slot keeps its entry. If it finds mods of the list still missing (not in the library, or
-  another version there) or refused by the boot, a message box counts them once (`1 MOD DID NOT
+  another version there) or refused by the boot, a message box counts them once (`1 MOD FAILED TO
   LOAD`).
 - **NO** keeps the running mods, and the project's saved mod data stays as saved through its saves
   and the working copy: a layout the live one can't read is held by core's guard, which its load

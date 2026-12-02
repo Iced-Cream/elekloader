@@ -525,11 +525,12 @@ static void report(const struct pj_entry *e)
         }
     nlines = k;
     if (k) {                             /* a count, not the names (decided 2026-12-02) */
+        const char *w = k == 1 ? " MOD FAILED TO LOAD" : " MODS FAILED TO LOAD";
         char t[24], *at = t;
         if (k >= 10)
             *at++ = (char)('0' + k / 10);
         *at++ = (char)('0' + k % 10);
-        dl_memcpy(at, k == 1 ? " MOD DID NOT LOAD" : " MODS DID NOT LOAD", 19);
+        dl_memcpy(at, w, dl_strlen(w) + 1);
         dl_win_box(ctrl_last, t);
     }
 }

@@ -140,7 +140,7 @@ class Unit(unittest.TestCase):
         files = [(".projects/s123", e), (".projects/known", pm.known_index([LIVE])),
                  (".projects/legacy", b"00001111\n"), (".projects/after", b"0000007b\n")]
         out = self.ask("boot", "core 123 0x1111", "load", "win", files=files)
-        self.assertEqual(out[1:], ["ASK 0 guarded=0", "WIN 1 MOD DID NOT LOAD"])
+        self.assertEqual(out[1:], ["ASK 0 guarded=0", "WIN 1 MOD FAILED TO LOAD"])
 
     def test_yes_on_an_ancestor_layout(self):
         # the entry's layout 0x1000 is an ancestor of the live 0x1111: YES keeps .store, and the boot
