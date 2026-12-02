@@ -1,15 +1,14 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* drive-loader-ar2 0.15: per-project mods and storage, the unit's half (proj.h, PROJECTS.md): the
  * .projects files, the migration, the converter's table, the project, save and slot events, the
- * prompts (LOAD PROJECT MODS?, LOAD SAVED MOD DATA?) and FORGET DATA's entry. */
+ * prompts (LOAD PROJECT MODS, LOAD PROJECT MOD DATA) and FORGET DATA's entry. */
 #include "proj.h"
 #include "fs.h"
 #include "skip.h"
+#include "win.h"
 #include <analog-rytm-mk2/system.h>
 #include <analog-rytm-mk2/store.h>
 #include <analog-rytm-mk2/moments.h>
-#include <analog-rytm-mk2/screen.h>
-#include <analog-rytm-mk2/keys.h>
 
 /* ---- core's per-project hooks ---------------------------------------------------------------------
  * Every call to the per-project core goes through this block (core-ar2's README, "Per-project
@@ -28,14 +27,6 @@ static void hooks_on(void)
 #define PJ_SOUND_GEN 0x77
 #define PJ_KIT_SPARE (0x7c6 + 0x50)
 #define PJ_KIT_GEN (PJ_KIT_SPARE + 12)
-
-/* the panel's keys */
-#define KEY_YES KEYID_YES
-#define KEY_NO KEYID_NO
-#define EV_KEY 12
-#define EV_FLAGS 16
-#define KEY_DOWN 0x01
-#define KEY_UP 0x10
 
 extern struct dl_choice *dl_boot_choice;
 extern u8 *pj_live_lay_boot;             /* boot.c: the live layout's .store bytes as written */
@@ -333,32 +324,31 @@ static s32 have(const char *name, u32 *crc)
     return 0;
 }
 
-/* ---- the prompt ------------------------------------------------------------------------------------ */
-enum { Q_NONE, Q_MODS, Q_DATA, Q_REPORT, Q_RESTART };
+/* ---- the prompt ------------------------------------------------------------------------------------
+ * Stock's own confirm window and message box (win.h; decided 2026-12-02: as stock's project load
+ * prompt, no list of mods): LOAD PROJECT MODS / AND RESTART? Y/N, or LOAD PROJECT MOD DATA / AND
+ * RESTART? Y/N when only the layout differs or the project has no entry; YES's RESTARTING and the
+ * report after it are message boxes. Stock's window takes the keys; its answer comes to answer(). */
+enum { Q_NONE, Q_MODS, Q_DATA, Q_RESTART };
 #define LIST_MAX 64
-#define ROWS 5
 static u8 ask;                           /* the prompt up: Q_* */
 static u8 layout_only;
+static u8 ask_seen;                      /* the window was seen on the controller's list */
+static void *ask_win;                    /* the confirm window, until its answer */
 static int ask_slot = -1;
 static u32 ask_layout;                   /* the layout file YES puts in place */
 static struct pj_entry ask_entry;        /* Q_MODS: the project's list */
-static struct pj_line *lines;            /* the list (heap), LIST_MAX */
-static int nlines, top;
+static struct pj_line *lines;            /* the report's lines (heap), LIST_MAX */
+static int nlines;
 static u32 restart_at;
 static u32 ticks;
 static void *ctrl_last;
 
-static void dirty(void)
-{
-    if (ctrl_last)
-        *((volatile u8 *)ctrl_last + 0x20) = 1;
-}
-
 static void close_ask(void)
 {
     ask = Q_NONE;
+    ask_win = 0;
     pj_entry_free(&ask_entry);
-    dirty();
 }
 
 static void list_from(const struct dl_choice *want, int nwant)
@@ -371,7 +361,6 @@ static void list_from(const struct dl_choice *want, int nwant)
     nlines = lines ? pj_diff(want, nwant, run, nrun, have, lines, LIST_MAX) : 0;
     if (nlines > LIST_MAX)
         nlines = LIST_MAX;
-    top = 0;
 }
 
 int pj_prompt_up(void)
@@ -412,8 +401,9 @@ static void yes(void)
     dl_unlock();
     pj_entry_free(&ask_entry);
     ask = Q_RESTART;
+    ask_win = 0;
     restart_at = ticks + 40;             /* 2 s, as APPLY & RESTART (page.c RESTART_TICKS) */
-    dirty();
+    dl_win_box(ctrl_last, "RESTARTING");
 }
 
 /* NO: the running mods stay, and core's guard keeps the project's saved mod data as saved */
@@ -428,80 +418,39 @@ static void no(void)
     close_ask();
 }
 
+/* the confirm window's answer (stock calls it with YES or NO, in the UI task) */
+static void answer(void **f, int y)
+{
+    (void)f;
+    if (ask != Q_MODS && ask != Q_DATA)
+        return;
+    ask_win = 0;
+    if (y & 0xff)
+        yes();
+    else
+        no();
+}
+
+static void show_ask(void)
+{
+    ask_seen = 0;
+    ask_win = dl_win_confirm(ctrl_last, layout_only ? "LOAD PROJECT MOD DATA" : "LOAD PROJECT MODS",
+                             "AND RESTART? Y/N", answer);
+    if (!ask_win)                        /* no window (no memory): as NO */
+        no();
+}
+
+/* while a prompt is up its window, stock's, has the keys; after YES nothing does until the restart */
 int pj_key(void *ev)
 {
-    u32 key, flags;
-    if (ask == Q_NONE)
-        return 0;
-    if (ask == Q_RESTART)
-        return 1;
-    key = *(const u32 *)((const u8 *)ev + EV_KEY);
-    flags = *(const u32 *)((const u8 *)ev + EV_FLAGS);
-    if (!(flags & KEY_DOWN) || (flags & KEY_UP))
-        return 1;                        /* every key is the prompt's while it shows */
-    if (ask == Q_REPORT) {
-        if (key == KEY_YES || key == KEY_NO)
-            close_ask();
-    } else if (key == KEY_YES)
-        yes();
-    else if (key == KEY_NO)
-        no();
-    return 1;
+    (void)ev;
+    return ask == Q_RESTART;
 }
 
 int pj_enc(void *ev)
 {
-    s32 d;
-    if (ask == Q_NONE)
-        return 0;
-    d = *(const s32 *)((const u8 *)ev + 16);
-    top += d > 0 ? 1 : d < 0 ? -1 : 0;
-    if (top > nlines - ROWS)
-        top = nlines - ROWS;
-    if (top < 0)
-        top = 0;
-    dirty();
-    return 1;
-}
-
-static void row(void *bmp, int y, const char *s, int invert)
-{
-    static const char blank[] = "                                        ";   /* clears the row */
-    core_text_draw(bmp, 0, 0, y, CORE_ALIGN_LEFT | (invert ? CORE_TEXT_INVERT : 0), blank);
-    char up[48];
-    u32 i;
-    for (i = 0; s[i] && i < sizeof up - 1; i++)   /* stock's font has no lowercase */
-        up[i] = s[i] >= 'a' && s[i] <= 'z' ? (char)(s[i] - 32) : s[i];
-    up[i] = 0;
-    core_text_draw(bmp, 0, 2, y, CORE_ALIGN_LEFT | (invert ? CORE_TEXT_INVERT : 0), up);
-}
-
-void dl_draw(void *bmp, void *ctrl)
-{
-    static const char *const title[] = {"", "LOAD PROJECT MODS?", "LOAD SAVED MOD DATA?", "PROJECT MODS", "RESTARTING"};
-    char t[DL_LINE_NAME_MAX + 4];
-    int i, y;
-    (void)ctrl;
-    if (ask == Q_NONE)
-        return;
-    row(bmp, 56, title[ask], 1);
-    for (i = 0, y = 48; i < ROWS; i++, y -= 8) {
-        int k = top + i;
-        t[0] = 0;
-        if (ask == Q_MODS && layout_only && i == 0)
-            dl_memcpy(t, "MOD DATA: RESTART TO LOAD", 26);
-        else if (ask == Q_DATA && i == 0)
-            dl_memcpy(t, "ITS MOD DATA: RESTART TO LOAD", 30);
-        else if ((ask == Q_MODS || ask == Q_REPORT) && !layout_only && k < nlines) {
-            u32 n = dl_strlen(lines[k].name);
-            t[0] = lines[k].sym;
-            t[1] = ' ';
-            dl_memcpy(t + 2, lines[k].name, n + 1);
-        }
-        row(bmp, y, t, 0);
-    }
-    row(bmp, 8, "", 0);
-    row(bmp, 0, ask == Q_RESTART ? "" : ask == Q_REPORT ? "[YES] OK" : "[YES] RESTART  [NO] KEEP", 0);
+    (void)ev;
+    return ask == Q_RESTART;
 }
 
 /* ---- the project load ------------------------------------------------------------------------------ */
@@ -575,11 +524,13 @@ static void report(const struct pj_entry *e)
             k++;
         }
     nlines = k;
-    top = 0;
-    if (k) {
-        layout_only = 0;
-        ask = Q_REPORT;
-        dirty();
+    if (k) {                             /* a count, not the names (decided 2026-12-02) */
+        char t[24], *at = t;
+        if (k >= 10)
+            *at++ = (char)('0' + k / 10);
+        *at++ = (char)('0' + k % 10);
+        dl_memcpy(at, k == 1 ? " MOD DID NOT LOAD" : " MODS DID NOT LOAD", 19);
+        dl_win_box(ctrl_last, t);
     }
 }
 
@@ -633,9 +584,8 @@ static void on_load(void)
         ask_slot = slot;
         ask_layout = e.layout;
         layout_only = (u8)same;
-        list_from(e.list, e.n);
         ask = Q_MODS;
-        dirty();
+        show_ask();
         return;
     }
     lay = is_live(img) ? 0 : known_of(img);
@@ -645,9 +595,8 @@ static void on_load(void)
         ask_slot = slot;
         ask_layout = lay;
         layout_only = 1;
-        nlines = 0;
         ask = Q_DATA;
-        dirty();
+        show_ask();
         return;
     }
     if (PJ_GUARDED())                    /* unknown or no layout: it loads as today, zeroed */
@@ -893,6 +842,14 @@ void pj_tick(void *ctrl)
             core_restart();
         }
         return;
+    }
+    if (ask_win) {                       /* closed without an answer (once seen up): as NO */
+        if (dl_win_up(ctrl, ask_win))
+            ask_seen = 1;
+        else if (ask_seen) {
+            ask_win = 0;
+            no();
+        }
     }
     if (load_due) {
         load_due = 0;

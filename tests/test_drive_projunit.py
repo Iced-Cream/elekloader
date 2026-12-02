@@ -7,10 +7,12 @@ for the computer by tests/drive_projunit_host.c over a made-up ekFS and core:
 - saves: SAVE writes the slot's entry (the running list, the live layout) and its layout file; a guarded
   SAVE leaves it; a guarded SAVE AS copies the source's entry; CLEAR and INIT remove it; PASTE copies the
   copied slot's, an unknown source removes the target's;
-- loads: an entry whose list and layout are live asks nothing; another list asks LOAD PROJECT MODS? and
-  YES writes /mods/active and .store from the entry, then restarts with the project kept; NO turns the
-  guard on; an entry-less project of a known layout asks LOAD SAVED MOD DATA?; an unknown one loads as
-  today with the guard off; a stale entry (an image of another layout) goes;
+- loads: an entry whose list and layout are live asks nothing; another list asks LOAD PROJECT MODS / AND
+  RESTART? Y/N in stock's confirm window and YES writes /mods/active and .store from the entry, shows
+  RESTARTING, then restarts with the project kept; NO, or the window closed unanswered, turns the guard
+  on; another layout only, or an entry-less project of a known layout, asks LOAD PROJECT MOD DATA; an
+  unknown one loads as today with the guard off; a stale entry (an image of another layout) goes; the
+  boot after a YES counts what didn't load in a box;
 - the converter (ev_store_adopt): an item of a known layout gets its fields at the live places, and
   only those bits are set; an unknown one is left alone;
 - image records: a load of a known layout's image with no entry (or a stale one) keeps a record of the
@@ -113,6 +115,32 @@ class Unit(unittest.TestCase):
         self.assertEqual(out[1:4], ["ASK 0 guarded=0", "ASK 1 guarded=0", "RESTART kept=1"])
         self.assertEqual(bytes.fromhex(out[4][4:]), b".lib/old.elemod 00000005\n")
         self.assertEqual(bytes.fromhex(out[5][4:]), ds.encode(OLD))
+
+    def test_prompt_windows(self):
+        # stock's confirm window and message boxes (decided 2026-12-02): no list of mods; YES's box;
+        # the window closed unanswered is NO
+        mods = pm.entry_encode(5, 0x2222, [('.lib/old.elemod', 5)])
+        data = pm.entry_encode(8, 0x2222, RUN)
+        files = [(".projects/s005", mods), (".projects/s008", data), (".projects/known", pm.known_index([LIVE, OLD])),
+                 (".projects/legacy", b"00001111\n"), (".projects/L00002222", ds.encode(OLD))]
+        ask = "AND RESTART? Y/N"
+        out = self.ask("boot", "core 5 0x2222", "load", "win", "key yes", "win", files=files)
+        self.assertEqual(out[1:], ["ASK 1 guarded=0", "WIN LOAD PROJECT MODS|" + ask, "RESTART kept=1",
+                                   "WIN RESTARTING"])
+        out = self.ask("boot", "core 8 0x2222", "load", "win", "close", "guarded", "kept", "win", files=files)
+        self.assertEqual(out[1:], ["ASK 1 guarded=0", "WIN LOAD PROJECT MOD DATA|" + ask, "ASK 0 guarded=1",
+                                   "GUARDED 1", "KEPT 1", "WIN none"])
+        out = self.ask("boot", "core 30 0x2000", "load", "win", "key no", "win", files=files)
+        self.assertEqual(out[1:], ["ASK 1 guarded=0", "WIN LOAD PROJECT MOD DATA|" + ask, "ASK 0 guarded=1",
+                                   "WIN none"])
+
+    def test_report_after_yes(self):
+        # the boot after a YES: a mod of the project's list the library lacks is counted in a box
+        e = pm.entry_encode(123, 0x1111, [('.lib/old.elemod', 5), ('.lib/duck.elemod', 0xd0c)])
+        files = [(".projects/s123", e), (".projects/known", pm.known_index([LIVE])),
+                 (".projects/legacy", b"00001111\n"), (".projects/after", b"0000007b\n")]
+        out = self.ask("boot", "core 123 0x1111", "load", "win", files=files)
+        self.assertEqual(out[1:], ["ASK 0 guarded=0", "WIN 1 MOD DID NOT LOAD"])
 
     def test_yes_on_an_ancestor_layout(self):
         # the entry's layout 0x1000 is an ancestor of the live 0x1111: YES keeps .store, and the boot

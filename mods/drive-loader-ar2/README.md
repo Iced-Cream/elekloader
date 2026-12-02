@@ -198,7 +198,7 @@ background checks and firmware calls are in [PAGE.md](PAGE.md).
   `tests/test_drive_link.py`, `tests/test_drive_top_stage.py`.
 - `skip.c`, `payload.c`: payloads. Tests: `tests/test_drive_payload_skip.py`, `tests/test_drive_payload.py`.
 - `telos.c`: TELOS. Tests: `tests/drive_telos_host.c`, `tests/test_drive_telos.py`.
-- `proj.c`, `projunit.c`, `proj.h`: [PROJECTS.md](PROJECTS.md).
+- `proj.c`, `projunit.c`, `proj.h`, `win.c`: [PROJECTS.md](PROJECTS.md).
 - `page.c`, `page.s`, `clip.inc` (the build list's label clip), `park.c` (parked data, the build list's saved data `*`): the
   MODS page. Tests: `tests/drive_page_clip_host.c`, `tests/drive_build_rows_host.c` (the build
   list after folder changes and moves over USB, parked data against `elekloader/drive_store.py`),

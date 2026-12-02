@@ -75,26 +75,27 @@ At the tick after `ev_project` (a load), with the slot and the image's layout ID
 | image record | as no entry |
 | entry, its layout live (or an ancestor of the live one) and its list the running one | nothing; the guard off |
 | the boot's own load, entry layout live, list different | nothing (S3) |
-| entry, anything else | LOAD PROJECT MODS? with the list's lines; MOD DATA: RESTART TO LOAD when only the layout differs |
-| no entry, the image's ID a known layout's (or its ancestor's), not live | LOAD SAVED MOD DATA?; an image record of that layout (not at the boot's load) |
+| entry, anything else | LOAD PROJECT MODS; LOAD PROJECT MOD DATA when only the layout differs |
+| no entry, the image's ID a known layout's (or its ancestor's), not live | LOAD PROJECT MOD DATA; an image record of that layout (not at the boot's load) |
 | no entry, the image's ID live | nothing; the guard off; an image record of the live layout (not at the boot's load) |
 | no entry, the image's ID unknown or 0 | nothing; the guard off, so it loads as today |
 | CREATE NEW | nothing |
 
-The list's symbols are TELOS's: `+` on, `-` off, `~` the project's version of a running mod, `?` not
-in the library, `!` the library holds another version. A line's CRC is the library entry's staged
-CRC, as `/mods/active` names it.
+A load asks at most once. The question is stock's confirm window, as stock's project load prompt
+(decided 2026-12-02: no list of mods): `LOAD PROJECT MODS` or `LOAD PROJECT MOD DATA` over `AND
+RESTART? Y/N`. A line's CRC is the library entry's staged CRC, as `/mods/active` names it.
 
-- **YES** writes `/mods/active` from the entry (LOAD PROJECT MODS? only), the layout file over
+- **YES** writes `/mods/active` from the entry (LOAD PROJECT MODS only), the layout file over
   `.store` unless the live layout already reads it (it is live or an ancestor), and the slot to
   `.projects/after`, then restarts as APPLY & RESTART does (2 s, the working project kept, the
-  crash guard off, `core_restart`). The kept working project carries the layout that ran before:
+  crash guard off, `core_restart`), stock's message box saying `RESTARTING` meanwhile. The kept working project carries the layout that ran before:
   a guarded load kept the project's own bytes and ID, an unguarded one the live layout's, which
   the next boot's layout keeps as an ancestor. A link that repacks a scope keeps the ancestor and
   bumps that scope's generation: sounds and kits then convert through `ev_store_adopt`, and the
   other scopes' fields there read as zero, as after any repack (docs/DRIVE.md). That boot's load
-  of the slot keeps its entry. If it finds lines still missing (`?`, `!`) or refused by the boot (`E<code>`), a box
-  lists them once.
+  of the slot keeps its entry. If it finds mods of the list still missing (not in the library, or
+  another version there) or refused by the boot, a message box counts them once (`1 MOD DID NOT
+  LOAD`).
 - **NO** keeps the running mods, and the project's saved mod data stays as saved through its saves
   and the working copy: a layout the live one can't read is held by core's guard, which its load
   turned on; one it reads (live, or an ancestor) loaded unguarded and stays so, since the live
@@ -102,9 +103,10 @@ CRC, as `/mods/active` names it.
   load). Either way the project is kept ("kept" below) until the next load. The MODS page opens with `PROJECT MODS NOT LOADED` over `SAVES KEEP ITS
   MOD DATA`, and `.status` says so.
 
-While a prompt shows it takes every key: YES, NO, and any encoder scrolls the list. It is drawn
-over the screen in `ev_draw`, title inverted, five lines, `[YES] RESTART  [NO] KEEP` at the
-bottom, names upper-case (stock's font has none lower). YES is key 0x44 (measured on the Rytm).
+Stock's window takes the keys while it shows and calls the loader back with YES or NO (`win.c`, the
+MODS page's confirm and boxes too). Once it has been seen on the view controller's list, a window
+gone without an answer counts as NO. After YES the loader takes every key and encoder turn until
+the restart.
 
 ## Saves and slot events
 

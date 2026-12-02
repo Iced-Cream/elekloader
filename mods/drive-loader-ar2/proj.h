@@ -2,7 +2,7 @@
 /* drive-loader-ar2 0.15: per-project mods and storage (PROJECTS.md; TELOS parity step 3, design
  * signed off 2026-12-01). Each project slot has an entry in DL_DIR "/" PJ_DIR naming its mod list
  * and its own layout; loading a project whose list or layout isn't the running one asks LOAD
- * PROJECT MODS?, a sound or kit of another known layout converts into the live one, and the CCs and
+ * PROJECT MODS AND RESTART?, a sound or kit of another known layout converts into the live one, and the CCs and
  * knob runs stay unit-wide in /mods/.units (dstore.h).
  *
  * The first half is pure (bytes in, bytes out, the heap through dl_alloc): the entry, the known
@@ -97,7 +97,7 @@ struct pj_line {
     char sym;                            /* PJ_* */
     char name[DL_LINE_NAME_MAX];         /* the line's file name, without ".lib/" */
 };
-/* What LOAD PROJECT MODS? lists: the entry's lines the running set lacks (+, or ~ for a name it runs
+/* The entry against the running set (the report after a YES counts its ? and ! lines): the entry's lines the running set lacks (+, or ~ for a name it runs
  * in another version, ? not in the library, ! in it but another version), then the running lines the
  * entry lacks (-). have(name) gives the library entry's CRC-32 as /mods/active would name it, or -1
  * when there is none. out may be 0 (count only). -> how many */
@@ -118,7 +118,7 @@ extern u8 pj_not_loaded;                 /* NO was answered: the MODS page shows
 extern u32 pj_stats[4];                  /* .status: known layouts, entries, migrated (0/1), writes failed */
 void pj_boot(void);                      /* boot.c, after the store's write */
 void pj_tick(void *ctrl);                /* dl_tick */
-int pj_key(void *ev);                    /* dl_key: 1 while a prompt takes the keys */
+int pj_key(void *ev);                    /* dl_key: 1 from a YES to the restart (stock's window has the prompt's keys) */
 int pj_enc(void *ev);
 int pj_guarded(void);                    /* the project is kept (guarded, or NO): FORGET DATA refused */
 /* page.c's FORGET DATA: the rewritten .store (*p, *len) under a new ID, before it is written (*p

@@ -27,6 +27,7 @@
 #include "skip.h"
 #include "lib.h"
 #include "proj.h"
+#include "win.h"
 #include <analog-rytm-mk2/system.h>
 
 /* stock's menus (core-ar2 README; trace 2, section 1) */
@@ -966,15 +967,7 @@ static int inspect(struct file *r)
  * vector of rows at +0x28/+0x2c */
 #define VCALL(off) ((*(unsigned **)view)[(off) / 4])
 #define V_WIDTH 0x88
-/* stock's confirm window and message box, as SAMPLES' LOAD TO PROJ and DELETE (0x400ea096,
- * 0x400e9d04) */
-#define CONFIRM_NEW ((void (*)(void *, unsigned, void *, void *, void *))0x4006e478)
-#define CONFIRM_SIZE 0x7c
-#define CONFIRM_SP ((void (*)(void *, void *))0x401a650c)   /* (&ctrl, window) */
-#define BOX_NEW ((void (*)(void *, void *))0x40076754)      /* (box, &string) */
-#define BOX_SIZE 0xa0
-#define BOX_SP ((void (*)(void *, void *))0x401832ec)       /* (&shared_ptr, box) */
-#define SHOW ((void (*)(void *, void *, int))0x40079462)    /* (*(view + 0x64), &sp, 0) */
+/* stock's confirm window and message box: win.c */
 #define FONT_LIST 0x4027aa28u            /* the browser's font */
 /* stock's text width in pixels (font, -1, &string), as its TEXT (0x4007154c) measures */
 #define TEXT_W ((int (*)(unsigned, int, void *))0x40071bf2)
@@ -1306,36 +1299,14 @@ void dl_page_draw(void **f, void *item, void *canvas, int x, int y)
 
 static void show_box(const char *s)
 {
-    void *str, *box;
-    unsigned sp[2] = {0, 0};
-    STR_NEW(&str, s, 0);
-    box = NEW(BOX_SIZE);
-    BOX_NEW(box, &str);
-    BOX_SP(sp, box);
-    SHOW(*(void **)((char *)view + 0x64), sp, 0);
-    if (sp[1])
-        SP_RELEASE(&sp[1]);
-    STR_DEL(&str);
+    dl_win_box(*(void **)((char *)view + 0x64), s);
 }
 
 void dl_page_yes(void **f, int yes);
 
 static void confirm(const char *line1)
 {
-    void *a, *b, *win;
-    unsigned sp[2] = {0, 0};
-    struct fn cb = {{0, 0}, FN_MGR, (void *)dl_page_yes};
-    STR_NEW(&a, line1, 0);
-    STR_NEW(&b, "CONFIRM Y/N", 0);
-    win = NEW(CONFIRM_SIZE);
-    CONFIRM_NEW(win, FONT_LIST, &a, &b, &cb);
-    sp[0] = (unsigned)win;
-    CONFIRM_SP(&sp[1], win);
-    SHOW(*(void **)((char *)view + 0x64), sp, 0);
-    if (sp[1])
-        SP_RELEASE(&sp[1]);
-    STR_DEL(&b);
-    STR_DEL(&a);
+    dl_win_confirm(*(void **)((char *)view + 0x64), line1, "CONFIRM Y/N", dl_page_yes);
 }
 
 static int is_ticked(int row)
@@ -2341,7 +2312,7 @@ void dl_mods_open(void **f)
         show_box("NO MEMORY");
     else if (dl_skip_reason && dl_skip_reason < sizeof skip / sizeof skip[0])
         show_box(skip[dl_skip_reason]);
-    else if (pj_not_loaded)              /* NO at LOAD PROJECT MODS? (proj.h; decided 2026-12-01) */
+    else if (pj_not_loaded)              /* NO at LOAD PROJECT MODS (proj.h; decided 2026-12-01) */
         show_box("PROJECT MODS NOT LOADED\nSAVES KEEP ITS MOD DATA");
 }
 
@@ -2355,7 +2326,7 @@ int dl_key(void *brain, void *ev)
 {
     (void)brain;
     last_input = ticks;
-    if (pj_key(ev))                      /* a project prompt takes every key while it shows (proj.h) */
+    if (pj_key(ev))                      /* after a project prompt's YES, until the restart (proj.h) */
         return 1;
     return restarting;                   /* after APPLY & RESTART's YES: RESTARTING stays up */
 }

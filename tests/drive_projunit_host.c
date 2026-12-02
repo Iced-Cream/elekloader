@@ -9,7 +9,10 @@
  *   boot                    pj_boot -> "BOOT mode known migrated"
  *   core SLOT IMG           what core_project_slot and core_project_layout_id give next
  *   load | new              ev_project (LOADED, NEW), then a tick -> "ASK kind guarded lines|..."
- *   key yes|no              -> the tick after it: "ASK ...", or "RESTART kept"
+ *   key yes|no              the confirm window's answer -> the tick after it: "ASK ...", or "RESTART kept"
+ *   close                   stock closes the confirm window unanswered, then a tick -> "ASK ..."
+ *   win                     -> "WIN text" of the windows shown since the last win ("|" between a
+ *                           confirm's lines, ";" between windows), or "WIN none"
  *   save KIND SLOT [fail]   ev_project_save around a save, then a tick
  *   slot KIND SLOT FROM     ev_project_slot (1 cleared, 2 init, 3 pasted), then a tick
  *   ticks N                 N ticks (the slots' scan, then the sweep)
@@ -28,6 +31,7 @@
 #include "../mods/drive-loader-ar2/fs.h"
 #include "../mods/drive-loader-ar2/skip.h"
 #include "../mods/drive-loader-ar2/proj.h"
+#include "../mods/drive-loader-ar2/win.h"
 #include <analog-rytm-mk2/store.h>
 
 #include "drive_fake_ekfs.inc"
@@ -80,9 +84,40 @@ int core_store_guarded(void) { return c_guard; }
 void core_store_guard_auto(int on) { (void)on; }
 void core_project_keep(void) { kept = 1; }
 void core_restart(void) { restarted = 1; }
-void core_text_draw(void *bmp, int font, int x, int y, int align, const char *str)
+
+/* stock's windows (win.c): a made-up confirm window that is up until answered or closed */
+static char wins[512];
+static dl_win_fn w_inv;
+static int w_up;
+static char w_one;
+static void w_note(const char *a, const char *b)
 {
-    (void)bmp, (void)font, (void)x, (void)y, (void)align, (void)str;
+    if (wins[0])
+        strcat(wins, ";");
+    strcat(wins, a);
+    if (b) {
+        strcat(wins, "|");
+        strcat(wins, b);
+    }
+}
+void *dl_win_confirm(void *ctrl, const char *line1, const char *line2, dl_win_fn inv)
+{
+    (void)ctrl;
+    w_note(line1, line2);
+    w_inv = inv;
+    w_up = 1;
+    return &w_one;
+}
+void *dl_win_box(void *ctrl, const char *s)
+{
+    (void)ctrl;
+    w_note(s, 0);
+    return 0;
+}
+int dl_win_up(void *ctrl, const void *win)
+{
+    (void)ctrl;
+    return win == &w_one && w_up;
 }
 
 /* the library's staged CRCs */
@@ -105,7 +140,6 @@ int dl_read_more(struct dl_reader *rd, u8 *buf, u32 max) { (void)rd, (void)buf, 
 void dl_project(int how, unsigned dropped);
 void dl_project_save(unsigned pre, unsigned how);
 void dl_project_slot(int slot, unsigned how);
-void dl_draw(void *bmp, void *ctrl);
 
 /* ---- the harness ------------------------------------------------------------------------------------- */
 static char word[1 << 18];
@@ -190,14 +224,22 @@ int main(void)
             tick();
             show();
         } else if (!strcmp(w, "key")) {
-            u8 ev[24] = {0};
-            int i;
-            *(u32 *)(ev + 12) = !strcmp(next(), "yes") ? 0x44 : 0x45;
-            *(u32 *)(ev + 16) = 1;
-            pj_key(ev);
+            int y = !strcmp(next(), "yes"), i;
+            if (w_up) {                  /* stock answers, then takes its window away */
+                w_up = 0;
+                w_inv(0, y);
+            }
             for (i = 0; i < 41; i++)
                 tick();
             show();
+        } else if (!strcmp(w, "close")) {
+            tick();                      /* seen up */
+            w_up = 0;
+            tick();
+            show();
+        } else if (!strcmp(w, "win")) {
+            printf("WIN %s\n", wins[0] ? wins : "none");
+            wins[0] = 0;
         } else if (!strcmp(w, "save")) {
             unsigned kind = (unsigned)atoi(next()), slot = (unsigned)atoi(next());
             dl_project_save(1, kind | slot << 8);
