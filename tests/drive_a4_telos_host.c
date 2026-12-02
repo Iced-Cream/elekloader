@@ -131,6 +131,14 @@ s32 dl_read_file(const char *name, u8 *buf, u32 max)
     return n;
 }
 
+/* /mods/active for lib.c (boot.c's dl_read_active) */
+int dl_read_active(char **text)
+{
+    int n;
+    *text = get("active", &n);
+    return *text ? n : 0;
+}
+
 /* the page's reads: one call reads it whole into the stage */
 static char rd_name[DL_NAME_MAX + 1];
 int dl_read_open(struct dl_reader *rd, const char *name)

@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""TELOS's SysEx on the A4 MKII (drive-loader-a4mk2 0.3, telos.c), drive-loader-ar2 0.13's over the
+"""TELOS's SysEx on the A4 MKII (drive-loader-a4mk2 0.3, telos.c), drive-loader-ar2's over the
 A4's own store: the other boxes' commands, as TELOS's tools/telos.py sends them, mapped onto /mods.
-A flat list of the .elemod files below /mods; uploads written straight to a reserved run of
-sectors, committed to transfers/ or over the file of the same name; SET through the MODS page's
-check, written to /mods/active only when the whole set loads; DELETE refused for a file in the
-build or in use; FORMAT refused while mods run; RESTART as APPLY & RESTART; USB only.
+From 0.4 the list is the hidden library (/mods/.lib, lib.h); an upload is written straight to a
+reserved run of sectors and replaces the same-name entry, its pointers kept, or makes a new entry
+with a pointer in transfers/; SET through the MODS page's check, written to /mods/active only when
+the whole set loads; DELETE refused for a mod in the build or in use, else the entry and every
+pointer to it go; FORMAT refused while mods run; RESTART as APPLY & RESTART; USB only.
 tests/drive_a4_telos_host.c builds telos.c and store.c for the computer over a card in RAM, the
 check stubbed.
 
@@ -76,7 +77,8 @@ class TelosTest(unittest.TestCase):
         cls.exe = os.path.join(cls.work.name, 'drive_a4_telos_host')
         subprocess.run(['cc', '-O1', '-Wall', '-Wno-unused-function', '-Wno-format-truncation', '-DDL_HOST', '-DDL_PAYLOAD_SKIP',
                         '-I', A4, '-I', INC, '-o', cls.exe, os.path.join(HERE, 'drive_a4_telos_host.c'),
-                        os.path.join(A4, 'telos.c'), os.path.join(A4, 'store.c')], check=True)
+                        os.path.join(A4, 'telos.c'), os.path.join(A4, 'store.c'), os.path.join(A4, 'lib.c')],
+                       check=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -91,9 +93,11 @@ class TelosTest(unittest.TestCase):
     def replies(self, *lines):
         return [parse(o) for o in self.run_(*lines) if o.startswith('OUT ')]
 
-    TREE = ['file a.elemod AAAA', 'file drums/b.elemod BBBBBB', 'file drums/kicks/c.elemod C',
-            'file drums/a.elemod DUP', 'file x/notes.txt n', 'file active a.elemod %08x|' % zlib.crc32(b'AAAA'),
-            'file ' + 'q' * 40 + '.elemod long', 'boot a.elemod 1 0', 'boot drums/b.elemod 2 17']
+    TREE = ['file .lib/a.elemod AAAA', 'file .lib/b.elemod BBBBBB', 'file .lib/c.elemod C',
+            'file .lib/a-2.elemod DUP', 'file a.elemod LIB:', 'file drums/b.elemod LIB:',
+            'file drums/kicks/c.elemod LIB:', 'file drums/a.elemod LIB:a-2.elemod', 'file x/notes.txt n',
+            'file active .lib/a.elemod %08x|' % zlib.crc32(b'AAAA'),
+            'file .lib/' + 'q' * 40 + '.elemod long', 'boot .lib/a.elemod 1 0', 'boot .lib/b.elemod 2 17']
 
     def listing(self, *extra):
         lines = list(self.TREE) + list(extra) + [req(INFO, 1), 'tick 30']
@@ -110,7 +114,7 @@ class TelosTest(unittest.TestCase):
         cmd, seq, st, body = out[0]
         self.assertEqual((cmd, seq, st), (INFO, 1, OK))
         proto, store, n, most, secs, free, largest = struct.unpack_from('>BBHHIII', body)
-        self.assertEqual((proto, store, n, most), (1, 1, 3, 256))
+        self.assertEqual((proto, store, n, most), (1, 1, 4, 256))
         # the store's data sectors, its free ones and its largest free run
         self.assertEqual((secs, free, largest), (DS_END - DS_DATA, int(room[2]) // 512, int(room[1]) // 512))
         self.assertLess(free, secs)
@@ -120,12 +124,13 @@ class TelosTest(unittest.TestCase):
             self.assertEqual((cmd, st), (ENTRY, OK))
             nm = b[12:44].rstrip(b'\0').decode()
             ents[nm] = (b[0], b[1], b[2], struct.unpack_from('>II', b, 4), b[44:60].rstrip(b'\0').decode())
-        # the root's file first; drums/a.elemod repeats a.elemod's name: listed once; the long name and
-        # notes.txt not at all
+        # the library's entries, each once: drums/a.elemod points to a-2.elemod; the long name, the
+        # pointers and notes.txt not listed
         self.assertEqual(ents, {
             'a.elemod': (1, 1, 0, (4, zlib.crc32(b'AAAA')), 'a'),
             'b.elemod': (0, 2, 17, (6, 0), 'b'),
             'c.elemod': (0, 0, 0, (1, 0), 'c'),
+            'a-2.elemod': (0, 0, 0, (3, 0), 'a-2'),
         })
 
     def test_entry_past_the_end_and_a_bad_command(self):
@@ -154,10 +159,15 @@ class TelosTest(unittest.TestCase):
         r = [parse(o) for o in out if o.startswith('OUT ')]
         self.assertEqual([st for _c, _s, st, _b in r], [OK, OK, OK, OK, OK])
         self.assertEqual(struct.unpack('>I', r[1][3])[0], 512)        # DATA answers where it got to
-        self.assertIn('transfers/new.elemod=1300', out[-1])
+        self.assertIn('.lib/new.elemod=1300', out[-1])               # the entry, and its pointer
+        self.assertIn('transfers/new.elemod=4', out[-1])
         out = self.run_(*self.TREE, *self.upload('c.elemod', b'C2' * 10), 'tree')
-        self.assertIn('drums/kicks/c.elemod=20', out[-1])            # in place, no copy in transfers
-        self.assertNotIn('transfers', out[-1])
+        self.assertIn('.lib/c.elemod=20', out[-1])                   # the entry replaced, its pointer kept
+        self.assertIn('drums/kicks/c.elemod=4', out[-1])
+        self.assertNotIn('transfers', out[-1])                       # no second pointer
+        out = self.run_(*self.TREE, 'file transfers/new.elemod LIB:a.elemod', *self.upload('new.elemod', b'N'), 'tree')
+        self.assertIn('transfers/new-2.elemod=14', out[-1])          # the name taken there: -2, naming new
+        self.assertIn('transfers/new.elemod=12', out[-1])            # the other one's, kept
 
     def test_upload_order_crc_and_abort(self):
         data = b'Z' * 1100
@@ -190,7 +200,7 @@ class TelosTest(unittest.TestCase):
 
     def test_the_bytes_land_on_the_card_and_read_back(self):
         data = bytes(range(0x20, 0x7f)) * 11 + b'tail'               # two whole sectors and a part
-        out = self.run_(*self.TREE, *self.upload('bytes.elemod', data), 'cat transfers/bytes.elemod')
+        out = self.run_(*self.TREE, *self.upload('bytes.elemod', data), 'cat .lib/bytes.elemod')
         self.assertEqual(out[-1], 'CAT ' + data.decode())
 
     def test_a_route_upload_and_telos_keep_their_own_runs(self):
@@ -202,25 +212,25 @@ class TelosTest(unittest.TestCase):
                   req(END, 13), 'tick 40', 'tree']
         out = self.run_(*self.TREE, *lines)
         self.assertEqual([parse(o)[2] for o in out if o.startswith('OUT')], [OK, OK, OK, OK])
-        self.assertIn('transfers/r.elemod=700', out[-1])
+        self.assertIn('.lib/r.elemod=700', out[-1])
         self.assertIn('other.elemod=', out[-1])
 
     def test_set_on_checks_the_whole_set_and_writes_active(self):
         out = self.run_(*self.TREE, req(SET, 1, b'\x01' + name('c.elemod')), 'tick 60', 'cat active')
         checks = [o for o in out if o.startswith('CHECK')]
-        self.assertEqual(checks, ['CHECK 2 a.elemod drums/kicks/c.elemod'])
+        self.assertEqual(checks, ['CHECK 2 .lib/a.elemod .lib/c.elemod'])
         self.assertEqual(parse([o for o in out if o.startswith('OUT')][0])[2], OK)
-        self.assertEqual(out[-1], 'CAT # chosen over TELOS|a.elemod %08x|drums/kicks/c.elemod %08x|'
+        self.assertEqual(out[-1], 'CAT # chosen over TELOS|.lib/a.elemod %08x|.lib/c.elemod %08x|'
                          % (zlib.crc32(b'AAAA'), zlib.crc32(b'C')))
 
     def test_set_refused_names_the_refusal_and_writes_nothing(self):
-        out = self.run_(*self.TREE, 'file drums/kicks/c.elemod REFUSE', req(SET, 1, b'\x01' + name('c.elemod')),
+        out = self.run_(*self.TREE, 'file .lib/c.elemod REFUSE', req(SET, 1, b'\x01' + name('c.elemod')),
                         'tick 60', 'cat active')
         cmd, seq, st, body = parse([o for o in out if o.startswith('OUT')][0])
         self.assertEqual((cmd, st), (SET, NO_FIT))
         code, _z, arg = struct.unpack_from('>BBH', body)
         self.assertEqual((code, arg, body[4:].rstrip(b'\0')), (17, 5, b'x'))
-        self.assertEqual(out[-1], 'CAT a.elemod %08x|' % zlib.crc32(b'AAAA'))
+        self.assertEqual(out[-1], 'CAT .lib/a.elemod %08x|' % zlib.crc32(b'AAAA'))
 
     def test_set_off_leaves_the_file_out(self):
         out = self.run_(*self.TREE, req(SET, 1, b'\x00' + name('a.elemod')), 'tick 60', 'cat active')
@@ -233,27 +243,32 @@ class TelosTest(unittest.TestCase):
 
     def test_end_with_on_sets_it_and_answers_for_both(self):
         out = self.run_(*self.TREE, *self.upload('new.elemod', b'NEW', on=1), 'cat active')
-        self.assertIn('CHECK 2 a.elemod transfers/new.elemod', out)
+        self.assertIn('CHECK 2 .lib/a.elemod .lib/new.elemod', out)
         self.assertEqual(parse([o for o in out if o.startswith('OUT')][-1])[:3:2], (END, OK))
-        self.assertIn('transfers/new.elemod %08x' % zlib.crc32(b'NEW'), out[-1])
+        self.assertIn('.lib/new.elemod %08x' % zlib.crc32(b'NEW'), out[-1])
 
     def test_an_upload_over_a_file_in_the_build_gives_its_line_the_new_crc(self):
         out = self.run_(*self.TREE, *self.upload('a.elemod', b'A2'), 'cat active')
-        self.assertIn('CHECK 1 a.elemod', out)
-        self.assertEqual(out[-1], 'CAT # chosen over TELOS|a.elemod %08x|' % zlib.crc32(b'A2'))
+        self.assertIn('CHECK 1 .lib/a.elemod', out)
+        self.assertEqual(out[-1], 'CAT # chosen over TELOS|.lib/a.elemod %08x|' % zlib.crc32(b'A2'))
 
     def test_an_upload_over_a_file_in_use_waits_as_new(self):
-        out = self.run_(*self.TREE, 'held a.elemod', *self.upload('a.elemod', b'A2', on=1), 'tree', 'cat active')
+        out = self.run_(*self.TREE, 'held .lib/a.elemod', *self.upload('a.elemod', b'A2', on=1), 'tree', 'cat active')
         self.assertFalse([o for o in out if o.startswith('CHECK')])  # the next boot gives it the new CRC
-        self.assertIn('a.elemod.new=2', out[-2])
-        self.assertEqual(out[-1], 'CAT a.elemod %08x|' % zlib.crc32(b'AAAA'))
+        self.assertIn('.lib/a.elemod.new=2', out[-2])
+        self.assertEqual(out[-1], 'CAT .lib/a.elemod %08x|' % zlib.crc32(b'AAAA'))
 
     def test_delete_refuses_the_build_and_in_use(self):
-        out = self.run_(*self.TREE, 'held drums/b.elemod', req(DELETE, 1, name('a.elemod')), 'tick 30',
+        out = self.run_(*self.TREE, 'held .lib/b.elemod', 'file .lib/c.elemod.new N', 'file loose/c.elemod LIB:',
+                        req(DELETE, 1, name('a.elemod')), 'tick 30',
                         req(DELETE, 2, name('b.elemod')), 'tick 30', req(DELETE, 3, name('c.elemod')), 'tick 30',
-                        req(DELETE, 4, name('nope.elemod')), 'tick 30', 'tree')
-        self.assertEqual([parse(o)[2] for o in out if o.startswith('OUT')], [IN_USE, IN_USE, OK, NOT_FOUND])
-        self.assertNotIn('c.elemod', out[-1])
+                        req(DELETE, 4, name('nope.elemod')), 'tick 30', req(DELETE, 5, name('a-2.elemod')),
+                        'tick 30', 'tree')
+        self.assertEqual([parse(o)[2] for o in out if o.startswith('OUT')], [IN_USE, IN_USE, OK, NOT_FOUND, OK])
+        self.assertNotIn('c.elemod', out[-1])                        # the entry, its update and every pointer
+        self.assertNotIn('a-2', out[-1])
+        self.assertNotIn('drums/a.elemod', out[-1])                  # a-2's pointer, of another name
+        self.assertIn(' a.elemod=4', out[-1])                        # a.elemod's own, kept
 
     def test_format_refused_while_mods_run_then_wipes_everything(self):
         out = self.replies(*self.TREE, req(FORMAT, 1), 'tick 30')

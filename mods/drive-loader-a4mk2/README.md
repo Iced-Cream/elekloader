@@ -8,7 +8,8 @@ carried over as a mod of its own; what differs is the A4's +Drive, which has no 
 State: built, linted and patched in the cloud against stock 1.56 with core-a4mk2 0.9; the store runs
 on the computer (tests/test_drive_a4_store.py). Not yet run in the emulator or on a unit. The MODS
 page, drawn with core's std1 helpers, is in [PAGE.md](PAGE.md); TELOS's SysEx transfer (0.3) in
-[TELOS.md](TELOS.md).
+[TELOS.md](TELOS.md); the hidden mod library (0.4: every mod stored once in `/mods/.lib`, the
+folders holding pointers to it) in [LIBRARY.md](LIBRARY.md).
 
 ## The store
 
@@ -190,6 +191,7 @@ kind 4. `F_KNOBS` (`drive_knobs` in `route.s`) tells host tools (tests/test_driv
 | `skip.c`, `skip.h`, `payload.c` | `payload.c` checks the file's sector too | payload skip while staging (tests/test_drive_payload_skip.py), the Drive payload table, its API and reader (tests/test_drive_a4_payload.py) |
 | `page.c`, `page.s`, `clip.inc` | model kept, view new (std1; stock addresses only for the row's label and icon, `page.s`) | the MODS page ([PAGE.md](PAGE.md); tests/test_drive_a4_page.py) |
 | `telos.c` | uploads straight to a reserved run of the store, USB only, FORMAT in one directory write | TELOS's SysEx transfer ([TELOS.md](TELOS.md); tests/drive_a4_telos_host.c, tests/test_drive_a4_telos.py) |
+| `lib.c`, `lib.h` | a pointer is the whole file (no header); a merge writes the pointer over the file; a move with no room for its pointer goes back | the hidden mod library ([LIBRARY.md](LIBRARY.md); tests/drive_a4_lib_host.c, tests/test_drive_a4_lib.py) |
 
 ## Still to prove
 
@@ -197,7 +199,8 @@ In the emulator (elkbench on the PC), before any unit run: the route's list item
 on the Rytm) and a whole upload, read, Clear, mkdir and move through kind-2 entries; the boot link
 of a test set; the crash guard; FORMAT +DRIVE emptying the store; a set with a payload mod (the
 table filled, `dl_payload_read` against the file's bytes; an upload over a file in use kept as
-`.new` and swapped in at the next boot). On a unit: the `60 00` mode
+`.new` and swapped in at the next boot); the library's migration at boot, a read of a pointer
+streaming its entry (LIBRARY.md, "A pointer on the route"), and the page's MOVE. On a unit: the `60 00` mode
 switch, the card's own sector count, boot time with a full area.
 
 ## Build
@@ -205,7 +208,7 @@ switch, the card's own sector count, boot time with a full area.
 ```bash
 python -m elekloader.sdk.build mods/core-a4mk2 --stock Analog-Four_MKII_OS1.56.syx
 python -m elekloader.sdk.build mods/drive-loader-a4mk2 --stock Analog-Four_MKII_OS1.56.syx
-python -m elekloader.patch --stock Analog-Four_MKII_OS1.56.syx --mod core-0.11.elemod --mod drive-loader-0.3.elemod --out test.syx --version XXXX
+python -m elekloader.patch --stock Analog-Four_MKII_OS1.56.syx --mod core-0.11.elemod --mod drive-loader-0.4.elemod --out test.syx --version XXXX
 ```
 
 `-DDL_TEST_DIR` keeps the mods in `/~T MODS` for a unit run under the test rules; `-DDL_TEST_ARMED`
