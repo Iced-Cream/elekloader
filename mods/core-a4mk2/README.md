@@ -193,7 +193,7 @@ project and the stored project's name only. So:
   into the stored project (`st_file_save`), so a power cycle straight after
   the save keeps the mods' fields as it keeps stock's.
 
-The 29 storage sites, by `jmp` unless marked, each with its displaced
+The 30 storage sites, by `jmp` unless marked, each with its displaced
 instructions in `store.s`:
 
 | site | A4 1.56 | why | Rytm 1.74 |
@@ -213,7 +213,8 @@ instructions in `store.s`:
 | track save (`keep2`) | 0x400b40ee | an edited track saved by itself (0x40009b9c): the pattern's track and pattern fields too | 0x400bf818 |
 | pattern settings save (`keep2`) | 0x400a19f6 | the same, for the settings (0x40009834) | 0x400aacc4 |
 | locks save, one / all (`keep2`) | 0x400a2fda / 0x400a2ff6 | the same, for the parameter locks (0x4000a1e6, 0x4000a02c) | 0x400ac2ce / 0x400ac2ec |
-| slot load | 0x400aa196 | LOAD PROJECT's slot, `core_project_slot` during its `ev_project` (at boot the active slot 0x4045c8c1) | — |
+| slot load | 0x400aa196 | LOAD PROJECT: `core_project_slot` (at boot the active slot, 0x4045c8c1) | — |
+| slot clear | 0x400205c0 | `ev_project_slot`: multi CLEAR, Transfer's clear | 0x40034bd2 |
 
 After CREATE NEW and after every project load, core calls the mods'
 `ev_project` handlers with what happened and which scopes came in as zeros.
@@ -610,7 +611,7 @@ core-ar2 0.11's sequencer events: `seq.c`, `seq.s`, `analog-four-mk2/seq.h`,
 ## Moments
 
 core-ar2 0.11's moments (`analog-four-mk2/moments.h`, `moments.c`), without
-a sound pool; `ev_project_slot` for the PROJECT list's clear and paste.
+a sound pool.
 
 ## Checked so far
 

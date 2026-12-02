@@ -235,6 +235,7 @@
   {"addr": "0x4003c454", "len": 8, "stock_sha256": "dac1a9d559f94d84300383b27ebb6d15e52392433a413ef86133576637f1294e", "op": "jmp", "target": "core_clip_project_paste"},
   {"addr": "0x4003c4fc", "len": 8, "stock_sha256": "dac1a9d559f94d84300383b27ebb6d15e52392433a413ef86133576637f1294e", "op": "jmp", "target": "core_clip_project_clear"},
   {"addr": "0x400aa196", "len": 8, "stock_sha256": "deb40f25a4a4db75c7420d50945753cf2a37923ff374520016bc0998e766b34d", "op": "jmp", "target": "core_slot_load"},
+  {"addr": "0x400205c0", "len": 6, "stock_sha256": "8c5b6bb193ff2989262da7e97896b235856b258b9714e357f7935eeec7ac4a8f", "op": "jmp", "target": "core_slot_clear"},
   {"addr": "0x4003eb4e", "len": 8, "stock_sha256": "6ffbd0893e031bbc8aecd7fbe892c9a108892c5bcd6180e248d6544206614a2b", "op": "jmp", "target": "core_clip_project_paste_done"},
   {"addr": "0x4003ec06", "len": 8, "stock_sha256": "6ffbd0893e031bbc8aecd7fbe892c9a108892c5bcd6180e248d6544206614a2b", "op": "jmp", "target": "core_clip_project_clear_done"},
   {"addr": "0x400c8ba2", "len": 6, "stock_sha256": "71b362f711c113689fd93a04c5b98ab51fd214ec779f9ad2bcbfc646d856b734", "op": "jmp", "target": "core_track_key_site"},
