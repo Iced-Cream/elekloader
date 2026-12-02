@@ -267,11 +267,14 @@ def test_core_a4mk2_sites():
         assert 'jmp     0x4000357e' in fh.read()
     # and LOAD PROJECT's slot load (0.12, store.s core_slot_load_body): a jmp over its frame and saved
     # registers, the body resuming past them; the slot core_project_slot gives during that load
-    slot = [x for x in mod['sites'] if x.get('target') == 'core_slot_load']
+    # and the slot clear (store.s core_slot_clear_body): its first 6 bytes, for ev_project_slot
+    slot = [x for x in mod['sites'] if x.get('target') in ('core_slot_load', 'core_slot_clear')]
     assert [(x['addr'], x['op'], (sb(x, img), x['stock_sha256'])[1]) for x in slot] == [
-        ('0x400aa196', 'jmp', 'deb40f25a4a4db75c7420d50945753cf2a37923ff374520016bc0998e766b34d')]
+        ('0x400aa196', 'jmp', 'deb40f25a4a4db75c7420d50945753cf2a37923ff374520016bc0998e766b34d'),
+        ('0x400205c0', 'jmp', '8c5b6bb193ff2989262da7e97896b235856b258b9714e357f7935eeec7ac4a8f')]
     with open(os.path.join(ROOT, 'mods', 'core-a4mk2', 'store.s')) as fh:
-        assert 'jmp     0x400aa19e' in fh.read()
+        src = fh.read()
+    assert 'jmp     0x400aa19e' in src and 'jmp     0x400205c6' in src
     for ev in ('ev_project_slot', 'ev_store_adopt'):
         assert mod['collections'].get(ev, {}).get('entry') == 4, ev
     assert len(mod['sites']) == 117 + len(voice07) + 70 + len(track08) + len(drive) + len(seq_sites)         + len(moments_sites) + len(live_sites) + len(audio) + len(usb) + len(slot)
