@@ -9,8 +9,8 @@ for the computer by tests/drive_projunit_host.c over a made-up ekFS and core:
   copied slot's, an unknown source removes the target's;
 - loads: an entry whose list and layout are live asks nothing; another list asks LOAD PROJECT MODS / AND
   RESTART? Y/N in stock's confirm window and YES writes /mods/active and .store from the entry, shows
-  RESTARTING, then restarts with the project kept; NO, or the window closed unanswered, turns the guard
-  on; another layout only, or an entry-less project of a known layout, asks LOAD PROJECT MOD DATA; an
+  RESTARTING, then restarts with the project kept; NO turns the guard on; the window waits for stock's
+  own to go, and one taken away unanswered shows again (three times, then as NO); another layout only, or an entry-less project of a known layout, asks LOAD PROJECT MOD DATA; an
   unknown one loads as today with the guard off; a stale entry (an image of another layout) goes; the
   boot after a YES counts what didn't load in a box;
 - the converter (ev_store_adopt): an item of a known layout gets its fields at the live places, and
@@ -118,7 +118,8 @@ class Unit(unittest.TestCase):
 
     def test_prompt_windows(self):
         # stock's confirm window and message boxes (decided 2026-12-02): no list of mods; YES's box;
-        # the window closed unanswered is NO
+        # the window waits for stock's own (LOAD OK) to go; one taken away unanswered shows again,
+        # three times, then counts as NO
         mods = pm.entry_encode(5, 0x2222, [('.lib/old.elemod', 5)])
         data = pm.entry_encode(8, 0x2222, RUN)
         files = [(".projects/s005", mods), (".projects/s008", data), (".projects/known", pm.known_index([LIVE, OLD])),
@@ -127,9 +128,14 @@ class Unit(unittest.TestCase):
         out = self.ask("boot", "core 5 0x2222", "load", "win", "key yes", "win", files=files)
         self.assertEqual(out[1:], ["ASK 1 guarded=0", "WIN LOAD PROJECT MODS|" + ask, "RESTART kept=1",
                                    "WIN RESTARTING"])
-        out = self.ask("boot", "core 8 0x2222", "load", "win", "close", "guarded", "kept", "win", files=files)
-        self.assertEqual(out[1:], ["ASK 1 guarded=0", "WIN LOAD PROJECT MOD DATA|" + ask, "ASK 0 guarded=1",
-                                   "GUARDED 1", "KEPT 1", "WIN none"])
+        data_win = "WIN LOAD PROJECT MOD DATA|" + ask
+        out = self.ask("boot", "core 8 0x2222", "overlay 2", "load", "win", "overlay 0", "ticks 9", "win",
+                       "ticks 1", "win", "close", "win", "close", "close", "close", "guarded", "kept", "win",
+                       files=files)
+        self.assertEqual(out[1:5], ["ASK 1 guarded=0", "WIN none", "WIN none", data_win])
+        self.assertEqual(out[5:7], ["ASK 1 guarded=0", data_win])
+        self.assertEqual(out[7:], ["ASK 1 guarded=0", "ASK 1 guarded=0", "ASK 0 guarded=1", "GUARDED 1",
+                                   "KEPT 1", "WIN " + ";".join([data_win[4:]] * 2)])
         out = self.ask("boot", "core 30 0x2000", "load", "win", "key no", "win", files=files)
         self.assertEqual(out[1:], ["ASK 1 guarded=0", "WIN LOAD PROJECT MOD DATA|" + ask, "ASK 0 guarded=1",
                                    "WIN none"])

@@ -104,8 +104,9 @@ RESTART? Y/N`. A line's CRC is the library entry's staged CRC, as `/mods/active`
   MOD DATA`, and `.status` says so.
 
 Stock's window takes the keys while it shows and calls the loader back with YES or NO (`win.c`, the
-MODS page's confirm and boxes too). Once it has been seen on the view controller's list, a window
-gone without an answer counts as NO. After YES the loader takes every key and encoder turn until
+MODS page's confirm and boxes too). It is shown once no stock window (LOAD OK) has been up for
+0.5 s, since stock takes away what lies over the panel when LOAD OK closes. A window taken away
+unanswered shows again, three times, then counts as NO. After YES the loader takes every key and encoder turn until
 the restart.
 
 ## Saves and slot events

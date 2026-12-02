@@ -9,6 +9,7 @@
 #include <analog-rytm-mk2/system.h>
 #include <analog-rytm-mk2/store.h>
 #include <analog-rytm-mk2/moments.h>
+#include <analog-rytm-mk2/screen.h>
 
 /* ---- core's per-project hooks ---------------------------------------------------------------------
  * Every call to the per-project core goes through this block (core-ar2's README, "Per-project
@@ -328,12 +329,19 @@ static s32 have(const char *name, u32 *crc)
  * Stock's own confirm window and message box (win.h; decided 2026-12-02: as stock's project load
  * prompt, no list of mods): LOAD PROJECT MODS / AND RESTART? Y/N, or LOAD PROJECT MOD DATA / AND
  * RESTART? Y/N when only the layout differs or the project has no entry; YES's RESTARTING and the
- * report after it are message boxes. Stock's window takes the keys; its answer comes to answer(). */
+ * report after it are message boxes. Stock's window takes the keys; its answer comes to answer().
+ * The window waits until no stock window has been up for SETTLE ticks: stock takes away what it finds
+ * over the panel when LOAD OK closes (the PRJ7 emulator spike, 2026-12-02: pushed at the load's tick,
+ * the window never showed). One gone unanswered is shown again, at most RESHOWS times, then as NO. */
 enum { Q_NONE, Q_MODS, Q_DATA, Q_RESTART };
 #define LIST_MAX 64
 static u8 ask;                           /* the prompt up: Q_* */
 static u8 layout_only;
+#define SETTLE 10                        /* 0.5 s with no stock window up before the prompt's shows */
+#define RESHOWS 3
 static u8 ask_seen;                      /* the window was seen on the controller's list */
+static u8 show_due;                      /* the window waits to be shown (settle: ticks with none of stock's) */
+static u8 settle, reshows;
 static void *ask_win;                    /* the confirm window, until its answer */
 static int ask_slot = -1;
 static u32 ask_layout;                   /* the layout file YES puts in place */
@@ -348,6 +356,7 @@ static void close_ask(void)
 {
     ask = Q_NONE;
     ask_win = 0;
+    show_due = 0;
     pj_entry_free(&ask_entry);
 }
 
@@ -429,6 +438,12 @@ static void answer(void **f, int y)
         yes();
     else
         no();
+}
+
+static void ask_later(void)
+{
+    show_due = 1;
+    settle = 0;
 }
 
 static void show_ask(void)
@@ -586,7 +601,8 @@ static void on_load(void)
         ask_layout = e.layout;
         layout_only = (u8)same;
         ask = Q_MODS;
-        show_ask();
+        reshows = 0;
+        ask_later();
         return;
     }
     lay = is_live(img) ? 0 : known_of(img);
@@ -597,7 +613,8 @@ static void on_load(void)
         ask_layout = lay;
         layout_only = 1;
         ask = Q_DATA;
-        show_ask();
+        reshows = 0;
+        ask_later();
         return;
     }
     if (PJ_GUARDED())                    /* unknown or no layout: it loads as today, zeroed */
@@ -844,12 +861,23 @@ void pj_tick(void *ctrl)
         }
         return;
     }
-    if (ask_win) {                       /* closed without an answer (once seen up): as NO */
+    if (ask_win) {                       /* gone without an answer (once seen up): shown again */
         if (dl_win_up(ctrl, ask_win))
             ask_seen = 1;
         else if (ask_seen) {
             ask_win = 0;
-            no();
+            if (++reshows > RESHOWS)
+                no();
+            else
+                ask_later();
+        }
+    }
+    if (show_due) {
+        if (core_stock_overlay() & CORE_OVERLAY_WINDOW)
+            settle = 0;
+        else if (++settle >= SETTLE) {
+            show_due = 0;
+            show_ask();
         }
     }
     if (load_due) {

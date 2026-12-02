@@ -8,9 +8,10 @@
  *   put NAME HEX            a file below DL_DIR
  *   boot                    pj_boot -> "BOOT mode known migrated"
  *   core SLOT IMG           what core_project_slot and core_project_layout_id give next
- *   load | new              ev_project (LOADED, NEW), then a tick -> "ASK kind guarded lines|..."
+ *   load | new              ev_project (LOADED, NEW), then 12 ticks (the window's settle) -> "ASK up guarded=g"
+ *   overlay N               what core_stock_overlay gives next (2: a stock window is up)
  *   key yes|no              the confirm window's answer -> the tick after it: "ASK ...", or "RESTART kept"
- *   close                   stock closes the confirm window unanswered, then a tick -> "ASK ..."
+ *   close                   stock takes the confirm window away unanswered, then 12 ticks -> "ASK ..."
  *   win                     -> "WIN text" of the windows shown since the last win ("|" between a
  *                           confirm's lines, ";" between windows), or "WIN none"
  *   save KIND SLOT [fail]   ev_project_save around a save, then a tick
@@ -114,6 +115,8 @@ void *dl_win_box(void *ctrl, const char *s)
     w_note(s, 0);
     return 0;
 }
+static int c_overlay;
+int core_stock_overlay(void) { return c_overlay; }
 int dl_win_up(void *ctrl, const void *win)
 {
     (void)ctrl;
@@ -220,9 +223,13 @@ int main(void)
             c_slot = atoi(next());
             c_img = (unsigned)strtoul(next(), 0, 0);
         } else if (!strcmp(w, "load") || !strcmp(w, "new")) {
+            int i;
             dl_project(!strcmp(w, "load"), 0);
-            tick();
+            for (i = 0; i < 12; i++)
+                tick();
             show();
+        } else if (!strcmp(w, "overlay")) {
+            c_overlay = atoi(next());
         } else if (!strcmp(w, "key")) {
             int y = !strcmp(next(), "yes"), i;
             if (w_up) {                  /* stock answers, then takes its window away */
@@ -233,9 +240,11 @@ int main(void)
                 tick();
             show();
         } else if (!strcmp(w, "close")) {
+            int i;
             tick();                      /* seen up */
             w_up = 0;
-            tick();
+            for (i = 0; i < 12; i++)
+                tick();
             show();
         } else if (!strcmp(w, "win")) {
             printf("WIN %s\n", wins[0] ? wins : "none");
