@@ -108,7 +108,8 @@ extern unsigned char dl_store_io __attribute__((weak)); /* /mods/.store: 0 none,
 extern unsigned dl_store_info[] __attribute__((weak));  /* ... the live layout ID, fields, parked fields */
 extern unsigned char pj_mode __attribute__((weak));     /* per-project mods (proj.h) */
 extern unsigned char pj_not_loaded __attribute__((weak));
-extern unsigned pj_stats[] __attribute__((weak));       /* known layouts, entries, migrated, writes failed */
+extern unsigned pj_stats[] __attribute__((weak));
+extern unsigned pj_dbg[] __attribute__((weak));     /* DEBUG */       /* known layouts, entries, migrated, writes failed */
 /* the Drive payload table (payload.c, skip.h): files in use, and .status's payload lines */
 extern int dl_payload_held(const char *path, int dir) __attribute__((weak));
 extern unsigned dl_payload_status_size(void) __attribute__((weak));
@@ -657,6 +658,13 @@ static int status_text(void)
         at = cat(at, end, pj_stats[2] ? ", migrated" : "");
         at = num(cat(at, end, ", write failures "), end, pj_stats[3]);
         at = cat(at, end, pj_not_loaded ? ", PROJECT MODS NOT LOADED\n" : "\n");
+        if (&pj_dbg) {
+            int i;
+            at = cat(at, end, "pjdbg:");
+            for (i = 0; i < 12; i++)
+                at = hex8(cat(at, end, " "), end, pj_dbg[i]);
+            at = cat(at, end, "\n");
+        }
     }
     if (&dl_payload_status)              /* the Drive payload table (skip.h) */
         at = dl_payload_status(at, end);

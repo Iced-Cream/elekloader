@@ -349,6 +349,8 @@ static char box_text[24];                /* the report's box: BOX_HOLD ticks aft
 static u8 box_due, box_settle;           /* then once no stock window has been up for SETTLE ticks */
 static u32 box_at;
 #define BOX_HOLD 60                      /* 3 s: past the stock UI's stall at the first load after a boot */
+u32 pj_dbg[12];                          /* DEBUG */
+static void *dbg_box;
 
 static void close_ask(void)
 {
@@ -518,10 +520,14 @@ static void report(const struct pj_entry *e)
     const struct dl_choice *run;
     int nrun, i, j, k = 0;
     list_from(e->list, e->n);
+    pj_dbg[6] = 0x100 | (u32)nlines | ((u32)(lines != 0) << 12);
     for (i = 0; i < nlines; i++)
         if (lines[i].sym == PJ_GONE || lines[i].sym == PJ_OTHER)
             dl_memcpy(&lines[k++], &lines[i], sizeof *lines);   /* not a struct copy: gcc makes that a memcpy call, which no mod exports */
     run = run_list(&nrun);
+    pj_dbg[4] = ((u32)nrun << 16) | (u32)e->n | ((u32)(dl_status != 0) << 31);
+    for (i = 0; i < nrun && i < 8 && dl_status; i++)
+        pj_dbg[5] |= (u32)(dl_status[i].state & 0xf) << (4 * i);
     for (i = 0; i < nrun && k < LIST_MAX && lines; i++)
         if (dl_status && (dl_status[i].state == DL_ST_REFUSED || dl_status[i].state == DL_ST_DROPPED)) {
             const char *s = run[i].name;
@@ -543,6 +549,7 @@ static void report(const struct pj_entry *e)
             k++;
         }
     nlines = k;
+    pj_dbg[3] = 0x100 | (u32)k;
     if (k) {                             /* a count, not the names (decided 2026-12-02) */
         const char *w = k == 1 ? " MOD FAILED TO LOAD" : " MODS FAILED TO LOAD";
         char *at = box_text;
@@ -564,6 +571,10 @@ static void on_load(void)
     const struct dl_choice *run = run_list(&nrun);
     boot_load = 0;
     pj_not_loaded = 0;
+    if (boot) {
+        pj_dbg[0] = 0x80000000u | ticks;
+        pj_dbg[1] = ((u32)(slot & 0xff) << 24) | ((u32)(after_slot & 0xff) << 16) | (u32)(load_new ? 0x100 : 0) | (u32)ask;
+    }
     if (ask != Q_NONE && ask != Q_RESTART)
         close_ask();                     /* a prompt left up by a load before this one */
     if (load_new || ask == Q_RESTART)
@@ -594,6 +605,8 @@ static void on_load(void)
     }
     if (has == 1) {
         int same = pj_same_list(e.list, e.n, run, nrun);
+        if (boot)
+            pj_dbg[2] = 0x1000000u | ((u32)is_live(e.layout) << 16) | ((u32)same << 8) | (u32)(e.flags & 0xff);
         if (is_live(e.layout) && (same || boot)) {
             if (PJ_GUARDED())
                 PJ_GUARD(0);
@@ -856,6 +869,7 @@ void pj_tick(void *ctrl)
 {
     ctrl_last = ctrl;
     ticks++;
+    pj_dbg[11] = ticks;                  /* DEBUG: now */
     if (!pj_mode)
         return;
     if (ask == Q_RESTART) {
@@ -866,6 +880,14 @@ void pj_tick(void *ctrl)
             core_restart();
         }
         return;
+    }
+    if (dbg_box) {
+        if (dl_win_up(ctrl, dbg_box)) {
+            if (!pj_dbg[8])
+                pj_dbg[8] = 0x80000000u | ticks;
+            pj_dbg[9] = 0x80000000u | ticks;
+        } else if (!pj_dbg[10])
+            pj_dbg[10] = 0x80000000u | ticks;
     }
     if (ask_win) {                       /* gone without an answer (once seen up): shown again */
         if (dl_win_up(ctrl, ask_win))
@@ -887,11 +909,12 @@ void pj_tick(void *ctrl)
         }
     }
     if (box_due && !show_due && !ask_win && ticks - box_at < 0x80000000u) {
-        if (core_stock_overlay() & CORE_OVERLAY_WINDOW)
+        if (core_stock_overlay() & CORE_OVERLAY_WINDOW) {
             box_settle = 0;
-        else if (++box_settle >= SETTLE) {
+        } else if (++box_settle >= SETTLE) {
             box_due = 0;
-            dl_win_box(ctrl, box_text);
+            dbg_box = dl_win_box(ctrl, box_text);
+            pj_dbg[7] = 0x80000000u | ticks | (dbg_box ? 0x40000000u : 0);
         }
     }
     if (load_due) {
