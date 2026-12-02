@@ -1,8 +1,8 @@
 # drive-loader-a4mk2: TELOS over SysEx
 
-The Analog Four MKII Drive Loader's TELOS transfer (`telos.c`), drive-loader-ar2 0.13's `telos.c`
+The Analog Four MKII Drive Loader's TELOS transfer (`telos.c`), drive-loader-ar2 0.14's `telos.c`
 over the A4's own store; the route, store, boot link and page are in [README.md](README.md) and
-[PAGE.md](PAGE.md).
+[PAGE.md](PAGE.md), the library in [LIBRARY.md](LIBRARY.md).
 
 `telos.c` answers TELOS's SysEx transfer (telos's `upload.c`, `tools/telos.py`) on std1's
 `ev_sysex_in` (core-a4mk2's `std_sysex_in` table), so the computer manages the A4's `/mods` as it
@@ -11,10 +11,11 @@ does the other boxes' mods. Requests are `F0 7D 54 4C <cmd> <seq> <body> F7`, re
 at the top of `telos.c`. Only USB is answered: core-a4mk2 has no DIN send that never waits, so a
 request from DIN is left to stock.
 
-The unit shows the computer a flat list: every `.elemod` file below `/mods`, to 3 folders deep,
-by file name. A name met twice lists once (the first in the walk, `/mods`' own files first), and
-a name over 31 bytes isn't listed. An upload goes to `/mods/transfers/` (made when missing), or
-over the listed file of the same name wherever it is.
+The unit shows the computer a flat list: from 0.4 the hidden library's entries (`/mods/.lib`), by
+file name, so each name lists once; a name over 31 bytes isn't listed, and the list holds at most
+256 entries (`TL_MAX`). An upload goes to the library entry of its name: a new one gets a pointer
+in `/mods/transfers/` (made when missing; `<name>-2` .. `-99` when that name is another entry's
+pointer there), and one already there is replaced with its pointers kept, adding none.
 
 | command | here |
 |---|---|
@@ -22,8 +23,8 @@ over the listed file of the same name wherever it is.
 | ENTRY | flags bit 0: in `/mods/active`; the last boot's state and code; the CRC is `/mods/active`'s for a file in it, else 0 |
 | BEGIN, DATA, END, ABORT | BEGIN reserves a run of the store for the upload (a reservation of its own, `DS_RES_TELOS`, so a route upload doesn't drop it), DATA writes each 512-byte chunk straight to its sector, END checks the CRC and makes the run the file, or `<name>.new` while the file is in use (as the route commits). The run is the upload's until END or ABORT, or 10 s without DATA. END with `on`, or for a file in `/mods/active`, also runs SET on |
 | SET | the MODS page's check (`dl_check`) on `/mods/active` with the file added or left out; `/mods/active` is written only when every mod in it loads, else `S_NO_FIT` (12) with the first refusal: u8 code, u8 0, u16 arg, 32 bytes detail (docs/FORMAT.md, "+Drive refusal codes") |
-| DELETE | `S_IN_USE` (13) while the file is in `/mods/active` or in use; its saved data stays parked |
-| FORMAT | `S_RUNNING` (14) while any +Drive mod runs; else everything under `/mods` goes, in one directory write (`ds_clear`) |
+| DELETE | `S_IN_USE` (13) while the entry is in `/mods/active` or in use; else every pointer naming it, the entry and its `.new` go; its saved data stays parked |
+| FORMAT | `S_RUNNING` (14) while any +Drive mod runs; else everything under `/mods` goes, the library too, in one directory write (`ds_clear`) |
 | RESTART | the reply, then APPLY & RESTART's restart (the working project kept) |
 
 DATA, END and ABORT run in the MIDI task under `dl_lock`; the rest runs a step a tick in the UI
@@ -32,4 +33,3 @@ entry. One request at a time: another meanwhile gets `S_BUSY`. While SET's check
 page's checks wait (`dl_telos_busy`); while the page saves, SET, DELETE, FORMAT and RESTART get
 `S_BUSY`; a SET that writes `/mods/active` bumps `dl_active_gen` and the page reads it again.
 
-Not yet: the hidden library (names listed twice or over 31 bytes) waits for the Rytm's.

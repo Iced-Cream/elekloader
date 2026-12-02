@@ -736,6 +736,7 @@ int dl_list_dir(const char *rel, struct dl_ent *out, int max)
             if (out) {
                 mcopy(out[k].name, nm, j + 1);
                 out[k].dir = (ents[i].flags & DS_F_DIR) != 0;
+                out[k].size = out[k].dir ? 0 : (int)ents[i].size;
             }
             k++;
         }

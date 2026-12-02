@@ -124,6 +124,7 @@ int dl_fs_mkdir(const char *path);       /* 0, or < 0: one folder, its parent th
 struct dl_ent {
     char name[DL_SEG_MAX + 1];
     unsigned char dir;                   /* a folder */
+    int size;                            /* a file's data size, from the directory (no open) */
 };
 /* the entries of DL_DIR "/" rel (rel "" for DL_DIR itself), folders and files, without a name past
  * DL_SEG_MAX, up to max; out == 0 gives the folder's entry count. -> how many */

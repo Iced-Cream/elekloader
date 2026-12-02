@@ -14,6 +14,7 @@
 #include "fs.h"
 #include "dstore.h"
 #include "skip.h"
+#include "lib.h"
 
 /* The panel link (trace-phase0-sites.md section 6; emu-checks noskip, checked 2026-11-14) */
 typedef void (*v_fn)(void);
@@ -373,7 +374,7 @@ void dl_boot(void)
 }
 
 /* /mods/active, read whole into the heap (the caller frees it). -> its length, <= 0 none. */
-static s32 read_active(char **text)
+int dl_read_active(char **text)
 {
     char path[DL_PATH_MAX];
     s32 size, len;
@@ -486,8 +487,14 @@ static void boot(void)
         dl_skip_reason = DL_SKIP_ARMED;
         return;
     }
+    if (dl_list_dir("", 0, 0) > 0) {     /* the library's housekeeping (lib.h), guarded as the link
+                                          * is: a fault in it skips the next boot's, once */
+        write_armed();
+        dl_lib_boot();
+        remove_file(".armed");
+    }
     t_checks = DTCN0;
-    len = read_active(&active);
+    len = dl_read_active(&active);
     n = len > 0 ? dl_parse_active(active, (u32)len, 0) : 0;   /* how many lines, first */
     if (n > 0) {
         dl_boot_choice = dl_alloc((u32)n * sizeof *dl_boot_choice);
