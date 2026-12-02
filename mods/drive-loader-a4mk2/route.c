@@ -106,6 +106,9 @@ extern volatile int dl_check_all __attribute__((weak)); /* ... of the open folde
 extern char dl_check_dir[] __attribute__((weak));       /* ... that folder, below DL_DIR */
 extern unsigned char dl_store_io __attribute__((weak)); /* /mods/.store: 0 none, 1 kept, 2 written, 3 failed */
 extern unsigned dl_store_info[] __attribute__((weak));  /* ... the live layout ID, fields, parked fields */
+extern unsigned char pj_mode __attribute__((weak));     /* per-project mods (proj.h) */
+extern unsigned char pj_not_loaded __attribute__((weak));
+extern unsigned pj_stats[] __attribute__((weak));       /* known layouts, entries, migrated, writes failed */
 /* the Drive payload table (payload.c, skip.h): files in use, and .status's payload lines */
 extern int dl_payload_held(const char *path, int dir) __attribute__((weak));
 extern unsigned dl_payload_status_size(void) __attribute__((weak));
@@ -648,6 +651,13 @@ static int status_text(void)
         at = cat(at, end, dl_store_io < 4 ? io[dl_store_io] : "-");
         at = cat(at, end, "\n");
     }
+    if (&pj_mode && pj_mode) {           /* per-project mods (proj.h, PROJECTS.md) */
+        at = num(cat(at, end, "projects: known "), end, pj_stats[0]);
+        at = num(cat(at, end, ", entries "), end, pj_stats[1]);
+        at = cat(at, end, pj_stats[2] ? ", migrated" : "");
+        at = num(cat(at, end, ", write failures "), end, pj_stats[3]);
+        at = cat(at, end, pj_not_loaded ? ", PROJECT MODS NOT LOADED\n" : "\n");
+    }
     if (&dl_payload_status)              /* the Drive payload table (skip.h) */
         at = dl_payload_status(at, end);
     if (&dl_skip_reason && dl_skip_reason) {
@@ -1013,14 +1023,15 @@ unsigned dl_entry(unsigned char *res, void **f, void **caps)
         c.what = C_STATUS;
     } else if (dl_staging_owner) {
         why = "Busy: the loader is using /mods";
-    } else if (same(name, DL_STORE)) {    /* .store: read only, so a build can keep its codes and CCs */
+    } else if (same(name, DL_STORE) || same(name, DL_UNITS)) {   /* .store, .units: read only, so a build
+                                          * can keep their codes and CCs */
         char path[DL_PATH_MAX];
         path_of(path, name, "");
         dl_lock();
         size = dl_fs_file_size(path);
         dl_unlock();
         if (size < 0)
-            why = "No .store yet";
+            why = same(name, DL_STORE) ? "No .store yet" : "No .units yet";
         else {
             put32(e + E_TYPE, EMOD);
             perm = P_READ;
@@ -1213,13 +1224,13 @@ static int walk(unsigned char *at, const char *rel, int folders, struct dl_ent *
 /* /mods, /mods/<folder>...: optional<vector<item>>, 0x14 bytes: {u8 has_value, string error +4,
  * begin +8, end +0xc, cap +0x10}. The router frees the items and their names. The vector is sized
  * to the folder (no cap: 254 left files of a full /mods unlisted). DL_DIR itself also lists .build
- * and .status, and .store when there is one. */
+ * and .status, and .store and .units when there are. */
 unsigned dl_list(unsigned char *res, void **f, void **caps)
 {
     unsigned char *v;
     char rel[DL_NAME_MAX + 1];
     struct dl_ent *ents;
-    int n, k, top, folders = 0, store_size = -1;
+    int n, k, top, folders = 0, store_size = -1, units_size = -1;
     (void)f;
     zero(res, 0x14);
     if (caps && caps[0] != caps[1]) {
@@ -1236,12 +1247,14 @@ unsigned dl_list(unsigned char *res, void **f, void **caps)
         char path[DL_PATH_MAX];
         path_of(path, DL_STORE, "");
         store_size = dl_fs_file_size(path);
+        path_of(path, DL_UNITS, "");
+        units_size = dl_fs_file_size(path);
     }
     n = dl_list_dir(rel, 0, 0);
     ents = heap_ents(n);
     n = dl_list_dir(rel, ents, n);
     k = walk(0, rel, folders, ents, n);
-    v = NEW(0x14 * (unsigned)(k + 3));
+    v = NEW(0x14 * (unsigned)(k + 4));
     k = walk(v, rel, folders, ents, n);
     dl_unlock();
     DELETE(ents);
@@ -1252,6 +1265,10 @@ unsigned dl_list(unsigned char *res, void **f, void **caps)
         k++;
         if (store_size >= 0) {
             item(v + 0x14 * k, k + 1, DL_STORE, store_size, big_perm(store_size, P_READ));
+            k++;
+        }
+        if (units_size >= 0) {
+            item(v + 0x14 * k, k + 1, DL_UNITS, units_size, big_perm(units_size, P_READ));
             k++;
         }
     }
