@@ -5,7 +5,7 @@ The Analog Rytm MKII Drive Loader's MODS page (`page.c`, `page.s`); the route an
 
 A MODS row at the bottom of SETTINGS > GLOBAL (`ev_settings`, `core_additem`) opens a page
 on the `.elemod` files in the folder. They are pointers ([LIBRARY.md](LIBRARY.md)): ticks,
-checks and words are the library entry's, so a mod in two folders is one mod. The row's 9 x 9 lightning-bolt icon's draw callback (`dl_mods_icon`, `page.s`) is stock's icon thunk,
+checks and words are the library entry's, so a mod in two folders is one mod. The row's 9 x 9 icon's draw callback (`dl_mods_icon`, `page.s`) is stock's icon thunk,
 tail-calling the bitmap blit `0x400716e0` with a Bitmap of stock's layout (one long a column,
 top row the lowest bit, a full mask).
 
@@ -87,7 +87,8 @@ SAMPLES:
   Ticking a parked-only row, or INFO on it, shows `PARKED DATA` and its bits per
   scope (`sound: 12 bits, kit: 4 bits`, two a line), then the lock codes and CCs kept for it.
   FORGET DATA asks `FORGET DATA? (n MODS)` for the ticked rows with parked data, a build row's
-  or a parked-only one (`NO PARKED MOD SELECTED` with none, `NO PARKED DATA` when there is none), then
+  or a parked-only one (`NO PARKED MOD SELECTED` with none, `NO PARKED DATA` when there is none,
+  `LOAD PROJECT MODS FIRST` if kept: PROJECTS.md), then
   rewrites `/mods/.store` without their parked fields, codes and CCs, one step a tick as a save
   does: the file read, `.store.tmp` written, the old file deleted and the tmp renamed, each under
   `dl_lock`; a box says `FORGETTING DATA`, then `DATA FORGOTTEN (n MODS)`. The rest of the file
@@ -99,17 +100,18 @@ SAMPLES:
 - **APPLY & RESTART** is the A4's (mods/drive-loader-a4mk2/PAGE.md, "APPLY & RESTART"), with
   core-ar2's calls (`analog-rytm-mk2/system.h`); `dl_key` takes keys while `RESTARTING`
   shows. The action panel is rebuilt with the list (`page_rows`), whose clear puts its cursor
-  on row 0, so it never stays on the row once it has gone.
+  on row 0, so it never stays on a gone row.
 - **No files.** With no `.elemod` and no folder in `/mods` the list has one row,
   `NO MODS ON +DRIVE`, which YES does nothing to, and neither panel opens unless data is parked.
   A build list with no row (nothing in the build and nothing parked, or after CLEAR BUILD,
-  UNLOAD or FORGET DATA took its last rows) has one row the same way, `BUILD EMPTY` (short enough for the list beside its panels).
-  Stock's lists are never left with no row: its label scroll reads the cursor's row without
+  UNLOAD or FORGET DATA took its last rows) has one row the same way, `BUILD EMPTY`.
+  Stock's lists never have no row: its label scroll reads the cursor's row without
   checking the count (a freed or null row: a halt or a hung UI).
 - **Messages** are stock's message box: on opening, why the boot skipped the mods
-  (`SKIPPED: [NO] HELD`, `SKIPPED: CRASH`, `NO +DRIVE`, ...); after a change, `SAVE FAILED`,
-  `BUSY: TRY AGAIN` or `OVER 256 MODS` (a build of more than the boot links); `NO MEMORY` when
-  the heap has no room for the list.
+  (`SKIPPED: [NO] HELD`, `SKIPPED: CRASH`, `NO +DRIVE`, ...) or `PROJECT MODS NOT LOADED`
+  (PROJECTS.md); after a change, `SAVE FAILED`,
+  `BUSY: TRY AGAIN` or `OVER 256 MODS` (more than the boot links); `NO MEMORY` when
+  the list doesn't fit the heap.
 - **No file limit.** The list grows like SAMPLES': the page takes its per-file arrays from the
   heap when it reads the folder, sized to the folder's count, and gives them back at the next
   read. Opening reads only the folder's listing and opens no file: reading 13 files of 484 KB
