@@ -120,7 +120,7 @@ void pj_boot(void);                      /* boot.c, after the store's write */
 void pj_tick(void *ctrl);                /* dl_tick */
 int pj_key(void *ev);                    /* dl_key: 1 while a prompt takes the keys */
 int pj_enc(void *ev);
-int pj_guarded(void);                    /* FORGET DATA is refused while 1 */
+int pj_guarded(void);                    /* the project is kept (guarded, or NO): FORGET DATA refused */
 /* page.c's FORGET DATA: the rewritten .store (*p, *len) under a new ID, before it is written (*p
  * replaced, the old one freed), and once it is written the live project's entry follows. */
 void pj_forget_rekey(u8 **p, s32 *len);

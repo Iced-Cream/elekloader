@@ -1758,7 +1758,7 @@ static void ask_forget(void)
         show_box("NO PARKED DATA");
         return;
     }
-    if (pj_guarded()) {                  /* S7: the live layout isn't this project's (proj.h) */
+    if (pj_guarded()) {                  /* S7: the project's mods aren't loaded (proj.h) */
         show_box("LOAD PROJECT MODS FIRST");
         return;
     }

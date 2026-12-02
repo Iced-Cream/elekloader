@@ -16,7 +16,8 @@
  *   forget HEX              FORGET DATA's .store (pj_forget_rekey, then pj_forgot) -> "FORGOT id"
  *   adopt SCOPE ID GEN BITS PRE   ev_store_adopt of a stored sound (1) or kit (2) whose mod bytes are
  *                           BITS, into a live item whose bits PRE another handler set -> "LIVE hex"
- *   guarded                 -> "GUARDED g"
+ *   guarded                 -> "GUARDED g" (core's guard)
+ *   kept                    -> "KEPT k" (pj_guarded: FORGET DATA refused)
  *   ls                      -> "LS name ..." below .projects, sorted
  *   cat NAME                -> "CAT hex" or "CAT none" */
 #include <stdio.h>
@@ -243,6 +244,8 @@ int main(void)
             free(bits), free(pre);
         } else if (!strcmp(w, "guarded")) {
             printf("GUARDED %d\n", c_guard);
+        } else if (!strcmp(w, "kept")) {
+            printf("KEPT %d\n", pj_guarded());
         } else if (!strcmp(w, "ls")) {
             char *names[MAXF];
             int i, k = 0;

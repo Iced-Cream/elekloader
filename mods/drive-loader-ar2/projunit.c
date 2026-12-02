@@ -381,7 +381,7 @@ int pj_prompt_up(void)
 
 int pj_guarded(void)
 {
-    return pj_mode && PJ_GUARDED();
+    return pj_mode && (PJ_GUARDED() || pj_not_loaded);
 }
 
 /* YES: the project's list and layout go live, then APPLY & RESTART's restart (page.c restart_tick).
@@ -417,9 +417,12 @@ static void yes(void)
 }
 
 /* NO: the running mods stay, and core's guard keeps the project's saved mod data as saved */
+/* A layout the live one reads (live, or an ancestor) loaded unguarded and stays so: the live project
+ * holds its saved bytes, and its saves and the working copy keep them. Core's guard would keep the
+ * stored project's mod bytes as they were before the load. Any other is guarded by core already. */
 static void no(void)
 {
-    if (!PJ_GUARDED())
+    if (!is_live(ask_layout) && !PJ_GUARDED())
         PJ_GUARD(1);
     pj_not_loaded = 1;
     close_ask();
@@ -681,7 +684,7 @@ void dl_project_save(unsigned pre, unsigned how)
         return;
     if (pre) {
         save_src = (short)PJ_SLOT();
-        save_guarded = (u8)PJ_GUARDED();
+        save_guarded = (u8)(PJ_GUARDED() || pj_not_loaded);   /* the project's list stays its entry */
         return;
     }
     if (!(how & CORE_SAVE_FAILED) && CORE_SAVE_SLOT(how) < PJ_SLOTS)

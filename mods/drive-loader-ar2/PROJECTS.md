@@ -95,8 +95,11 @@ CRC, as `/mods/active` names it.
   other scopes' fields there read as zero, as after any repack (docs/DRIVE.md). That boot's load
   of the slot keeps its entry. If it finds lines still missing (`?`, `!`) or refused by the boot (`E<code>`), a box
   lists them once.
-- **NO** keeps the running mods and turns core's guard on: the project's saved mod data stays as
-  saved through its saves. The MODS page opens with `PROJECT MODS NOT LOADED` over `SAVES KEEP ITS
+- **NO** keeps the running mods, and the project's saved mod data stays as saved through its saves
+  and the working copy: a layout the live one can't read is held by core's guard, which its load
+  turned on; one it reads (live, or an ancestor) loaded unguarded and stays so, since the live
+  project holds its bytes (the guard would keep the working copy's mod bytes from before the
+  load). Either way the project is kept ("kept" below) until the next load. The MODS page opens with `PROJECT MODS NOT LOADED` over `SAVES KEEP ITS
   MOD DATA`, and `.status` says so.
 
 While a prompt shows it takes every key: YES, NO, and any encoder scrolls the list. It is drawn
@@ -110,9 +113,9 @@ that didn't fail:
 
 | event | the slot's entry |
 |---|---|
-| SAVE PROJECT, SAVE PROJECT AS, a new project's first save, not guarded | the running list and the live layout; its layout file written and indexed when new |
-| SAVE PROJECT, guarded | unchanged |
-| SAVE PROJECT AS, guarded | a copy of the source slot's entry or image record (core copies its mod bytes) |
+| SAVE PROJECT, SAVE PROJECT AS, a new project's first save, not kept (guarded, or after NO) | the running list and the live layout; its layout file written and indexed when new |
+| SAVE PROJECT, kept | unchanged |
+| SAVE PROJECT AS, kept | a copy of the source slot's entry or image record (core copies its mod bytes) |
 | CLEAR, INIT | removed |
 | PASTE | a copy of the copied slot's entry or record; removed when core doesn't know the source |
 
@@ -121,7 +124,7 @@ SET saved since.
 
 ## FORGET DATA
 
-Refused while guarded (`LOAD PROJECT MODS FIRST`, S7). Otherwise the rewritten `.store` takes a new
+Refused while kept (`LOAD PROJECT MODS FIRST`, S7). Otherwise the rewritten `.store` takes a new
 ID whose first ancestor is the old one (`pj_rekey`), and the live slot's entry and a new layout file
 follow at once; the old layout file stays for any other slot naming it.
 

@@ -88,7 +88,7 @@ SAMPLES:
   scope (`sound: 12 bits, kit: 4 bits`, two a line), then the lock codes and CCs kept for it.
   FORGET DATA asks `FORGET DATA? (n MODS)` for the ticked rows with parked data, a build row's
   or a parked-only one (`NO PARKED MOD SELECTED` with none, `NO PARKED DATA` when there is none,
-  `LOAD PROJECT MODS FIRST` if guarded: PROJECTS.md), then
+  `LOAD PROJECT MODS FIRST` if kept: PROJECTS.md), then
   rewrites `/mods/.store` without their parked fields, codes and CCs, one step a tick as a save
   does: the file read, `.store.tmp` written, the old file deleted and the tmp renamed, each under
   `dl_lock`; a box says `FORGETTING DATA`, then `DATA FORGOTTEN (n MODS)`. The rest of the file

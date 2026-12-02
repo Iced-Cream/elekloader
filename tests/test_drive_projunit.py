@@ -146,6 +146,20 @@ class Unit(unittest.TestCase):
         out = self.ask("boot", "core 2 0", "load", "core 122 0x7777", "load", "cat .projects/s122", files=files)
         self.assertEqual(out[3], "CAT none")       # a load from the slot after the boot: stale, as before
 
+    def test_no_on_a_live_layout(self):
+        # an entry whose layout is live but whose list isn't: NO leaves core's guard off (the live
+        # project holds the project's bytes, and the working copy and saves keep them), and still
+        # keeps the entry through saves and refuses FORGET DATA
+        e = pm.entry_encode(24, 0x1111, [('.lib/old.elemod', 5)])
+        files = [(".projects/s024", e), (".projects/known", pm.known_index([LIVE])),
+                 (".projects/legacy", b"00001111\n")]
+        out = self.ask("boot", "core 2 0", "load", "core 24 0x1111", "load", "key no", "guarded", "kept",
+                       "save %d 24" % SAME, "cat .projects/s024", "save %d 25" % OTHER, "cat .projects/s025",
+                       files=files)
+        self.assertEqual(out[2:6], ["ASK 1 guarded=0", "ASK 0 guarded=0", "GUARDED 0", "KEPT 1"])
+        self.assertEqual(out[6], "CAT " + e.hex())
+        self.assertEqual(out[7], "CAT " + pm.entry_encode(25, 0x1111, [('.lib/old.elemod', 5)]).hex())
+
     def test_old_and_unknown_projects(self):
         known = pm.known_index([LIVE, OLD])
         files = [(".projects/known", known), (".projects/legacy", b"00002222\n"),
