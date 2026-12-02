@@ -533,8 +533,11 @@ static void boot(void)
 void dl_page_tick(void *ctrl);
 int dl_page_shown(void);
 
+void dl_telos_tick(void);                /* telos.c: TELOS's SysEx requests, in this task */
+
 void dl_tick(void *ctrl)
 {
+    dl_telos_tick();
     dl_page_tick(ctrl);
     if (!armed || ++armed_ticks < (dl_applied_n ? CRASH_TICKS_SITES : CRASH_TICKS))
         return;

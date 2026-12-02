@@ -14,9 +14,10 @@
  * and /mods/.store's made-up content: "@park=ID" a mod with parked data, "@store=ID" one with
  * live data only. From 0.2: "@active=PATH" a line of /mods/active, "@boot=PATH" the last boot
  * loaded PATH, "@inuse=PATH" the Drive payload table keeps its payload (skip.h dl_payload_held),
- * "@lost=PATH" its payload found the table full, "@update=PATH" PATH.new waits for the next boot;
+ * "@update=PATH" PATH.new waits for the next boot;
  * and the script's c (each list row's right-hand column, "C" line), w (DELETE's refusal of each
- * file, "W" line), i (INFO with its payload line on each build row, "I" lines). */
+ * file, "W" line), i (INFO with its payload line on each build row, "I" lines). From 0.3 the
+ * script's G: TELOS's SET wrote /mods/active, with b.elemod added (telos.c bumps dl_active_gen). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +27,10 @@ static unsigned long long bus;
 #define DL_BUS_NOW() ((unsigned)bus)
 
 #include "../mods/drive-loader-a4mk2/page.c"
+
+/* telos.c's (drive-loader-a4mk2 0.3): its writes of /mods/active and its SET's check */
+volatile unsigned dl_active_gen;
+volatile u8 dl_telos_busy;
 
 /* ---- std1's helpers: text is logged per frame, boxes are not drawn ---- */
 static char flog[64][96];
@@ -176,8 +181,8 @@ int dl_list_dir(const char *rel, struct dl_ent *out, int max)
 }
 
 /* the Drive payload table's answers and the pending updates, by path below DL_DIR */
-static char inuse[8][DL_NAME_MAX + 1], lostp[8][DL_NAME_MAX + 1], updates[8][DL_NAME_MAX + 1];
-static int ninuse, nlost, nupdates;
+static char inuse[8][DL_NAME_MAX + 1], updates[8][DL_NAME_MAX + 1];
+static int ninuse, nupdates;
 static int named(char (*v)[DL_NAME_MAX + 1], int n, const char *rel)
 {
     int i;
@@ -187,7 +192,6 @@ static int named(char (*v)[DL_NAME_MAX + 1], int n, const char *rel)
     return 0;
 }
 int dl_payload_held(const char *path, int dir) { return !dir && named(inuse, ninuse, rel_of(path)); }
-int dl_payload_lost_of(const char *path) { return named(lostp, nlost, rel_of(path)); }
 
 int dl_fs_file_size(const char *path)
 {
@@ -439,10 +443,6 @@ int main(int argc, char **argv)
             snprintf(inuse[ninuse++], sizeof inuse[0], "%s", argv[i] + 7);
             continue;
         }
-        if (!strncmp(argv[i], "@lost=", 6) && nlost < 8) {
-            snprintf(lostp[nlost++], sizeof lostp[0], "%s", argv[i] + 6);
-            continue;
-        }
         if (!strncmp(argv[i], "@update=", 8) && nupdates < 8) {
             snprintf(updates[nupdates++], sizeof updates[0], "%s", argv[i] + 8);
             continue;
@@ -459,6 +459,11 @@ int main(int argc, char **argv)
     for (s = argv[1]; *s; s++) {
         switch (*s) {
         case 'o': dl_settings(0); break;
+        case 'G':
+            active_len = (active_len < 0 ? 0 : active_len)
+                       + sprintf(active + (active_len < 0 ? 0 : active_len), "b.elemod 12345678\n");
+            dl_active_gen++;
+            break;
         case 'u': key(K_UP, 0); break;
         case 'd': key(K_DOWN, 0); break;
         case 'U': key(K_DOWN, F_FUNC); break;

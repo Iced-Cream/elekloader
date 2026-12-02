@@ -127,8 +127,13 @@ room in the area. The `.elemod` stays one JSON file.
 - **The table.** After the link the boot keeps, for each loaded mod with a
   payload, {id (FNV-1a of the mod's id, as `core_payloads`), length, hex
   offset, the file's first sector and size, sha256, path} in
-  `drive_payloads` (64 entries; more are counted in `drive_payloads_lost`),
-  before the mods' `drive_init`. `drive_payload_find(id)` looks one up and
+  `drive_payloads` (64 entries), before the mods' `drive_init`. From
+  drive-loader-a4mk2 0.3 the checks keep the living mods with a payload within
+  64: past that, the last in id order is refused with `payloads` (33), as a
+  full table's last adder, so a mod that loads always has its payload in the
+  table; the notes start again with each round's pass 2, which stages only
+  the living mods. drive-loader-ar2 still counts what found the table full in
+  `drive_payloads_lost` until it takes the same check. `drive_payload_find(id)` looks one up and
   `dl_payload_read(p, at, out, n)` decodes n bytes from byte at, under the
   loader's mutex, from a task only (drive-loader-ar2 0.12: one seek a call,
   the hex read into `out` and decoded in place, so a 4 KB buffer moves 2 KB
@@ -139,8 +144,7 @@ room in the area. The `.elemod` stays one JSON file.
   it refuses (-2) when the file's sector
   or size changed since the boot (on the Rytm's ekFS, which has no sector,
   the size alone: `sector` is 0), so a reader still checks the sha256 of
-  what it ships. A file staged twice (pass 2) counts once, and after the
-  link `drive_payloads_lost` counts only the loaded mods' lost payloads.
+  what it ships. A file staged twice (pass 2) counts once.
 - **The API** (drive-loader-ar2 0.12, drive-loader-a4mk2 0.2;
   `analog-rytm-mk2/drivepay.h`, `analog-four-mk2/drivepay.h`, the same calls). The
   word `drive_payload_abi` (1) and `drive_payload_count`, `drive_payload_at`,
@@ -172,7 +176,7 @@ room in the area. The `.elemod` stays one JSON file.
   SAMPLES browser and Transfer can still change such a file:
   `dl_payload_read`'s -2 is the backstop; on the A4 nothing else reaches the
   store, so -2 follows only a FORMAT +DRIVE while mods run. `.status` lists `payloads: N
-  kept, M lost`, `updates at boot: N applied, M failed` after a boot that
+  kept` (drive-loader-ar2: `N kept, M lost`), `updates at boot: N applied, M failed` after a boot that
   had any, a `payload ID LEN PATH` line per entry and a `pending PATH` line
   per waiting update.
 
