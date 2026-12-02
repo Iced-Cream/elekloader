@@ -189,13 +189,11 @@ project and the stored project's name only. So:
   the pool reach the stored project through kit saves.
 - **SAVE PROJECT AS**: stock writes only the project's name into the stored
   project, its own data being there already. After a whole save of the live
-  project into another image (the file, a buffer), core copies the bytes it
-  owns from that image into the stored project, part by part as the save
-  wrote them (global slots, kits and their sounds, the pool, the tagged
-  store), so a power cycle straight after the save keeps the mods' fields as
-  it keeps stock's. Only core's bytes are written.
+  project into another image, core copies its own bytes from that image
+  into the stored project (`st_file_save`), so a power cycle straight after
+  the save keeps the mods' fields as it keeps stock's.
 
-The 28 storage sites, by `jmp` unless marked, each with its displaced
+The 29 storage sites, by `jmp` unless marked, each with its displaced
 instructions in `store.s`:
 
 | site | A4 1.56 | why | Rytm 1.74 |
@@ -215,9 +213,11 @@ instructions in `store.s`:
 | track save (`keep2`) | 0x400b40ee | an edited track saved by itself (0x40009b9c): the pattern's track and pattern fields too | 0x400bf818 |
 | pattern settings save (`keep2`) | 0x400a19f6 | the same, for the settings (0x40009834) | 0x400aacc4 |
 | locks save, one / all (`keep2`) | 0x400a2fda / 0x400a2ff6 | the same, for the parameter locks (0x4000a1e6, 0x4000a02c) | 0x400ac2ce / 0x400ac2ec |
+| slot load | 0x400aa196 | LOAD PROJECT's slot, `core_project_slot` during its `ev_project` (at boot the active slot 0x4045c8c1) | — |
 
 After CREATE NEW and after every project load, core calls the mods'
 `ev_project` handlers with what happened and which scopes came in as zeros.
+Per-project calls and `ev_store_adopt`: core-ar2 0.24 (`store.h`).
 
 What differs from core-ar2 0.3:
 
@@ -610,7 +610,7 @@ core-ar2 0.11's sequencer events: `seq.c`, `seq.s`, `analog-four-mk2/seq.h`,
 ## Moments
 
 core-ar2 0.11's moments (`analog-four-mk2/moments.h`, `moments.c`), without
-a sound pool or `ev_project_slot`.
+a sound pool; `ev_project_slot` for the PROJECT list's clear and paste.
 
 ## Checked so far
 
@@ -648,9 +648,8 @@ Logs are in the runs' PRs:
   the voice and SOUND SETUP events with res-limit.
 - **0.6 on a unit** (OS 1.56, 11-12 Nov 2026) [hw]: the check mods'
   plans passed as in the emulator: `ev_project_save` around saves onto the
-  active slot, into another and of a new project into an empty slot (stock's
-  own load request with create-if-empty set, made from a page knob inside
-  the view dispatch: `CORE_SAVE_NEW`), the modified mark, payloads, knob
+  active slot, into another and of a new project into an empty slot
+  (`CORE_SAVE_NEW`), the modified mark, payloads, knob
   looks and the screen calls (fonts, overlays, the LEVEL readout's window,
   `core_key_native`, the progress box); CPU about 73 % with analoghealth
   (the emulator's about 50 %), the heap flat.

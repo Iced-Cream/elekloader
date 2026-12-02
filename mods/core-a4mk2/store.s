@@ -97,3 +97,12 @@ core_drive_format_site:
         addq.l  #4, %sp
         move.l  #0x24c18, %d0
         rts
+
+| (0.12) 0x400aa196(model, slot, progress), LOAD PROJECT's slot load
+| (store.c core_slot_load): its frame and saved registers, then the rest.
+        .globl  core_slot_load_body
+        .align  2
+core_slot_load_body:
+        link.w  %a6,#-72
+        movem.l %d2-%d7/%a2-%a4,(%sp)
+        jmp     0x400aa19e

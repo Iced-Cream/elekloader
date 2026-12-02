@@ -8,6 +8,9 @@
  *   - ev_kit: a kit made the UI's current one (the active-item setter
  *     0x4016796c on the kit object) and a whole kit pushed to the engine
  *     (0x401012ec), at the next ev_tick.
+ *   - (0.12) ev_project_slot: a +Drive slot cleared or pasted by the PROJECT
+ *     list (ui.c's project copy, paste and clear), at the next ev_tick, the
+ *     paste with the slot it was copied from.
  */
 
 #include <stdint.h>
@@ -186,13 +189,39 @@ void core_kit_push(const unsigned char *kit)
     irq_restore(sr);
 }
 
+/* ---- (0.12) ev_project_slot, delivered at ev_tick (UI task) ----
+ * core-ar2 0.11's event, with core-ar2 0.24's copied slot in a paste's how.
+ * The PROJECT list's paste and clear are the only panel actions on 1.56 that
+ * write a slot outside a project save; ui.c queues them from their jobs'
+ * done callbacks, which report only a clear and a paste that worked (no
+ * CORE_SLOT_FAILED, no CORE_SLOT_INIT on the A4). */
+typedef void (*ev_project_slot_t)(int32_t slot, uint32_t how);
+extern const ev_project_slot_t ev_project_slot[];
+
+#define SLOTS 16
+static volatile short slot_ev[SLOTS];
+static volatile unsigned slot_how[SLOTS];
+static volatile unsigned slots_in, slots_out;
+
+void core_project_slot_event(int slot, unsigned how)
+{
+    unsigned short sr = irq_mask();
+    if (slots_in - slots_out < SLOTS) {
+        slot_ev[slots_in % SLOTS] = (short)slot;
+        slot_how[slots_in % SLOTS] = how;
+        slots_in++;
+    }
+    irq_restore(sr);
+}
+
 /* ev_tick (order 2): the events, in the UI task */
 void core_moments_tick(void *ctrl)
 {
     const ev_kit_t *f;
-    unsigned p[4], other, i;
+    const ev_project_slot_t *g;
+    unsigned p[4], other, i, how;
     unsigned short sr;
-    int k;
+    int k, s;
     (void)ctrl;
     sr = irq_mask();
     k = selected;
@@ -214,4 +243,13 @@ void core_moments_tick(void *ctrl)
     if (other)
         for (f = ev_kit; *f; f++)
             (*f)(-1, KIT_PUSHED);
+    while (slots_out != slots_in) {
+        sr = irq_mask();
+        s = slot_ev[slots_out % SLOTS];
+        how = slot_how[slots_out % SLOTS];
+        slots_out++;
+        irq_restore(sr);
+        for (g = ev_project_slot; *g; g++)
+            (*g)(s, how);
+    }
 }
