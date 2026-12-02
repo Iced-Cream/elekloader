@@ -124,7 +124,7 @@ that didn't fail:
 | SAVE PROJECT, SAVE PROJECT AS, a new project's first save, not kept (guarded, or after NO) | the running list and the live layout; its layout file written and indexed when new |
 | SAVE PROJECT, kept | unchanged |
 | SAVE PROJECT AS, kept | a copy of the source slot's entry or image record (core copies its mod bytes) |
-| CLEAR | removed (the A4's PROJECT list has no INIT) |
+| CLEAR (the PROJECT list, MANAGE PROJECTS, Transfer), INIT (Transfer's clear of the live project) | removed |
 | PASTE | a copy of the copied slot's entry or record; removed when core doesn't know the source |
 
 The running list is the boot's set, so an entry records what runs, not what LOAD TO BUILD or TELOS
@@ -153,7 +153,7 @@ the converter, image records, the sweep, FORGET DATA).
 ## Not yet proven on the unit
 
 The stock addresses in `win.c` (the confirm window, the message box, the view controller's list)
-and core-a4mk2 0.12's slot sites come from the Rytm's by matching and from Ghidra; whether the
+and core-a4mk2 0.12's slot sites (the slot load, the slot clear) come from the Rytm's by matching and from Ghidra; whether the
 message box splits a line at `\n` and whether the confirm window calls back on NO are not yet
 seen on the unit (a window gone without an answer counts as NO either way). The global slot's
 conversion is not ported (sounds and kits only, as on the Rytm).
