@@ -345,8 +345,10 @@ static int nlines;
 static u32 restart_at;
 static u32 ticks;
 static void *ctrl_last;
-static char box_text[24];                /* the report's box, shown once no stock window has been up */
-static u8 box_due, box_settle;           /* for SETTLE ticks, as the prompt */
+static char box_text[24];                /* the report's box: BOX_HOLD ticks after the boot's load, */
+static u8 box_due, box_settle;           /* then once no stock window has been up for SETTLE ticks */
+static u32 box_at;
+#define BOX_HOLD 60                      /* 3 s: past the stock UI's stall at the first load after a boot */
 
 static void close_ask(void)
 {
@@ -550,6 +552,7 @@ static void report(const struct pj_entry *e)
         dl_memcpy(at, w, dl_strlen(w) + 1);
         box_due = 1;
         box_settle = 0;
+        box_at = ticks + BOX_HOLD;
     }
 }
 
@@ -883,7 +886,7 @@ void pj_tick(void *ctrl)
             show_ask();
         }
     }
-    if (box_due && !show_due && !ask_win) {
+    if (box_due && !show_due && !ask_win && ticks - box_at < 0x80000000u) {
         if (core_stock_overlay() & CORE_OVERLAY_WINDOW)
             box_settle = 0;
         else if (++box_settle >= SETTLE) {

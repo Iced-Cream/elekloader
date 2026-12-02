@@ -141,12 +141,13 @@ class Unit(unittest.TestCase):
                                    "WIN none"])
 
     def test_report_after_yes(self):
-        # the boot after a YES: a mod of the project's list the library lacks is counted in a box
+        # the boot after a YES: a mod of the project's list the library lacks is counted in a box, shown 3 s
+        # after the boot's load (past the first load's stall)
         e = pm.entry_encode(123, 0x1111, [('.lib/old.elemod', 5), ('.lib/duck.elemod', 0xd0c)])
         files = [(".projects/s123", e), (".projects/known", pm.known_index([LIVE])),
                  (".projects/legacy", b"00001111\n"), (".projects/after", b"0000007b\n")]
-        out = self.ask("boot", "core 123 0x1111", "load", "win", files=files)
-        self.assertEqual(out[1:], ["ASK 0 guarded=0", "WIN 1 MOD FAILED TO LOAD"])
+        out = self.ask("boot", "core 123 0x1111", "load", "win", "ticks 60", "win", files=files)
+        self.assertEqual(out[1:], ["ASK 0 guarded=0", "WIN none", "WIN 1 MOD FAILED TO LOAD"])   # 3 s after the load
 
     def test_report_counts_the_boots_drops(self):
         # a line the library lost stays in the boot's set as dropped, with the entry's CRC: the diff
@@ -156,16 +157,16 @@ class Unit(unittest.TestCase):
         e = pm.entry_encode(123, 0x1111, [old, duck])
         files = [(".projects/s123", e), (".projects/known", pm.known_index([LIVE])),
                  (".projects/legacy", b"00001111\n"), (".projects/after", b"0000007b\n")]
-        out = self.ask("run " + run_words([old, duck]), "state 0 3", "boot", "core 123 0x1111", "load", "win",
+        out = self.ask("run " + run_words([old, duck]), "state 0 3", "boot", "core 123 0x1111", "load", "ticks 60", "win",
                        files=files)
         self.assertEqual(out[1:], ["ASK 0 guarded=0", "WIN 1 MOD FAILED TO LOAD"])
         out = self.ask("run " + run_words([old, duck]), "state 0 3", "state 1 2", "boot", "core 123 0x1111",
-                       "load", "win", files=files)
+                       "load", "ticks 60", "win", files=files)
         self.assertEqual(out[1:], ["ASK 0 guarded=0", "WIN 2 MODS FAILED TO LOAD"])
         out = self.ask("run " + run_words([('.lib/old.elemod', 6), duck]), "state 0 3", "boot",
-                       "core 123 0x1111", "load", "win", files=files)
+                       "core 123 0x1111", "load", "ticks 60", "win", files=files)
         self.assertEqual(out[1:], ["ASK 0 guarded=0", "WIN 1 MOD FAILED TO LOAD"])
-        out = self.ask("run " + run_words([old, duck]), "boot", "core 123 0x1111", "load", "win", files=files)
+        out = self.ask("run " + run_words([old, duck]), "boot", "core 123 0x1111", "load", "ticks 60", "win", files=files)
         self.assertEqual(out[1:], ["ASK 0 guarded=0", "WIN none"])
 
     def test_yes_on_an_ancestor_layout(self):

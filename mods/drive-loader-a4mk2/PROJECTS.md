@@ -100,7 +100,8 @@ RESTART? Y/N`. A line's CRC is the library entry's staged CRC, as `/mods/active`
   other scopes' fields there read as zero, as after any repack (docs/DRIVE.md). That boot's load
   of the slot keeps its entry. If it finds mods of the list still missing (not in the library, or
   another version there) or refused or dropped by the boot, a message box counts them once (`1 MOD
-  FAILED TO LOAD`), shown as the prompt is, once no stock window has been up for 0.5 s. A mod the
+  FAILED TO LOAD`), 3 s after that load (past the stock UI's stall at the first load after a
+  boot), once no stock window has been up for 0.5 s. A mod the
   library lost stays in the boot's set as dropped, so the boot's state counts it.
 - **NO** keeps the running mods, and the project's saved mod data stays as saved through its saves
   and the working copy: a layout the live one can't read is held by core's guard, which its load
