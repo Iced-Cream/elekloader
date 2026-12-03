@@ -12,9 +12,8 @@
  * cable would look to the host: the controller's interrupts off (USBINTR),
  * then USBCMD's Run/Stop bit cleared, which in device mode stops the
  * controller and makes it drop the D+ pull-up through the PHY (a detach).
- * Stock's own USB stop clears the same two; its class callbacks are left out
- * (nothing runs after this but the reset). It then waits USB_DETACH_MS
- * before returning to the reset.
+ * Nothing else of the USB stack is told. It then waits USB_DETACH_MS before
+ * returning to the reset.
  *
  * Why USB_DETACH_MS is 100 ms: a hub detects a high-speed device's
  * disconnect at the end of a start-of-frame packet, so within one 125 us
@@ -27,9 +26,10 @@
  * wait runs with interrupts masked, so nothing can start USB again in the
  * gap; it is kept short because the audio interrupt is held for it too, at a
  * moment the unit is about to reset anyway. Masked, not a timed wait in the
- * task: without the class callbacks the senders still see a configured port,
- * and a sender waiting for the controller to drain its ring (usbring.c) would
- * wait for good, and keep a lower-priority caller from ever resuming.
+ * task: the USB-MIDI sender still sees a configured port, and its waits for
+ * room in the ring (usbring.c) have no way out once the controller no longer
+ * drains it, so a sending task of higher priority would keep the caller from
+ * ever resuming.
  *
  * The timing is DMA timer 0's free-running count (the bus clock, as
  * usbring.c uses it), each loop also capped by its own iteration count, so a
