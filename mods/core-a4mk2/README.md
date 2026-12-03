@@ -267,10 +267,10 @@ masked, then a drain (0x40002766) waiting on the panel link's DMA
 move on. Core builds core-ar2's `finish.s` there (core-ar2's README, "The
 OS upgrade's restart"); on the A4 it is unchecked.
 
-`core_restart()` and `core_restart_now()` (`restart.s`, whose
-comment has the order and the limits; `analog-four-mk2/system.h`),
-core-dn1 5.0's calls: a reboot from a task once the +Drive's store and card
-are idle and those counts are 0, or at once.
+`core_restart()` and `core_restart_now()`, core-dn1 5.0's calls
+(`restart.s`; `analog-four-mk2/system.h`): a reboot from a task once the
++Drive is idle, those counts are 0 and USB is off the bus (`usbdetach.c`),
+or at once.
 
 `core_project_keep()` (`restart.s`): the working project kept before such a
 reboot. The A4 keeps it as one image in RAM (0x4045c870, 0x1f73dc bytes,
