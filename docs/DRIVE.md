@@ -438,7 +438,9 @@ descriptor alone (`/mods/.build`) is enough for `fit`, not for placing.
 
 **A later build** keeps the +Drive's codes and CCs free when it is given the
 unit's `.store` (`elekloader mods get .store`, then `elekloader.patch
---drive-store .store`; the route serves it read only). The lockfile keeps
+--drive-store .store`; the route serves it read only), with `--drive-units
+.units` when the A4's are split
+([PROJECTS.md](../mods/drive-loader-a4mk2/PROJECTS.md)). The lockfile keeps
 what it read under `"drive"` (each scope's low mark, the codes and CCs the
 +Drive's fields and parked fields hold; on the A4 the codes per track kind,
 and a field skips only its own kind's), so later builds keep them free too

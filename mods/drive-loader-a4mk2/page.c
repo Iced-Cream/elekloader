@@ -31,6 +31,8 @@
 #include "skip.h"
 #include "park.h"
 #include "lib.h"
+#include "proj.h"
+#include "win.h"
 
 extern char core_desc[];
 extern void core_additem(void *menu, const void *row);              /* core-a4mk2 settings.s */
@@ -1638,6 +1640,7 @@ static void forget_step(void)
             job_end("NOT SAVED");
             return;
         }
+        pj_forget_rekey(&store_out, &store_len);   /* per-project: a new ID, the old its ancestor */
         path_of(tmp, DL_STORE_NAME ".tmp");
         dl_lock();
         dl_memset(&f, 0, sizeof f);
@@ -1668,6 +1671,7 @@ static void forget_step(void)
         return;
     }
     n = job.n;
+    pj_forgot(store_out, (u32)store_len);    /* the live project's entry names the forgotten layout */
     if (parks_from(store_out, store_len)) {
         job_end("NO MEMORY");
         return;
@@ -1710,6 +1714,10 @@ static void ask_forget(void)
     int n;
     if (!npark) {
         show_box("NO PARKED DATA");
+        return;
+    }
+    if (pj_guarded()) {                  /* S7: the project's mods aren't loaded (proj.h) */
+        show_box("LOAD PROJECT MODS FIRST");
         return;
     }
     n = forget_marks();
@@ -2247,6 +2255,8 @@ static void mods_open(void **f)
         show_box("NO MEMORY");
     else if (dl_skip_reason && dl_skip_reason < sizeof skip / sizeof skip[0])
         show_box(skip[dl_skip_reason]);
+    else if (pj_not_loaded)              /* NO at LOAD PROJECT MODS (proj.h; decided 2026-12-01) */
+        show_box("PROJECT MODS NOT LOADED\nSAVES KEEP ITS MOD DATA");
     core_redraw();
 }
 
@@ -2340,6 +2350,8 @@ int dl_key(void *brain, void *ev)
     last_input = ticks;
     if (!ev)
         return 0;
+    if (pj_key(ev))                      /* after a project prompt's YES, until the restart (proj.h) */
+        return 1;
     key = *(const u32 *)((const u8 *)ev + EV_KEY);
     flags = *(const u32 *)((const u8 *)ev + EV_FLAGS);
     bit = key < 256 ? 1u << (key & 7) : 0;
@@ -2366,6 +2378,8 @@ int dl_enc(void *brain, void *ev)
     int e, d;
     (void)brain;
     last_input = ticks;
+    if (pj_enc(ev))                      /* after a project prompt's YES, until the restart (proj.h) */
+        return 1;
     if (!page_on)
         return 0;
     if (ev && !box[0] && pending == P_NONE) {

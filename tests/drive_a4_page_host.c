@@ -70,6 +70,13 @@ void core_additem(void *menu, const void *row)
     ((void (*)(void **))((const void *const *)row)[1])(f);
 }
 void dl_mods_label(void) {}
+/* the per-project prompts (projunit.c): none here */
+u8 pj_not_loaded;
+int pj_key(void *ev) { (void)ev; return 0; }
+int pj_enc(void *ev) { (void)ev; return 0; }
+int pj_guarded(void) { return 0; }
+void pj_forget_rekey(u8 **p, s32 *len) { (void)p; (void)len; }
+void pj_forgot(const u8 *lay, u32 len) { (void)lay; (void)len; }
 void dl_mods_icon(void) {}
 
 /* ---- the made-up /mods ---- */
