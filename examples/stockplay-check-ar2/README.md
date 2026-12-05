@@ -2,7 +2,7 @@
 
 A test for [smpl-machines](../../mods/smpl-machines)' `SMPL_STOCK_PLAY` and
 core-ar2's sample span (docs/ADAPTING.md, "Sample services (core-ar2,
-Analog Rytm MKII)"). It adds one SMPL machine, SPAN CHECK, which a sound
+Analog Rytm MKII)"). It adds one SMPL machine, SPAN, which a sound
 picks in the sound setup menu's SMPL MACHINE row. The machine leaves
 stock's sample layer playing; on each trig its engine sets the track's span
 from its OFS knob (knob E, on STA's record): start OFS x 8192 frames, end
@@ -12,7 +12,7 @@ blank, since the span replaces it. A track that stops running the machine
 has its span cleared at the next UI tick. `spc_check` in `check.c` counts
 trigs, spans set, spans cleared and trigs dropped, for a probe's readback.
 
-What a run should show: a sound on SPAN CHECK plays its sample (not
+What a run should show: a sound on SPAN plays its sample (not
 silence), each trig plays half a second from OFS x 8192 frames whatever
 STA and END held, OFS at 127 plays nothing, and a change back to STOCK plays the sample from STA to
 END again.
