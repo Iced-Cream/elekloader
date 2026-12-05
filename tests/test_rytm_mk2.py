@@ -223,12 +223,24 @@ def test_core_ar2_sites():
     # (0.17, stdmidi.s: the DIN and USB dispatch, the CC apply, program change, the three senders
     # and the sequencer's note post), and std1's voice events' 2 (0.17, stdvoice.s: the audio
     # interrupt's trig and release), and the knob flags' five (0.17, flags.s: the flags getter, the
-    # turn's two reads, the push's and the list's creation)
-    assert len(mod['sites']) == 193
+    # turn's two reads, the push's and the list's creation), and the sample services' three
+    # (samples.s: the span routine's entry, the slot clear's entry and the sound setup menu's
+    # row 1 add)
+    assert len(mod['sites']) == 196
     # (0.17) the UI, MIDI and voice events' sites give "len" and "stock_sha256", no stock bytes,
-    # the knob flags' too
+    # the knob flags' too, and the sample services'
     ui = [x for x in mod['sites'] if 'stock_sha256' in x]
-    assert len(ui) == 38 and all('stock' not in x for x in ui)
+    assert len(ui) == 41 and all('stock' not in x for x in ui)
+    # the sample services (samples.s): the span routine's entry displaces its first two
+    # instructions (8 bytes, resumed at +8), the slot clear's its first two (6), and the menu's
+    # row 1 add is the constructor's jsr (%a5) and its lea (6)
+    sm = {x['addr']: (x['len'], x['op'], x['target']) for x in mod['sites']
+          if x.get('target') in ('core_span_site', 'core_sample_clear_site', 'core_sound_rows_site')}
+    assert sm == {'0x4011bf44': (8, 'jmp', 'core_span_site'),
+                  '0x400b730c': (6, 'jmp', 'core_sample_clear_site'),
+                  '0x400ef184': (6, 'jsr', 'core_sound_rows_site')}, sm
+    assert mod['collections']['ev_sample_slot'] == mod['collections']['core_sound_rows'] == \
+        {'entry': 4, 'spare': 256}
     # (0.17) the knob flags' sites (flags.s), their stock bytes checked by sha256 above
     fl = {x['addr']: (x['len'], x['target']) for x in mod['sites'] if x.get('target', '').startswith('core_flags_')}
     assert fl == {'0x40007234': (10, 'core_flags_hook'), '0x40039fbe': (10, 'core_flags_turn_site'),
