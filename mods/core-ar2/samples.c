@@ -58,7 +58,7 @@
 
 /* ---- stock's ---- */
 #define APP() (*(volatile uint32_t *)0x419f28a8)                  /* the app, 0 before it is made */
-#define APP_PROJECT ((void *(*)(uint32_t))0x400ae492)               /* app -> the project manager */
+#define APP_PROJECT ((uint32_t (*)(uint32_t))0x400ae492)            /* app -> the project manager, in %d0 */
 #define EMPTY_REF ((const uint8_t *)0x4027c548)                     /* the empty slot's reference */
 #define FILE_REF ((int32_t (*)(const char *, uint8_t *))0x4007fb64) /* path -> reference; -1 none */
 #define FILE_WRITE ((void (*)(const char *, const void *, uint32_t, uint32_t, \
@@ -66,7 +66,7 @@
 #define FILE_DELETE ((int32_t (*)(const char *))0x4007bdde)
 #define MKDIR ((int32_t (*)(const char *))0x4007c1dc)               /* through core's guard (drive.c) */
 #define FITS ((int32_t (*)(const uint8_t *))0x4009dc44)            /* 0 fits, 1 after compaction, 2 not */
-#define WORKER ((void *(*)(void))0x40184f16)                        /* the background worker */
+#define WORKER ((uint32_t (*)(void))0x40184f16)                     /* the background worker, in %d0 */
 #define QUEUE ((int32_t (*)(void *, const char *, void *, void *))0x40033224)
 #define SLOT_CLEAR ((void (*)(void *, int32_t))0x400b730c)        /* through core's site */
 #define SLOT_TABLE ((const volatile uint32_t *)0x41329e70)        /* 4 words a slot */
@@ -140,19 +140,19 @@ static volatile uint32_t changed[SLOTS / 32];   /* slots to tell at the next tic
 /* the project manager's pool table (16 bytes a slot), 0 for none */
 static uint8_t *pool(void *proj)
 {
-    void *(*data)(void *);
+    uint32_t (*data)(void *);
     uint8_t *d;
     if (!proj)
         return 0;
-    data = (void *(*)(void *))(*(void ***)proj)[0x28 / 4];
-    d = (uint8_t *)data(proj);
+    data = (uint32_t (*)(void *))(*(void ***)proj)[0x28 / 4];
+    d = (uint8_t *)data(proj);         /* stock answers in %d0 only */
     return d ? d + POOL : 0;
 }
 
 static void *project(void)
 {
     uint32_t app = APP();
-    return app ? APP_PROJECT(app) : 0;
+    return app ? (void *)APP_PROJECT(app) : 0;
 }
 
 static int same(const uint8_t *a, const uint8_t *b)
@@ -402,7 +402,7 @@ int32_t core_sample_write(const char *prefix, const int16_t *data, uint32_t fram
         if (n >= 6 || !((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'))
             return -1;
     }
-    if (!n || !(w = WORKER()))
+    if (!n || !(w = (void *)WORKER()))
         return -1;
     for (i = 0; dir[i]; i++)
         job.path[i] = dir[i];
