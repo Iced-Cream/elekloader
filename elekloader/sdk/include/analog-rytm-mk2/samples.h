@@ -8,6 +8,8 @@
  *     stock works out from STA and END at a resolution of length/30720;
  *   - ev_sample_slot: a project sample slot was given another file, or
  *     cleared;
+ *   - core_sample_slot_audio: where a project slot's audio is in sample
+ *     RAM, its length in frames and its rate;
  *   - core_sample_write: audio in RAM written as a file under /recorded
  *     on the +Drive and loaded into the first free project slot;
  *   - core_sound_rows: rows mods add to the sound setup menu.
@@ -52,6 +54,21 @@ typedef void (*ev_sample_slot_t)(int32_t slot, int32_t how);
 /* the 16-byte file reference project slot 1..127 holds (stock's, all
  * zeros for none) into out: 1, 0 none, -1 no project or a bad slot */
 int32_t core_sample_slot_ref(int32_t slot, uint8_t out[16]);
+
+/* ---- core_sample_slot_audio -----------------------------------------------
+ * The audio project slot 1..127 plays: its 16-bit mono frames in sample RAM,
+ * how many, and their rate (Hz), as the sample layer has them now. 1 and
+ * *out filled; 0 the slot is empty (stock points it at a short silent
+ * dummy); -1 a bad slot. Any context, the audio interrupt too: the three
+ * words are read with interrupts masked. A compaction or another load
+ * moves or replaces the audio, so read it again each time (each trig, each
+ * job chunk) rather than keeping data across ticks. */
+struct core_sample_audio {
+    const int16_t *data;
+    uint32_t frames;
+    uint32_t rate;
+};
+int32_t core_sample_slot_audio(int32_t slot, struct core_sample_audio *out);
 
 /* ---- core_sample_write ----------------------------------------------------
  * Writes frames 16-bit mono frames at data (sample RAM, a slot's own audio
