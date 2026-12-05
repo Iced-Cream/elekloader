@@ -12,9 +12,10 @@
  *     core_params' text for them (the value);
  *   - the choice: a SMPL MACHINE row under MACHINE in the sound setup menu
  *     (core's core_sound_rows);
- *   - the render (gate.s, the call of the sample layer's trig intake): a
- *     voice whose track runs a machine starts no sample and stops any it
- *     plays, and the machine's engine gets the words. */
+ *   - the render (gate.s, the call of the sample layer's trig intake): the
+ *     machine's engine gets the words, and a voice whose track runs a
+ *     machine starts no sample and stops any it plays, unless the machine
+ *     sets SMPL_STOCK_PLAY: then stock's sample layer plays as it would. */
 #include <stdint.h>
 #include "analog-rytm-mk2/pages.h"
 #include "analog-rytm-mk2/store.h"
@@ -249,6 +250,8 @@ void smpl_gate(uint32_t *masks)
                 w[KNOB_C] = (int16_t)c;
             m->engine(v, (int32_t)t, w, (int32_t)(masks[0] >> v & 1));
         }
+        if (m->flags & SMPL_STOCK_PLAY)
+            continue;                   /* stock's sample layer plays, steered by the engine */
         masks[0] &= ~(1u << v);
         masks[1] |= 1u << v;
     }
