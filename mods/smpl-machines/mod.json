@@ -19,7 +19,7 @@
   {"addr": "0x4011f60a", "stock": "4feffff048d7041c", "op": "jmp", "target": "smpl_apply_s"},
   {"addr": "0x400bd1ba", "stock": "4e56ffd848d71c7c", "op": "jmp", "target": "smpl_src_s"}
  ],
- "exports": ["smpl_track_machine", "smpl_face", "smpl_text", "smpl_c_get", "smpl_c_delta"],
+ "exports": ["smpl_track_machine", "smpl_trig_drop", "smpl_face", "smpl_text", "smpl_c_get", "smpl_c_delta"],
  "weak": ["smpl_knob_c"],
  "collections": {"smpl_machines": 4},
  "subscribe": [{"event": "ev_tick", "fn": "smpl_tick", "order": 40}, {"event": "ev_key", "fn": "smpl_key", "order": 40}],

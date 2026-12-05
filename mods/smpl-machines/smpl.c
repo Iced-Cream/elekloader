@@ -15,7 +15,8 @@
  *   - the render (gate.s, the call of the sample layer's trig intake): the
  *     machine's engine gets the words, and a voice whose track runs a
  *     machine starts no sample and stops any it plays, unless the machine
- *     sets SMPL_STOCK_PLAY: then stock's sample layer plays as it would. */
+ *     sets SMPL_STOCK_PLAY: then stock's sample layer plays as it would,
+ *     unless the engine drops the block's trig (smpl_trig_drop). */
 #include <stdint.h>
 #include "analog-rytm-mk2/pages.h"
 #include "analog-rytm-mk2/store.h"
@@ -228,11 +229,22 @@ const struct smpl_machine *smpl_track_machine(int32_t track)
     return e > 0 && e <= n_machines ? smpl_machines[e - 1] : 0;
 }
 
+/* the voices whose trig a stock-play machine's engine dropped this block
+ * (smpl_trig_drop); only smpl_gate's loop reads and clears it */
+static uint32_t trig_drop;
+
+void smpl_trig_drop(int32_t voice)
+{
+    if ((uint32_t)voice < 8)
+        trig_drop |= 1u << voice;
+}
+
 /* gate.s, at the render's call of the sample layer's trig intake: masks[0]
  * the voices that start a sample this block, masks[1] those that stop */
 void smpl_gate(uint32_t *masks)
 {
     int v;
+    trig_drop = 0;
     for (v = 0; v < 8; v++) {
         unsigned t = OWNERS[v];
         int e = t < 12 ? entry_now(t) : 0;
@@ -249,7 +261,7 @@ void smpl_gate(uint32_t *masks)
                 w[KNOB_C] = (int16_t)c;
             m->engine(v, (int32_t)t, w, (int32_t)(masks[0] >> v & 1));
         }
-        if (m->flags & SMPL_STOCK_PLAY)
+        if ((m->flags & SMPL_STOCK_PLAY) && !(trig_drop & (1u << v)))
             continue;                   /* stock's sample layer plays, steered by the engine */
         masks[0] &= ~(1u << v);
         masks[1] |= 1u << v;

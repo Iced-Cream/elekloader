@@ -111,7 +111,8 @@ struct smpl_machine {
  * BR, STA, END, LOP, LEV) whatever the machine's knobs call them, except
  * STA and END while a span is set; plan the knobs with that in mind. The
  * machine clears its tracks' spans when they stop running it
- * (smpl_track_machine, at ev_tick). */
+ * (smpl_track_machine, at ev_tick). To play nothing for one trig, the
+ * engine calls smpl_trig_drop (below). */
 #define SMPL_STOCK_PLAY 0x0004
 
 /* smpl-knob-c's record (smpl-machines imports it weakly: zeros without it) */
@@ -133,5 +134,12 @@ struct smpl_knob_c {
  * included); 0 for stock's sample layer. Any context. Like a label, a
  * pointer returned to asm is in %a0 and %d0. */
 const struct smpl_machine *smpl_track_machine(int32_t track);
+
+/* (unreleased) exported by smpl-machines: called from a SMPL_STOCK_PLAY
+ * machine's engine, drops this block's trig on voice: stock's sample layer
+ * starts nothing there and stops what the voice plays, as for a machine
+ * without the flag. For this block only; the next trig plays again. Only
+ * in the engine; a call anywhere else is undone at the next block. */
+void smpl_trig_drop(int32_t voice);
 
 #endif
