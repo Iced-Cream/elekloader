@@ -20,7 +20,7 @@ list TRK + SMPL opens.
 | sites | 2: the entry of the audio side's routine that puts a sound on a track, 0x4011f60a (the kit's sound, or a sound lock's pool sound); and stock's SRC machine setter's entry, 0x400bd1ba, which it wraps |
 | events | `ev_sample_intake` (order 50), where it calls each machine's engine and holds back the trigs of voices a machine runs; `ev_tick` and `ev_key` (order 40) |
 | contributes | the SMPL MACHINE row to `core_sound_rows` (core adds it after the MACHINE row, at the sound setup menu's build) |
-| exports | `smpl_track_machine`; `smpl_face`, `smpl_text`, `smpl_c_get` and `smpl_c_delta` for smpl-knob-c |
+| exports | `smpl_track_machine`, `smpl_trig_drop`; `smpl_face`, `smpl_text`, `smpl_c_get` and `smpl_c_delta` for smpl-knob-c |
 | imports | `smpl_knob_c`, weakly: smpl-knob-c's record (below) |
 | declares | `smpl_machines`, the machines (`elekloader/sdk/include/analog-rytm-mk2/smpl.h`); the id pool `smpl_machines`, ids 0..29 |
 | storage | `smpl_choice`, 5 bits a sound: 0 AUTO, 1 stock, 2 + id a machine |
@@ -98,7 +98,9 @@ none of these bits, and knob C stays SMP's word.
   A machine with `SMPL_STOCK_PLAY` keeps both bits as stock set them: stock's
   sample layer plays on its voices, and the engine, which runs before it in
   the same block, steers it, with core's span (`core_sample_span_set`) for
-  the start and end frame.
+  the start and end frame; to play nothing for a trig it calls
+  `smpl_trig_drop(voice)`, which clears and stops that voice as above for
+  that block.
 - **Which sound plays.** Stock's audio side puts a sound on a track with
   one routine, 0x4011f60a: the kit's sound, or a sound lock's pool sound
   for its step. smpl-machines notes the sound there, and the render runs
