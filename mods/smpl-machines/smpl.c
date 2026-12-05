@@ -10,7 +10,7 @@
  *   - the SMPL page: core_page_fns for stock's pages 4 and 5 (the title),
  *     core_knob_faces for records 39..46 (label, name, look, range), and
  *     core_params' text for them (the value);
- *   - the choice: a SMPL MACHINE row under MACHINE in the sound setup menu
+ *   - the choice: a SMPL MACH row under MACHINE in the sound setup menu
  *     (core's core_sound_rows);
  *   - the render (gate.s, the call of the sample layer's trig intake): the
  *     machine's engine gets the words, and a voice whose track runs a
@@ -554,7 +554,7 @@ struct functor {
 #define FMT_S ((const char *)0x402413d4)                             /* "%s" */
 
 extern char smpl_row_label_s[];                                     /* gate.s */
-const char smpl_row_text[] = "SMPL MACHINE";                       /* the row's label */
+const char smpl_row_text[] = "SMPL MACH";     /* the row's label: short, so a name up to about 10 letters fits beside it */
 
 static void row_draw(void *f, void *row, void *ctx, int32_t x, int32_t y)
 {

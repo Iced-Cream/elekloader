@@ -3108,7 +3108,7 @@ the version that carries them is set when they go upstream.
 - **`core_sound_rows`**: rows for the sound setup menu. An entry is
   `void *f(void *view)`, called as the menu is built at boot, after its
   MACHINE row, in order: return a row (stock's 0x54-byte menu item, as
-  smpl-machines builds its SMPL MACHINE row) or 0. One entry a row.
+  smpl-machines builds its SMPL MACH row) or 0. One entry a row.
 
 ### Mod scene and performance locks (core-ar2 0.8, Analog Rytm MKII)
 

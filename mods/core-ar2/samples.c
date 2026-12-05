@@ -28,7 +28,7 @@
  *   - core_sound_rows: the sound setup menu's constructor (0x400eef2e)
  *     adds its row 1 at 0x400ef184 (samples.s); core adds the mods' rows
  *     after it, so mods that add rows share that site through core.
- *     smpl-machines' SMPL MACHINE row is such an entry.
+ *     smpl-machines' SMPL MACH row is such an entry.
  *
  * How:
  *   - The span is double-buffered: a set fills the buffer not in use and
