@@ -44,13 +44,9 @@ int32_t core_sample_span_get(int32_t track, int32_t *start, int32_t *end);
  * purge, and core_sample_write. Loading the same file into the slot again is
  * no change. A project load brings its own slots with it and sends none
  * (ev_project tells it). Delivered in the UI task, at ev_tick; several
- * changes of one slot in a tick are one event with how as it is now.
- * Slot -1 (CORE_SAMPLE_UNKNOWN) says a slot changed that core could not tell:
- * two assigns ran at once in two tasks; read the slots again
- * (core_sample_slot_ref). */
+ * changes of one slot in a tick are one event with how as it is now. */
 #define CORE_SAMPLE_ASSIGNED 1
 #define CORE_SAMPLE_CLEARED  2
-#define CORE_SAMPLE_UNKNOWN  (-1)
 typedef void (*ev_sample_slot_t)(int32_t slot, int32_t how);
 
 /* the 16-byte file reference project slot 1..127 holds (stock's, all
