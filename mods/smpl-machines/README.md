@@ -11,14 +11,14 @@ such as PLAITS, DAISYSP and DSP SAMPLE add their machines here and list
 smpl-machines as a dependency, so they combine in one build.
 
 On its own, and for a sound that runs no SMPL machine, it changes nothing
-but one extra row, SMPL MACHINE, in the sound setup menu, and the machine
+but one extra row, SMPL MACH, in the sound setup menu, and the machine
 list TRK + SMPL opens.
 
 | | |
 |---|---|
 | needs | core-ar2 with knob faces (`core_knob_faces`), `core_param_set` and the sound setup rows (`core_sound_rows`, from the core version that adds the sample services; the number is set when they go upstream) |
 | sites | 3: the render's call of the sample layer's trig intake, 0x40121134 (`jsr 0x4011c1e0`), where it calls each machine's engine and holds back the trigs of voices a machine runs; the entry of the audio side's routine that puts a sound on a track, 0x4011f60a (the kit's sound, or a sound lock's pool sound); and stock's SRC machine setter's entry, 0x400bd1ba, which it wraps |
-| contributes | the SMPL MACHINE row to `core_sound_rows` (core adds it after the MACHINE row, at the sound setup menu's build) |
+| contributes | the SMPL MACH row to `core_sound_rows` (core adds it after the MACHINE row, at the sound setup menu's build) |
 | exports | `smpl_track_machine`, `smpl_trig_drop`; `smpl_face`, `smpl_text`, `smpl_c_get` and `smpl_c_delta` for smpl-knob-c |
 | imports | `smpl_knob_c`, weakly: smpl-knob-c's record (below) |
 | declares | `smpl_machines`, the machines (`elekloader/sdk/include/analog-rytm-mk2/smpl.h`); the id pool `smpl_machines`, ids 0..29 |
@@ -40,7 +40,7 @@ Which machine a sound runs:
    machine. The menu row then shows it and doesn't turn. A required machine
    is never offered in the row or the list: only its SRC machine runs it.
 2. **Chosen**: the sound's `smpl_choice`, picked in the sound setup menu's
-   SMPL MACHINE row, under MACHINE, or in the list SMPL opens while TRK is
+   SMPL MACH row, under MACHINE, or in the list SMPL opens while TRK is
    held: AUTO, STOCK, then the machines the track's voice may run. The list
    is stock's SRC machine list with these rows: UP and DOWN choose as you
    go, YES keeps the choice and NO puts the first one back, with the

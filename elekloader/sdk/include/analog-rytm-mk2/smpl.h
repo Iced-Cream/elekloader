@@ -39,7 +39,7 @@
  *
  * Which machine a sound runs: the one its SRC machine requires (bind
  * SMPL_REQUIRED and src the SRC machine's slot), else the sound's own choice
- * in the sound setup menu's SMPL MACHINE row (kept in a sound field of
+ * in the sound setup menu's SMPL MACH row (kept in a sound field of
  * smpl-machines'), whose AUTO is the one its SRC machine names as
  * SMPL_DEFAULT, or stock's. A machine whose voices leave out the track's
  * voice is not offered there, and a sound that names it plays stock's. A
@@ -77,7 +77,8 @@ typedef void (*smpl_engine)(int32_t voice, int32_t track, const int16_t *words, 
 
 struct smpl_machine {
     int32_t id;             /* SMPL_MACHINE(i) */
-    const char *name;       /* the SMPL page's title, up to 16 */
+    const char *name;       /* the SMPL page's title, up to 16; the SMPL MACH row
+                             * shows about 10 */
     const char *label;      /* four letters */
     uint8_t voices;         /* bit v: voice v may run it (CORE_VOICE_*, machines.h) */
     uint8_t bind;           /* SMPL_FREE, SMPL_DEFAULT or SMPL_REQUIRED, with src */
