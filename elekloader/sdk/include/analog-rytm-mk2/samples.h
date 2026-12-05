@@ -105,7 +105,7 @@ int32_t core_sample_write(const char *prefix, const int16_t *data, uint32_t fram
  * A core_sound_rows entry is a function core calls as the sound setup menu
  * is built (at boot), after its MACHINE row, in the entries' order: it
  * returns a row to add, a 0x54-byte item made with stock's item
- * constructor (0x40072fbc, as smpl-machines' SMPL MACHINE row is), or 0 for
+ * constructor (0x40072fbc, as smpl-machines' SMPL MACH row is), or 0 for
  * none. A mod with two rows gives two entries. */
 typedef void *(*core_sound_row_t)(void *view);
 

@@ -3,7 +3,7 @@
 A test for [smpl-machines](../../mods/smpl-machines)' `SMPL_STOCK_PLAY` and
 core-ar2's sample span (docs/ADAPTING.md, "Sample services (core-ar2,
 Analog Rytm MKII)"). It adds one SMPL machine, SPAN, which a sound
-picks in the sound setup menu's SMPL MACHINE row. The machine leaves
+picks in the sound setup menu's SMPL MACH row. The machine leaves
 stock's sample layer playing; on each trig its engine sets the track's span
 from its OFS knob (knob E, on STA's record): start OFS x 8192 frames, end
 half a second (22050 frames) later; at OFS 127 it drops the trig
