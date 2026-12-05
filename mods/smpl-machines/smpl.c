@@ -11,7 +11,7 @@
  *     core_knob_faces for records 39..46 (label, name, look, range), and
  *     core_params' text for them (the value);
  *   - the choice: a SMPL MACHINE row under MACHINE in the sound setup menu
- *     (gate.s, at the menu's build, 0x400ef184);
+ *     (core's core_sound_rows);
  *   - the render (gate.s, the call of the sample layer's trig intake): a
  *     voice whose track runs a machine starts no sample and stops any it
  *     plays, and the machine's engine gets the words. */
@@ -563,9 +563,9 @@ static void row_turn(void *f, void *row, int32_t delta)
         INVALIDATE((char *)menu_view + 0x38);
 }
 
-/* gate.s, as the sound setup menu (view) is built, after its MACHINE row;
- * returns the row to add in %d0, or 0 */
-uint32_t smpl_menu_row(void *view)
+/* core's core_sound_rows entry, as the sound setup menu (view) is built,
+ * after its MACHINE row: the row to add, or 0 */
+void *smpl_menu_row(void *view)
 {
     struct functor label = {{0, 0}, (void *)0x400ee470, smpl_row_label_s};
     struct functor press = {{0, 0}, 0, 0};
@@ -577,7 +577,7 @@ uint32_t smpl_menu_row(void *view)
     ROW_INIT((void *)row, &label, &press, &draw, &turn, -1, 8);
     menu_view = view;
     menu_row = (void *)row;
-    return row;
+    return (void *)row;
 }
 
 /* ---- the machine list: TRK + SMPL ---------------------------------------

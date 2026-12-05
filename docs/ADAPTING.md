@@ -3068,6 +3068,44 @@ whatever arrives on it, a DAW's audio as well as yours: hold it only while
 you need it. Only stock's own steps can be held, so the input is never
 mixed in louder than stock mixes it with the setting at its top.
 
+### Sample services (core-ar2, Analog Rytm MKII)
+
+Four services for mods that work with the sample layer and project sample
+slots (`analog-rytm-mk2/samples.h`; the internals in
+`mods/core-ar2/samples.c`'s header). They are in no released core yet;
+the version that carries them is set when they go upstream.
+
+- **The span**, `core_sample_span_set(track, start, end)`,
+  `core_sample_span_clear(track)` and `core_sample_span_get`: a track's
+  (0..11) sample start and end frame, used in place of what stock works
+  out from STA and END (length × word / 30,720, so not frame-exact past
+  30,720 frames). Playback starts at `start` on the trig and runs towards
+  `end`; `end` below `start` plays backwards, as END below STA does. Stock
+  still clamps both to the sample, keeps them 141 frames apart and loops
+  inside them with LOP. Any task or the audio interrupt (a span per trig
+  from `ev_voice_start`); one writer per track. A span stays until it is
+  cleared.
+- **`ev_sample_slot`**, `void f(int32_t slot, int32_t how)`: project slot
+  1..127 holds another file (`CORE_SAMPLE_ASSIGNED`) or none
+  (`CORE_SAMPLE_CLEARED`), from any path (SAMPLES menu, sound or kit load,
+  the recorder, Transfer, UNLOAD, the purge, `core_sample_write`). Loading
+  the same file again is no change; a project load sends none. UI task, at
+  `ev_tick`. `core_sample_slot_ref(slot, out)` reads a slot's 16-byte file
+  reference.
+- **`core_sample_write(prefix, data, frames, rate, done, ctx)`**, UI task:
+  writes 16-bit mono audio (a slot's own RAM will do) as
+  `/recorded/<prefix>NNNN` and loads it into the first free project slot,
+  as the recorder's SAVE and assign do, in a job on stock's background
+  worker. 0 queued, -1 refused (one write at a time). `done(ctx, result)`
+  comes in the UI task with the slot, or `CORE_SAMPLE_NO_SLOT`,
+  `CORE_SAMPLE_FULL`, `CORE_SAMPLE_COMPACT` (fits only after compaction),
+  `CORE_SAMPLE_LOAD`, `CORE_SAMPLE_NO_FILE` or `CORE_SAMPLE_NO_NAME`; on
+  any of those the file is deleted again. Keep `data` as it is until then.
+- **`core_sound_rows`**: rows for the sound setup menu. An entry is
+  `void *f(void *view)`, called as the menu is built at boot, after its
+  MACHINE row, in order: return a row (stock's 0x54-byte menu item, as
+  smpl-machines builds its SMPL MACHINE row) or 0. One entry a row.
+
 ### Mod scene and performance locks (core-ar2 0.8, Analog Rytm MKII)
 
 A lockable parameter is locked to a scene, or given a performance depth,
