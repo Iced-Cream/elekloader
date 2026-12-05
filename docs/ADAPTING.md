@@ -3070,7 +3070,7 @@ mixed in louder than stock mixes it with the setting at its top.
 
 ### Sample services (core-ar2, Analog Rytm MKII)
 
-Four services for mods that work with the sample layer and project sample
+Five services for mods that work with the sample layer and project sample
 slots (`analog-rytm-mk2/samples.h`; the internals in
 `mods/core-ar2/samples.c`'s header). They are in no released core yet;
 the version that carries them is set when they go upstream.
@@ -3092,6 +3092,10 @@ the version that carries them is set when they go upstream.
   the same file again is no change; a project load sends none. UI task, at
   `ev_tick`. `core_sample_slot_ref(slot, out)` reads a slot's 16-byte file
   reference.
+- **`core_sample_slot_audio(slot, &audio)`**, any context: project slot
+  1..127's audio as the sample layer plays it, `data` (16-bit mono in
+  sample RAM), `frames` and `rate`. 1 filled, 0 empty, -1 a bad slot. A
+  compaction or a load moves it, so read it again each time.
 - **`core_sample_write(prefix, data, frames, rate, done, ctx)`**, UI task:
   writes 16-bit mono audio (a slot's own RAM will do) as
   `/recorded/<prefix>NNNN` and loads it into the first free project slot,
