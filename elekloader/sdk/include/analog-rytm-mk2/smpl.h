@@ -10,8 +10,9 @@
  * run it: its own title, knob labels, names, looks, ranges and value texts,
  * on stock's records, so the values are still the sound's own words: they
  * store, p-lock, slide and take the LFO and MIDI as stock's do. While a
- * sound runs one, stock's sample layer stays silent on its voice, and the
- * machine's engine, if it has one, gets the words each audio block. Stock's
+ * sound runs one, stock's sample layer stays silent on its voice (unless
+ * the machine sets SMPL_STOCK_PLAY, below), and the machine's engine, if
+ * it has one, gets the words each audio block. Stock's
  * sample playback is machine 0, so a sound that names none is unchanged.
  *
  * A machine's page shows its knobs in record order, so knob C is SMP's word
@@ -82,7 +83,7 @@ struct smpl_machine {
     const char *label;      /* four letters */
     uint8_t voices;         /* bit v: voice v may run it (CORE_VOICE_*, machines.h) */
     uint8_t bind;           /* SMPL_FREE, SMPL_DEFAULT or SMPL_REQUIRED, with src */
-    uint16_t flags;         /* SMPL_OWN_C, SMPL_WAVEFORM; 0 */
+    uint16_t flags;         /* SMPL_OWN_C, SMPL_WAVEFORM, SMPL_STOCK_PLAY; 0 */
     int32_t src;            /* the SRC machine (its slot: CORE_MACHINE(i), or a number) bind names */
     smpl_engine engine;     /* 0: none */
     struct smpl_knob knobs[8];  /* sound indices 17..24, records 39..46, knobs A..H */
@@ -100,6 +101,20 @@ struct smpl_machine {
  * compact, over stock's waveform); without it the machine has one page:
  * the SMPL key stays on it, and a view on page 2 moves back to it. */
 #define SMPL_WAVEFORM 0x0002
+
+/* (unreleased: the version is set when it goes upstream) Stock's sample
+ * layer keeps playing on the voices of the sounds that run the machine:
+ * their trigs start the sample SMP's word names and their stops stop it,
+ * as for stock's machine 0. The engine still runs first in each block, so
+ * it steers that playback rather than replacing it: with core's span
+ * (analog-rytm-mk2/samples.h, core_sample_span_set) it sets the start and
+ * end frame, and a span set while trig is 1 is the one this trig starts
+ * from. Stock's layer reads records 39..46 as its own words (TUN, FIN, SMP,
+ * BR, STA, END, LOP, LEV) whatever the machine's knobs call them, except
+ * STA and END while a span is set; plan the knobs with that in mind. The
+ * machine clears its tracks' spans when they stop running it
+ * (smpl_track_machine, at ev_tick). */
+#define SMPL_STOCK_PLAY 0x0004
 
 /* smpl-knob-c's record (smpl-machines imports it weakly: zeros without it) */
 struct smpl_knob_c {
