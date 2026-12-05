@@ -3510,7 +3510,9 @@ const struct smpl_machine my_smpl = {
   `core_sample_span_set`) for the start and end frame; a span set while
   `trig` is 1 is the one that trig starts from. Stock still reads records
   39..46 as TUN..LEV (STA and END only while no span is set), and the
-  machine clears its tracks' spans when they stop running it. 0 otherwise.
+  machine clears its tracks' spans when they stop running it. To play
+  nothing for one trig, the engine calls `smpl_trig_drop(voice)`. 0
+  otherwise.
 - `knobs`: per knob, as a knob face (above), plus `text(buf, value)` for
   the value's text, 0 for a number. A knob with look 0 whose range differs
   from the record's under it draws as a plain dial (BR's, 42), not as that
