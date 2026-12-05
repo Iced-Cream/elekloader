@@ -31,6 +31,7 @@
 #define STRING_DEL ((void (*)(void *))0x401bb540)
 #define FONTS 0x417e381cu                                                    /* 17 x {vtable, data} */
 #define NFONTS 17
+#define FONT_LIST 0x4027aa28u      /* the menus' small font (SAMPLING, the +Drive browser): font 17 */
 #define KEYDISP ((int (*)(void *, void *))0x400a0336)                         /* Brain::key */
 
 /* the progress box: ProgressWindow (0x88 bytes), its shared_ptr's count
@@ -81,6 +82,8 @@ void core_bitmap_init(void *bmp, int w, int h, void *bits, void *mask)
 
 static const void *font_data(int font)
 {
+    if (font == NFONTS)
+        return (const void *)FONT_LIST;
     if ((unsigned)font >= NFONTS)
         return 0;
     return (const void *)FONT_DATA((const void *)(FONTS + 8u * (unsigned)font));

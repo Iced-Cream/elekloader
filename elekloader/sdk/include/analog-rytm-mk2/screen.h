@@ -32,6 +32,10 @@ void core_bitmap_init(void *bmp, int w, int h, void *bits, void *mask);
  * 15: 11, 16: 5. */
 #define CORE_FONTS 17
 #define CORE_FONT_MAIN 16
+/* font 17: not in stock's table, the small font stock's menus and lists
+ * draw with (the SAMPLING screen, the +Drive browser, the sound setup
+ * menu's values); 5 rows, narrower than font 16 */
+#define CORE_FONT_LIST 17
 
 /* str at (x, y) in font: align CORE_ALIGN_LEFT starts at x, _CENTRE
  * centres on x, _RIGHT ends at x; | CORE_TEXT_INVERT inverts the text's box
