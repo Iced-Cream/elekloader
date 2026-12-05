@@ -77,8 +77,8 @@ typedef void (*smpl_engine)(int32_t voice, int32_t track, const int16_t *words, 
 
 struct smpl_machine {
     int32_t id;             /* SMPL_MACHINE(i) */
-    const char *name;       /* the SMPL page's title, up to 16 */
-    const char *label;      /* four letters */
+    const char *name;       /* the SMPL page's title and the TRK + SMPL list's row, up to 16 */
+    const char *label;      /* four letters; the SMPL MACHINE row shows it */
     uint8_t voices;         /* bit v: voice v may run it (CORE_VOICE_*, machines.h) */
     uint8_t bind;           /* SMPL_FREE, SMPL_DEFAULT or SMPL_REQUIRED, with src */
     uint16_t flags;         /* SMPL_OWN_C, SMPL_WAVEFORM, SMPL_STOCK_PLAY; 0 */

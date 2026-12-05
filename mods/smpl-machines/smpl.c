@@ -408,7 +408,9 @@ static unsigned step_choice(unsigned c, int dir, int track)
     }
 }
 
-/* what the sound setup menu shows for the current sound */
+/* what the sound setup menu's SMPL MACHINE row shows for the current sound:
+ * the machine's label (four letters), since the row has room for about six
+ * beside its own label; the name is the SMPL page's title and the list's */
 static const char *choice_name(void)
 {
     unsigned char *s = core_current_sound_item();
@@ -417,16 +419,16 @@ static const char *choice_name(void)
     if (!s)
         return "";
     if ((m = bound((signed char)s[SOUND_MACHINE], SMPL_REQUIRED)) != 0)
-        return m->name;
+        return m->label;
     c = core_store_get(STORE(smpl_choice), s, 0);
     if (c == CHOICE_AUTO) {
         m = bound((signed char)s[SOUND_MACHINE], SMPL_DEFAULT);
-        return m && fits(m, core_current_track()) ? m->name : "AUTO";
+        return m && fits(m, core_current_track()) ? m->label : "AUTO";
     }
     if (c == CHOICE_STOCK)
         return "STOCK";
     m = by_id((int)c - CHOICE_FIRST);
-    return m ? m->name : "----";
+    return m ? m->label : "----";
 }
 
 /* a live sound's stored word for sound index i (the parameter model's read,

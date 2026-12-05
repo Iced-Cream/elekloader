@@ -41,7 +41,9 @@ Which machine a sound runs:
    is never offered in the row or the list: only its SRC machine runs it.
 2. **Chosen**: the sound's `smpl_choice`, picked in the sound setup menu's
    SMPL MACHINE row, under MACHINE, or in the list SMPL opens while TRK is
-   held: AUTO, STOCK, then the machines the track's voice may run. The list
+   held: AUTO, STOCK, then the machines the track's voice may run. The row
+   shows a machine's label (it has room for about six letters), the list
+   its name. The list
    is stock's SRC machine list with these rows: UP and DOWN choose as you
    go, YES keeps the choice and NO puts the first one back, with the
    knobs' values as they were. With a required machine, or no machines,
