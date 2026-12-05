@@ -246,6 +246,7 @@ int32_t core_drive_count_stock(uint32_t);
 int32_t core_drive_load_stock(void *, uint32_t *, int32_t);
 int32_t core_drive_check_stock(uint32_t *, void *);
 int32_t core_drive_mkdir_stock(const char *);
+int32_t core_sample_load(void *, uint32_t *, int32_t);           /* samples.c */
 
 /* readdir(handle, record) -> 1 an entry, 0 the end, -1 an error; ret: the caller */
 int32_t core_drive_readdir(struct dirh *d, struct rec *r, uint32_t ret)
@@ -336,7 +337,7 @@ int32_t core_drive_load(void *mgr, uint32_t *ref, int32_t slot)
         return 1;
     if (ref && IS_MOD(ref[0]))
         return 0;
-    return core_drive_load_stock(mgr, ref, slot);
+    return core_sample_load(mgr, ref, slot);   /* samples.c: ev_sample_slot */
 }
 
 /* a new entry in the root (drive.s, core_drive_link: mkdir, file create,

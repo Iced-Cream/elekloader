@@ -1,0 +1,112 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* core-ar2 (unreleased): sample services (docs/ADAPTING.md, "Sample
+ * services (core-ar2, Analog Rytm MKII)"; mods/core-ar2/samples.c,
+ * samples.s). The core version that carries them is set when they go
+ * upstream.
+ *
+ *   - the span: a track's sample start and end frame, in place of what
+ *     stock works out from STA and END at a resolution of length/30720;
+ *   - ev_sample_slot: a project sample slot was given another file, or
+ *     cleared;
+ *   - core_sample_slot_audio: where a project slot's audio is in sample
+ *     RAM, its length in frames and its rate;
+ *   - core_sample_write: audio in RAM written as a file under /recorded
+ *     on the +Drive and loaded into the first free project slot;
+ *   - core_sound_rows: rows mods add to the sound setup menu.
+ */
+#ifndef ELEKLOADER_AR2_SAMPLES_H
+#define ELEKLOADER_AR2_SAMPLES_H
+
+#include <stdint.h>
+
+/* ---- the span -------------------------------------------------------------
+ * Stock's sample layer works out a playing voice's start and end frame each
+ * 64-frame block from its track's STA and END. While a span is set for a
+ * track, those two frames are the span's instead, exact to the frame:
+ * playback starts at start (on the trig), and runs towards end; end below
+ * start plays backwards, as END below STA does. Stock still clamps them to
+ * the sample's length and keeps them at least 141 frames apart, and LOP
+ * still loops inside them. A change takes effect at the voice's next block.
+ *
+ * track 0..11 (BD..CB). Any task, or the audio interrupt (ev_voice_start
+ * suits a span per trig). One writer per track: a set from the audio
+ * interrupt must not cut into a set from a task for the same track. The
+ * span stays until it is cleared; a mod clears its tracks' spans when its
+ * sounds stop needing them (another machine, another sample). */
+int32_t core_sample_span_set(int32_t track, int32_t start, int32_t end);   /* 0, -1 refused */
+void core_sample_span_clear(int32_t track);
+/* the span set for track: 1 and *start, *end; 0 none */
+int32_t core_sample_span_get(int32_t track, int32_t *start, int32_t *end);
+
+/* ---- ev_sample_slot -------------------------------------------------------
+ * ev_sample_slot(slot, how): project sample slot 1..127 holds another file
+ * (CORE_SAMPLE_ASSIGNED) or none (CORE_SAMPLE_CLEARED). It comes from stock's
+ * slot assign and slot clear, which every path goes through: the SAMPLES
+ * menu, a sound or kit load, the recorder's assign, Transfer, UNLOAD and the
+ * purge, and core_sample_write. Loading the same file into the slot again is
+ * no change. A project load brings its own slots with it and sends none
+ * (ev_project tells it). Delivered in the UI task, at ev_tick; several
+ * changes of one slot in a tick are one event with how as it is now. */
+#define CORE_SAMPLE_ASSIGNED 1
+#define CORE_SAMPLE_CLEARED  2
+typedef void (*ev_sample_slot_t)(int32_t slot, int32_t how);
+
+/* the 16-byte file reference project slot 1..127 holds (stock's, all
+ * zeros for none) into out: 1, 0 none, -1 no project or a bad slot */
+int32_t core_sample_slot_ref(int32_t slot, uint8_t out[16]);
+
+/* ---- core_sample_slot_audio -----------------------------------------------
+ * The audio project slot 1..127 plays: its 16-bit mono frames in sample RAM,
+ * how many, and their rate (Hz), as the sample layer has them now. 1 and
+ * *out filled; 0 the slot is empty (stock points it at a short silent
+ * dummy); -1 a bad slot. Any context, the audio interrupt too: the three
+ * words are read with interrupts masked. A compaction or another load
+ * moves or replaces the audio, so read it again each time (each trig, each
+ * job chunk) rather than keeping data across ticks. */
+struct core_sample_audio {
+    const int16_t *data;
+    uint32_t frames;
+    uint32_t rate;
+};
+int32_t core_sample_slot_audio(int32_t slot, struct core_sample_audio *out);
+
+/* ---- core_sample_write ----------------------------------------------------
+ * Writes frames 16-bit mono frames at data (sample RAM, a slot's own audio
+ * included) with their rate as a new file /recorded/<prefix>NNNN, the first
+ * NNNN (0000..9999) not taken, as the recorder's SAVE writes its files; then
+ * checks that it fits in sample memory and loads it into the first free
+ * project slot, as the recorder's assign does. prefix: 1..6 of A-Z 0-9 - _.
+ * It runs as a job on stock's background worker, after any job queued
+ * before it, so the UI keeps drawing; show your own wait box. data must stay
+ * as it is until done runs.
+ *
+ * UI task. 0 queued, then done(ctx, result) in the UI task at ev_tick;
+ * -1 refused at once: another write is running, or an argument is wrong.
+ * result: the slot 1..127, or one of these (the file is deleted again):
+ *   CORE_SAMPLE_NO_NAME   every NNNN taken, or /recorded can't be made
+ *   CORE_SAMPLE_NO_FILE   the file isn't there after the write
+ *   CORE_SAMPLE_COMPACT   it fits only after the memory is compacted
+ *                         (stock's SAMPLES menu asks to compact then)
+ *   CORE_SAMPLE_FULL      it doesn't fit in sample memory
+ *   CORE_SAMPLE_NO_SLOT   no project slot is free
+ *   CORE_SAMPLE_LOAD      a slot took it but the load failed; the slot is
+ *                         cleared again */
+#define CORE_SAMPLE_NO_NAME  (-2)
+#define CORE_SAMPLE_NO_FILE  (-3)
+#define CORE_SAMPLE_COMPACT  (-4)
+#define CORE_SAMPLE_FULL     (-5)
+#define CORE_SAMPLE_NO_SLOT  (-6)
+#define CORE_SAMPLE_LOAD     (-7)
+typedef void (*core_sample_done_t)(void *ctx, int32_t result);
+int32_t core_sample_write(const char *prefix, const int16_t *data, uint32_t frames,
+                          uint32_t rate, core_sample_done_t done, void *ctx);
+
+/* ---- core_sound_rows ------------------------------------------------------
+ * A core_sound_rows entry is a function core calls as the sound setup menu
+ * is built (at boot), after its MACHINE row, in the entries' order: it
+ * returns a row to add, a 0x54-byte item made with stock's item
+ * constructor (0x40072fbc, as smpl-machines' SMPL MACHINE row is), or 0 for
+ * none. A mod with two rows gives two entries. */
+typedef void *(*core_sound_row_t)(void *view);
+
+#endif
