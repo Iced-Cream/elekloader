@@ -42,8 +42,9 @@ static void spc_engine(int32_t voice, int32_t track, const int16_t *words, int32
     }
 }
 
+/* a short name: the SMPL MACHINE row draws it beside its label */
 const struct smpl_machine spc_machine = {
-    SMPL_MACHINE(0), "SPAN CHECK", "SPAN", 0xff, SMPL_FREE,
+    SMPL_MACHINE(0), "SPAN", "SPAN", 0xff, SMPL_FREE,
     SMPL_STOCK_PLAY | SMPL_WAVEFORM, 0, spc_engine,
     {{"TUN", 0, 0, 0, 0, 0, 0},
      {"FIN", 0, 0, 0, 0, 0, 0},
