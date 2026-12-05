@@ -15,6 +15,11 @@
  *     core_drive_load is its entry) or its clear 0x400b730c (proj, slot;
  *     samples.s). Core compares the pool table (the project's data +0x58,
  *     16 bytes a slot) around them and sends what changed at ev_tick.
+ *   - core_sample_slot_audio: the sample layer's slot table (16 bytes a
+ *     slot, indexed by the slot number: +0 the audio, +4 the rate as a
+ *     u16, +8 the frames, +12 the step), as 0x4011bf8a fills it when
+ *     0x4009df72 loads a project slot and 0x4011c072 points an empty one
+ *     at the silent dummy.
  *   - core_sample_write: a job on stock's background worker (0x40184f16,
  *     queued by 0x40033224, as the recorder's "Save recording") that
  *     writes the file with stock's writer 0x4009cf06, finds it with
@@ -64,6 +69,8 @@
 #define WORKER ((void *(*)(void))0x40184f16)                        /* the background worker */
 #define QUEUE ((int32_t (*)(void *, const char *, void *, void *))0x40033224)
 #define SLOT_CLEAR ((void (*)(void *, int32_t))0x400b730c)        /* through core's site */
+#define SLOT_TABLE ((const volatile uint32_t *)0x41329e70)        /* 4 words a slot */
+#define SLOT_DUMMY 0x4132a6a0                                       /* an empty slot's audio */
 #define POOL 0x58                                                   /* the pool table in the project's data */
 #define SLOTS 128
 #define TRACKS 12
@@ -178,6 +185,33 @@ int32_t core_sample_slot_ref(int32_t slot, uint8_t out[16])
         return -1;
     copy16(out, t + 16 * slot);
     return !same(out, EMPTY_REF);
+}
+
+struct core_sample_audio {
+    const int16_t *data;
+    uint32_t frames;
+    uint32_t rate;
+};
+
+int32_t core_sample_slot_audio(int32_t slot, struct core_sample_audio *out)
+{
+    const volatile uint32_t *e;
+    uint32_t data, rate, frames;
+    unsigned short sr;
+    if (slot < 1 || slot >= SLOTS || !out)
+        return -1;
+    e = SLOT_TABLE + 4 * slot;
+    sr = irq_mask();
+    data = e[0];
+    rate = e[1] >> 16;
+    frames = e[2];
+    irq_restore(sr);
+    if (data == SLOT_DUMMY || !frames)
+        return 0;
+    out->data = (const int16_t *)data;
+    out->frames = frames;
+    out->rate = rate ? rate : 48000;
+    return 1;
 }
 
 /* stock's assign with the slot it changed in *got (-1 none) */
