@@ -2925,8 +2925,9 @@ All are for the UI task: `ev_tick`, `ev_draw`, `ev_key`, `ev_enc` and what
 they call. `examples/screen-check-ar2` uses each of them.
 
 - **Text.** `core_text_draw(bmp, font, x, y, align, str)` draws `str` in
-  one of stock's 17 fonts (16 is the main screen's) with stock's own
-  routine, into `ev_draw`'s frame or a bitmap you make over your own
+  one of stock's 17 fonts (16 is the main screen's), or font 17
+  (`CORE_FONT_LIST`, the menus' small font: SAMPLING, the +Drive
+  browser), with stock's own routine, into `ev_draw`'s frame or a bitmap you make over your own
   buffers with `core_bitmap_init` (`CORE_BITMAP_SIZE` bytes; 1 KB of bits
   for 128 x 64). `y` counts from the bottom: for a glass top row `t`, pass
   `64 - core_font_height(font) - t`. `align` is `CORE_ALIGN_LEFT`,
