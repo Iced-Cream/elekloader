@@ -6,8 +6,9 @@ page companion. Stock's SMPL page (the sound's indices 17..24, records
 39..46: TUN, FIN, SMP, BR, STA, END, LOP, LEV) is one sample layer that
 every SRC machine shares. A SMPL machine takes that page over for the
 sounds that run it, and can replace the sample layer's sound with its own
-engine. Mods such as PLAITS, DAISYSP and DSP SAMPLE add their machines here
-and list smpl-machines as a dependency, so they combine in one build.
+engine, or steer stock's sample playback with it (`SMPL_STOCK_PLAY`). Mods
+such as PLAITS, DAISYSP and DSP SAMPLE add their machines here and list
+smpl-machines as a dependency, so they combine in one build.
 
 On its own, and for a sound that runs no SMPL machine, it changes nothing
 but one extra row, SMPL MACHINE, in the sound setup menu, and the machine
@@ -91,6 +92,10 @@ none of these bits, and knob C stays SMP's word.
   for indices 17..24 and the trig bit, then clears the voice's trig bit and
   sets its stop bit, so stock's sample stays silent there. The same masks
   reach the sample layer's second call (0x4011c6b8), which reads them again.
+  A machine with `SMPL_STOCK_PLAY` keeps both bits as stock set them: stock's
+  sample layer plays on its voices, and the engine, which runs before it in
+  the same block, steers it, with core's span (`core_sample_span_set`) for
+  the start and end frame.
 - **Which sound plays.** Stock's audio side puts a sound on a track with
   one routine, 0x4011f60a: the kit's sound, or a sound lock's pool sound
   for its step. smpl-machines notes the sound there, and the render runs
