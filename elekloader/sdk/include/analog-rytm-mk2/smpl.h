@@ -97,7 +97,7 @@ struct smpl_machine {
      * draws or turns it: 1 with *min < *max (8.8) for that range in place of
      * the knob's own, 0 to keep it. knob 0..7 (A..H); sound is the sound's
      * item (core_current_sound_item's). A stored value above it stays as it
-     * is (the engine gets it); a turn snaps it into the range. Last, after
+     * is (the engine gets it); a turn snaps it to the nearer end. Last, after
      * group, so a record that leaves it out keeps its knobs' ranges. */
     int (*range)(int32_t knob, const void *sound, int32_t *min, int32_t *max);
     /* (unreleased) knob k (A..H) turns as stock id turn[k] does (its turn
