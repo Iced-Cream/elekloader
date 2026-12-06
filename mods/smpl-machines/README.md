@@ -21,8 +21,8 @@ list TRK + SMPL opens.
 | contributes | the SMPL MACH row to `core_sound_rows` (core adds it after the MACHINE row, at the sound setup menu's build) |
 | exports | `smpl_track_machine`, `smpl_trig_drop`; `smpl_face`, `smpl_text`, `smpl_c_get` and `smpl_c_delta` for smpl-knob-c |
 | imports | `smpl_knob_c`, weakly: smpl-knob-c's record (below) |
-| declares | `smpl_machines`, the machines (`elekloader/sdk/include/analog-rytm-mk2/smpl.h`); the id pool `smpl_machines`, ids 0..29 |
-| storage | `smpl_choice`, 5 bits a sound: 0 AUTO, 1 stock, 2 + id a machine |
+| declares | `smpl_machines`, the machines, and `smpl_groups`, the groups they are listed in (`elekloader/sdk/include/analog-rytm-mk2/smpl.h`); the id pool `smpl_machines`, ids 0..29 |
+| storage | `smpl_choice`, 5 bits a sound: 0 DEFAULT (stock's sample layer), 1 + id a machine |
 | RAM | 2.6 KB code, 7.8 KB data |
 
 ## What a machine is
@@ -41,17 +41,38 @@ Which machine a sound runs:
    is never offered in the row or the list: only its SRC machine runs it.
 2. **Chosen**: the sound's `smpl_choice`, picked in the sound setup menu's
    SMPL MACH row, under MACHINE, or in the list SMPL opens while TRK is
-   held: AUTO, STOCK, then the machines the track's voice may run. The list
+   held: DEFAULT (stock's sample layer), then the machines the track's
+   voice may run, by group ("Groups", below). The list
    is stock's SRC machine list with these rows: UP and DOWN choose as you
    go, YES keeps the choice and NO puts the first one back, with the
    knobs' values as they were. With a required machine, or no machines,
-   TRK + SMPL is stock's.
-
-3. **Auto**: on AUTO, one whose `bind` is `SMPL_DEFAULT` for the SRC
-   machine, else stock's.
+   TRK + SMPL is stock's (FUNC + SMPL and a double tap of SMPL are
+   stock's own, so the list keeps TRK + SMPL).
 
 A machine whose `voices` leave out the track's voice is not offered, and a
 sound that names it plays stock's.
+
+## Groups
+
+The list and the row's turns go in one order: DEFAULT first, then each
+group's machines together, the groups in order of their lowest machine id
+and the machines in a group by id, then the machines that name no group,
+by id. There are no heading rows, as in stock's machine menu.
+
+A machine names its group by text (`group`, the last field of
+`struct smpl_machine`; 0 for none), so mods share a group without
+depending on each other. A group's look is declared once, in the table
+`smpl_groups` (`struct smpl_group`: its name and art):
+
+```json
+{"to": "smpl_groups", "order": 50, "data": "00000000",
+ "relocs": [[0, "abs32", "sym:my_group", 0]]}
+```
+
+When two mods declare the same name, the declaration with the lower
+`contribute` `order` wins, then the lower mod id (the linker sorts the
+table so, and smpl-machines takes the first of each name). A name that
+nobody declares still groups its machines, with no art.
 
 A change of the machine a sound runs, by a choice or by a change of its SRC
 machine, writes the new machine's defaults, as a knob turn writes them
