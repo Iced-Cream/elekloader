@@ -367,6 +367,19 @@ void core_progress_set(int h, int done, int total)
     PROGRESS_SET(win, done, total);
 }
 
+/* the box drawn again into bmp (ev_draw's): a mod that draws a full
+ * screen in ev_draw covers the box stock drew before it, and puts it back
+ * on top with this. The window's draw is its vtable's +0x10, as every
+ * view's (drawAll's call). */
+#define WIN_DRAW 0x10
+void core_progress_draw(int h, void *bmp)
+{
+    void *win;
+    if ((unsigned)h >= NBOX || !(win = box[h].win) || !bmp)
+        return;
+    (*(void (**)(void *, void *))(*(uint8_t *const *)win + WIN_DRAW))(win, bmp);
+}
+
 void core_progress_close(int h)
 {
     void *win;
