@@ -107,9 +107,19 @@ struct smpl_machine {
  */
 struct smpl_group {
     const char *name;       /* matched to smpl_machine.group, exactly */
-    const uint8_t *art;     /* drawn beside its machines' rows as stock draws
-                             * a machine group's art (format: README, "Groups");
-                             * 0: none */
+    const struct smpl_art *art;  /* 0: none */
+};
+
+/* (unreleased) a group's icon, as stock's machine menu draws its groups'
+ * (BD, SD, SY, ...): beside the first row of the group's run, left of the
+ * names, centred on the row's middle, never inverted by the highlight.
+ * 1 bit a pixel, one 32-bit word a column, left to right; bit 31 is the
+ * column's bottom pixel, bit 32 - height its top. Stock's are 13 wide and
+ * 7, 9, 11 or 12 high. The icon is opaque: its box's clear bits clear. */
+struct smpl_art {
+    uint8_t width;          /* 1..13 */
+    uint8_t height;         /* 1..12 */
+    const uint32_t *cols;   /* width words */
 };
 
 /* flags: knob C keeps a value of its own, a lockable sound field, instead of
