@@ -3140,6 +3140,10 @@ the version that carries them is set when they go upstream.
   draw (`end == start`: no END line; `start < 0`: neither), or 0 to pass.
   The first entry that answers 1 wins; stock's playhead still follows the
   voice.
+- **`core_sample_overdraw`**: `void f(void *view, void *gfx)`, called
+  right after page 2 of the SMPL page is drawn, inside the view's draw,
+  with its bitmap: what a mod draws there stays under popups and overlays
+  (TEMPO, menus), where `ev_draw` would cover them.
 
 ### Text prompt (core-ar2, Analog Rytm MKII)
 

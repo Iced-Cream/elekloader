@@ -168,4 +168,13 @@ typedef void *(*core_sound_row_t)(void *view);
  * marks that follow those knobs redraw with them. */
 typedef int32_t (*core_sample_marks_t)(void *view, int32_t *start, int32_t *end, int32_t *frames);
 
+/* ---- core_sample_overdraw -------------------------------------------------
+ * A core_sample_overdraw entry is a function core calls right after page 2
+ * of the SMPL page is drawn, inside the view's own draw, with its bitmap
+ * (the one ev_draw gets, so core_fill and the screen calls work on it):
+ * what it draws sits under any popup or overlay drawn after the view (the
+ * TEMPO popup, menus), as stock's page content does. ev_draw would draw
+ * over them. */
+typedef void (*core_sample_overdraw_t)(void *view, void *gfx);
+
 #endif
