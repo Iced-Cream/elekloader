@@ -3543,6 +3543,11 @@ const struct smpl_machine my_smpl = {
   contribution's shape is as `smpl_machines`'); of two declarations of one
   name the lower `order` wins, then the lower mod id. An undeclared name
   still groups, with no art (mods/smpl-machines/README.md, "Groups").
+- `range` (unreleased; after `group`): `range(knob, sound, &min, &max)`,
+  asked whenever the page draws or turns a knob, answers 1 with min < max
+  (8.8) for that sound's range in place of the knob's own, 0 to keep it. A
+  stored value above it stays (the engine still gets it); a turn snaps it
+  into the range.
 
 The ids come from the build's lockfile ("Id pools" above), so a
 saved sound finds its machine in the next build. Choosing a machine

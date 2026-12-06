@@ -13,7 +13,9 @@
 | 0x400a85e8, a knob's graphic (set, id, value, ...), vtable +88 of the
 | knob sets: `lea -16(%sp),%sp; movem.l %d2-%d5,(%sp)`. The value argument
 | becomes core_knob_dial(id, value) before stock's body runs (stock's body
-| rewrites its arguments too).
+| rewrites its arguments too). Before that (unreleased), core_number_look
+| draws a number look's text from the mod (frame: 8 id, 12 value, 24
+| bitmap, 28 x, 32 y) and returns without stock's body when it did.
 
         .text
         .globl  core_uirec_hook, core_range_hook, core_graphic_hook
@@ -41,7 +43,17 @@ core_range_hook:
 
         .align  2
 core_graphic_hook:
-        move.l  12(%sp),-(%sp)            | value
+        move.l  32(%sp),-(%sp)            | y      (unreleased: a number look's text,
+        move.l  32(%sp),-(%sp)            | x       core_number_look, looks.c)
+        move.l  32(%sp),-(%sp)            | bitmap
+        move.l  24(%sp),-(%sp)            | value
+        move.l  24(%sp),-(%sp)            | id
+        jsr     core_number_look
+        lea     20(%sp),%sp
+        tst.l   %d0
+        beq.s   1f
+        rts                               | drawn: stock's graphic is not called
+1:      move.l  12(%sp),-(%sp)            | value
         move.l  12(%sp),-(%sp)            | id
         jsr     core_knob_dial
         addq.l  #8,%sp
