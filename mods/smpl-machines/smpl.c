@@ -350,6 +350,16 @@ void smpl_trig_drop(int32_t voice)
         trig_drop |= 1u << voice;
 }
 
+/* the voices whose sample a stock-play machine's engine starts again this
+ * block (smpl_sample_restart) */
+static uint32_t restart;
+
+void smpl_sample_restart(int32_t voice)
+{
+    if ((uint32_t)voice < 8)
+        restart |= 1u << voice;
+}
+
 /* ev_sample_intake (core-ar2 0.23), at the render's call of the sample
  * layer's trig intake: masks[0] the voices that start a sample this block,
  * masks[1] those that stop */
@@ -357,6 +367,7 @@ void smpl_gate(uint32_t *masks)
 {
     int v;
     trig_drop = 0;
+    restart = 0;
     for (v = 0; v < 8; v++) {
         unsigned t = OWNERS[v];
         int e = t < 12 ? entry_now(t) : 0;
@@ -373,8 +384,11 @@ void smpl_gate(uint32_t *masks)
                 w[KNOB_C] = (int16_t)c;
             m->engine(v, (int32_t)t, w, (int32_t)(masks[0] >> v & 1));
         }
-        if ((m->flags & SMPL_STOCK_PLAY) && !(trig_drop & (1u << v)))
+        if ((m->flags & SMPL_STOCK_PLAY) && !(trig_drop & (1u << v))) {
+            if (restart & (1u << v))
+                masks[0] |= 1u << v;    /* the sample layer starts again from the span */
             continue;                   /* stock's sample layer plays, steered by the engine */
+        }
         masks[0] &= ~(1u << v);
         masks[1] |= 1u << v;
     }
