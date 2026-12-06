@@ -274,6 +274,25 @@ int core_stock_overlay(void)
     return bits;
 }
 
+/* the topmost view on the controller's list (the list runs bottom to top),
+ * a window included; 0 before the first ev_tick */
+void *core_top_view(void)
+{
+    const uint8_t *c = ctrl_seen;
+    const uint32_t *n;
+    void *top = 0;
+    int k;
+    if (!c)
+        return 0;
+    n = *(const uint32_t *const *)(c + CTRL_FIRST);
+    for (k = 0; k < 32 && n && (const uint8_t *)n != c + CTRL_END; k++) {
+        if (n[2])
+            top = (void *)n[2];
+        n = (const uint32_t *)n[0];
+    }
+    return top;
+}
+
 /* ============================ LEVEL readout =============================== */
 
 /* ev_enc, after every other handler: only a turn no mod took reaches here,
