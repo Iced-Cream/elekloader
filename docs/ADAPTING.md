@@ -2788,7 +2788,9 @@ they call. `examples/screen-check-ar2` uses each of them.
   a stock window is up (a popup, a confirm box, a progress box) and
   `CORE_OVERLAY_SCREEN` while the main screen isn't up at all (GLOBAL).
   The pad modes' views don't count. A mod that draws over the screen steps
-  aside while it is not 0.
+  aside while it is not 0. A mod that holds the whole screen keeps
+  `core_top_view()` from when it opened, and steps aside (no drawing, keys
+  to stock) while another view is on top, such as OS upgrade's screen.
 - **The TRK LEVEL readout.** After a LEVEL turn that reached stock,
   `core_level_readout()` counts down 47 ticks (2.35 s, inside stock's own
   readout). Save the header's field with `core_level_field_save` before you
