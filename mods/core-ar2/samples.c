@@ -729,21 +729,33 @@ static int32_t marks_col(int32_t frame, int32_t frames, int32_t scale)
 /* pages.s, core_sample_draw: on the SAMPLE view's page 2, the first mod
  * that answers 1 puts its own frames where stock's STA and END lines go,
  * for this draw only; stock's playhead is left as it is */
+typedef void (*core_sample_overdraw_t)(void *view, void *gfx);
+extern const core_sample_overdraw_t core_sample_overdraw[];
+
 void core_sample_marks_draw(void *view, void *gfx)
 {
     const core_sample_marks_t *f;
+    const core_sample_overdraw_t *o;
     int32_t *w = (int32_t *)((char *)view + WIDGET), sta, end, start, stop, frames;
-    if (*(int32_t *)((char *)view + VIEW_WAVE))
-        for (f = core_sample_marks; *f; f++)
-            if ((*f)(view, &start, &stop, &frames) == 1) {
-                sta = w[W_STA];
-                end = w[W_END];
-                w[W_STA] = marks_col(start, frames, w[W_SCALE]);
-                w[W_END] = stop == start ? w[W_STA] : marks_col(stop, frames, w[W_SCALE]);
-                SAMPLE_DRAW(view, gfx);
-                w[W_STA] = sta;         /* stock's again: its setters compare against them */
-                w[W_END] = end;
-                return;
-            }
-    SAMPLE_DRAW(view, gfx);
+    if (!*(int32_t *)((char *)view + VIEW_WAVE)) {
+        SAMPLE_DRAW(view, gfx);
+        return;
+    }
+    for (f = core_sample_marks; *f; f++)
+        if ((*f)(view, &start, &stop, &frames) == 1)
+            break;
+    if (*f) {
+        sta = w[W_STA];
+        end = w[W_END];
+        w[W_STA] = marks_col(start, frames, w[W_SCALE]);
+        w[W_END] = stop == start ? w[W_STA] : marks_col(stop, frames, w[W_SCALE]);
+        SAMPLE_DRAW(view, gfx);
+        w[W_STA] = sta;                 /* stock's again: its setters compare against them */
+        w[W_END] = end;
+    } else
+        SAMPLE_DRAW(view, gfx);
+    /* the mods' own drawing over page 2, inside the view's draw: under any
+     * popup or overlay drawn after it, as stock's page content is */
+    for (o = core_sample_overdraw; *o; o++)
+        (*o)(view, gfx);
 }
