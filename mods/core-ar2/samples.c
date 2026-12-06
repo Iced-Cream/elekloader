@@ -25,6 +25,14 @@
  *     writes the file with stock's writer 0x4009cf06, finds it with
  *     0x4007fb64, checks the fit with 0x4009dc44 and assigns it through
  *     0x400b719a with slot -1, as the recorder's AssignPrompt does.
+ *   - core_sample_write_as: the same job with the name given: like
+ *     SAMPLING's save job 0x4009d1c2 it replaces a file of that name (that
+ *     job deletes it, then writes), here only after the new audio,
+ *     written to a temporary name, fits; then it is renamed (0x4007bcd2).
+ *   - core_sample_slot_name: the slot's reference resolved to its node
+ *     (0x40080060) and the node to its path (0x4007c640), as stock's
+ *     0x400bcd6a names a slot in the sound setup menu; the RAM name the
+ *     load kept (0x4009cfea, 16 bytes) when the reference is stale.
  *   - core_sound_rows: the sound setup menu's constructor (0x400eef2e)
  *     adds its row 1 at 0x400ef184 (samples.s); core adds the mods' rows
  *     after it, so mods that add rows share that site through core.
@@ -64,6 +72,10 @@
 #define FILE_WRITE ((void (*)(const char *, const void *, uint32_t, uint32_t, \
                               uint32_t, uint32_t, uint32_t))0x4009cf06)
 #define FILE_DELETE ((int32_t (*)(const char *))0x4007bdde)
+#define FILE_RENAME ((int32_t (*)(const char *, const char *))0x4007bcd2)   /* -1 failed */
+#define REF_NODE ((int32_t (*)(const uint8_t *, uint32_t *))0x40080060)  /* <0 stale or no drive */
+#define NODE_PATH ((uint32_t (*)(uint32_t, void *, char *))0x4007c640)   /* the path, inside buf; in %d0 */
+#define SLOT_RAM_NAME ((uint32_t (*)(int32_t))0x4009cfea)                 /* 16 bytes, maybe no NUL; in %d0 */
 #define MKDIR ((int32_t (*)(const char *))0x4007c1dc)               /* through core's guard (drive.c) */
 #define FITS ((int32_t (*)(const uint8_t *))0x4009dc44)            /* 0 fits, 1 after compaction, 2 not */
 #define WORKER ((uint32_t (*)(void))0x40184f16)                     /* the background worker, in %d0 */
@@ -214,6 +226,37 @@ int32_t core_sample_slot_audio(int32_t slot, struct core_sample_audio *out)
     return 1;
 }
 
+/* the file name of a slot's file: the last part of the path its reference
+ * resolves to (0x40080060, then 0x4007c640 with buffers of 0x100 bytes, as
+ * stock's 0x400bcd6a); a reference that no longer resolves gives the name
+ * the slot was loaded with (0x4009cfea, 16 bytes, no NUL at 16) */
+static uint32_t node_entry[0x100 / 4];
+static char node_path[0x100];
+
+int32_t core_sample_slot_name(int32_t slot, char *out, int32_t max)
+{
+    uint8_t ref[16];
+    uint32_t node;
+    const char *p = 0, *q;
+    int32_t n, lim = 0x100;
+    if (slot < 1 || !out || max < 1 || core_sample_slot_ref(slot, ref) != 1)
+        return -1;
+    if (REF_NODE(ref, &node) >= 0 && (p = (const char *)NODE_PATH(node, node_entry, node_path))) {
+        for (q = p; *q; q++)
+            if (*q == '/')
+                p = q + 1;
+    } else {
+        p = (const char *)SLOT_RAM_NAME(slot);
+        lim = 16;
+    }
+    if (!p || !*p)
+        return -1;
+    for (n = 0; n < lim && p[n] && n < max - 1; n++)
+        out[n] = p[n];
+    out[n] = 0;
+    return n;
+}
+
 /* stock's assign with the slot it changed in *got (-1 none) */
 static int32_t load(void *proj, uint32_t *ref, int32_t slot, int32_t *got)
 {
@@ -281,7 +324,10 @@ int32_t core_sample_clear(void *proj, int32_t slot)
 #define CORE_SAMPLE_LOAD (-7)
 typedef void (*core_sample_done_t)(void *ctx, int32_t result);
 
+#define CORE_SAMPLE_NAME_MAX 60         /* SAMPLING's FILE NAME's longest */
+
 static const char dir[] = "/recorded";
+static const char tmp[] = "/recorded/~core-write.tmp";
 
 static struct {
     volatile int32_t state;             /* 0 idle, 1 queued or running, 2 done */
@@ -290,7 +336,8 @@ static struct {
     uint32_t frames, rate;
     core_sample_done_t done;
     void *ctx;
-    char path[sizeof dir + 12];         /* /recorded/ + prefix (6) + NNNN */
+    int exact;                          /* core_sample_write_as: path is the name */
+    char path[sizeof dir + 1 + CORE_SAMPLE_NAME_MAX];
     uint32_t ref[4];
 } job;
 
@@ -346,6 +393,40 @@ static int name(void)
     return 0;
 }
 
+/* core_sample_write_as's file: a name not taken is written as it is; a
+ * taken one is replaced, as SAMPLING's SAVE replaces it (0x4009d1c2:
+ * delete, then write), but only once the new audio is known to fit: it is
+ * written to tmp first, checked, and then put in the old file's place, so
+ * a refusal leaves the old file as it was. 0, or a result; job.ref is the
+ * file's reference. */
+static int32_t replace(void)
+{
+    const char *at = job.path;
+    int32_t fit, taken = FILE_REF(job.path, (uint8_t *)job.ref) != -1;
+    if (taken) {
+        FILE_DELETE(tmp);
+        at = tmp;
+    }
+    FILE_WRITE(at, job.data, job.frames * 2, job.rate, 0, 0, 0x7f);
+    if (FILE_REF(at, (uint8_t *)job.ref) == -1)
+        return CORE_SAMPLE_NO_FILE;
+    fit = FITS((const uint8_t *)job.ref);
+    if (fit) {
+        FILE_DELETE(at);
+        return fit == 1 ? CORE_SAMPLE_COMPACT : CORE_SAMPLE_FULL;
+    }
+    if (taken) {
+        FILE_DELETE(job.path);
+        if (FILE_RENAME(tmp, job.path) == -1) {
+            FILE_DELETE(tmp);
+            return CORE_SAMPLE_NO_FILE;
+        }
+        if (FILE_REF(job.path, (uint8_t *)job.ref) == -1)
+            return CORE_SAMPLE_NO_FILE;
+    }
+    return 0;
+}
+
 static int32_t write_file(void)
 {
     void *proj = project();
@@ -354,15 +435,21 @@ static int32_t write_file(void)
     if (!t || !free_slot(t))
         return CORE_SAMPLE_NO_SLOT;
     MKDIR(dir);
-    if (!name())
-        return CORE_SAMPLE_NO_NAME;
-    FILE_WRITE(job.path, job.data, job.frames * 2, job.rate, 0, 0, 0x7f);
-    if (FILE_REF(job.path, (uint8_t *)job.ref) == -1)
-        return CORE_SAMPLE_NO_FILE;
-    fit = FITS((const uint8_t *)job.ref);
-    if (fit) {
-        FILE_DELETE(job.path);
-        return fit == 1 ? CORE_SAMPLE_COMPACT : CORE_SAMPLE_FULL;
+    if (job.exact) {
+        int32_t r = replace();
+        if (r)
+            return r;
+    } else {
+        if (!name())
+            return CORE_SAMPLE_NO_NAME;
+        FILE_WRITE(job.path, job.data, job.frames * 2, job.rate, 0, 0, 0x7f);
+        if (FILE_REF(job.path, (uint8_t *)job.ref) == -1)
+            return CORE_SAMPLE_NO_FILE;
+        fit = FITS((const uint8_t *)job.ref);
+        if (fit) {
+            FILE_DELETE(job.path);
+            return fit == 1 ? CORE_SAMPLE_COMPACT : CORE_SAMPLE_FULL;
+        }
     }
     ok = load(proj, job.ref, -1, &got) & 0xff;
     if (got >= 0)
@@ -410,6 +497,41 @@ int32_t core_sample_write(const char *prefix, const int16_t *data, uint32_t fram
     for (n = 0; prefix[n]; n++)
         job.path[i++] = prefix[n];
     job.path[i] = 0x7f;
+    job.exact = 0;
+    job.data = data;
+    job.frames = frames;
+    job.rate = rate ? rate : 48000;
+    job.done = done;
+    job.ctx = ctx;
+    job.state = 1;
+    QUEUE(w, "Mod sample write", &f, &none);
+    return 0;
+}
+
+int32_t core_sample_write_as(const char *name, const int16_t *data, uint32_t frames,
+                             uint32_t rate, core_sample_done_t done, void *ctx)
+{
+    struct functor f = {{(void *)&job, 0}, (void *)job_mgr, (void *)job_run};
+    struct functor none = {{0, 0}, 0, 0};
+    void *w;
+    int i, n;
+    if (job.state || !name || !data || !frames || frames > 0x2000000 || !done)
+        return -1;
+    for (n = 0; name[n]; n++)
+        if (n >= CORE_SAMPLE_NAME_MAX || name[n] == '/' || (unsigned char)name[n] < 0x20
+            || (unsigned char)name[n] > 0x7e)
+            return -1;
+    if (!n || (name[0] == '.' && (!name[1] || (name[1] == '.' && !name[2]))))
+        return -1;
+    if (!(w = (void *)WORKER()))
+        return -1;
+    for (i = 0; dir[i]; i++)
+        job.path[i] = dir[i];
+    job.path[i++] = '/';
+    for (n = 0; name[n]; n++)
+        job.path[i++] = name[n];
+    job.path[i] = 0;
+    job.exact = 1;
     job.data = data;
     job.frames = frames;
     job.rate = rate ? rate : 48000;
