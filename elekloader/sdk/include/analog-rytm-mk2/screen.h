@@ -108,5 +108,9 @@ void core_level_field_put(void *bmp, const void *keep);
 int core_progress_open(const char *title);
 void core_progress_set(int handle, int done, int total);
 void core_progress_close(int handle);
+/* (unreleased) the box drawn again into ev_draw's bmp, on top of what the
+ * mod drew there: stock draws its windows before ev_draw, so a mod's
+ * full-screen view would cover it. */
+void core_progress_draw(int handle, void *bmp);
 
 #endif
