@@ -75,13 +75,15 @@ core_label_site:
         beq.s   1f                      | a dial is drawn: stock's test
         btst    #19,%d0
         beq.s   1f
-        movem.l %d0-%d1/%a0-%a1,-(%sp)
+        lea     -16(%sp),%sp
+        movem.l %d0-%d1/%a0-%a1,(%sp)
         clr.l   -(%sp)
         move.l  %d2,-(%sp)
         jsr     core_knob_face
         addq.l  #8,%sp
         tst.l   %d0
-        movem.l (%sp)+,%d0-%d1/%a0-%a1  | movem keeps the flags
+        movem.l (%sp),%d0-%d1/%a0-%a1   | movem and lea keep the flags
+        lea     16(%sp),%sp
         beq.s   1f                      | no face: stock's knob
         jmp     0x40037b16              | as if bit 19 were clear
 1:      btst    #19,%d0
