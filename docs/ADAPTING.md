@@ -3370,7 +3370,9 @@ const struct smpl_machine my_smpl = {
   `trig` is 1 is the one that trig starts from. Stock still reads records
   39..46 as TUN..LEV (STA and END only while no span is set), and the
   machine clears its tracks' spans when they stop running it. To play
-  nothing for one trig, the engine calls `smpl_trig_drop(voice)`.
+  nothing for one trig, the engine calls `smpl_trig_drop(voice)`; to
+  start the voice's sample again mid-note (from the span, in its
+  direction, no new trig for the envelope), `smpl_sample_restart(voice)`.
   `SMPL_STOCK_ORDER` (unreleased) swaps where the page draws knobs C and
   D, as stock's page does: BR on C, SMP on D; `knobs` stays in record
   order. 0 otherwise.

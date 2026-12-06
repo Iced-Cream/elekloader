@@ -198,4 +198,11 @@ const struct smpl_machine *smpl_track_machine(int32_t track);
  * in the engine; a call anywhere else is undone at the next block. */
 void smpl_trig_drop(int32_t voice);
 
+/* (unreleased) For a SMPL_STOCK_PLAY machine's engine, mid-note: stock's
+ * sample layer starts the voice's sample again this block, from the span
+ * (or STA) as on a trig, in the direction the span gives, with no new
+ * trig for the rest of the voice (its envelope goes on). For a loop that
+ * turns round, say. Only in the engine, for this block. */
+void smpl_sample_restart(int32_t voice);
+
 #endif
