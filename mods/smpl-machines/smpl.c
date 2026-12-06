@@ -658,7 +658,8 @@ void *smpl_menu_row(void *view)
  * Stock's MachineListView (the SRC page's list), built as the SRC page
  * builds it (0x400d3f1c), with its rows replaced by the choices this track
  * offers: DEFAULT, then the machines that fit it in the list's order (by
- * group, then id; order_machines), each row's id its choice. UP/DOWN step the choice (the view's step callback, as stock's
+ * group, then id; order_machines), with a divider row (id -1, as stock's)
+ * at each change of run; each row's id maps to its choice (row_ids). UP/DOWN step the choice (the view's step callback, as stock's
  * steps the SRC machine), YES keeps it, NO puts the first one back (the
  * view's revert callback), and stock's own listeners close it when the
  * track changes. */
@@ -713,6 +714,7 @@ static char list_text[16];
 #define BITMAP_SIZE 0x40                /* stock's object: +4 w, +8 h, +0xc stride, +0x10 data, +0x14 mask */
 #define ART_W 13
 #define ART_H 12
+#define DIVIDER_ID (-1)                 /* stock's divider row: an empty label; the paint draws the line */
 #define TOP_ROW_Y 43                    /* the y the paint gives the top row's draw (B 48, less 5) */
 
 static uint32_t bitmaps[MAX_MACHINES][BITMAP_SIZE / 4];
@@ -844,6 +846,16 @@ static void list_revert(void *f, int32_t first)
             core_param_set(t, FIRST_INDEX + k, (uint16_t)list_words[k], 0);
 }
 
+/* two rows (table indices; -1 DEFAULT) are in one run: DEFAULT's own, a
+ * group's, or the machines in none */
+static int same_run(int i, int j)
+{
+    const char *a = i < 0 ? 0 : group_name(smpl_machines[i]), *b = j < 0 ? 0 : group_name(smpl_machines[j]);
+    if (i < 0 || j < 0)
+        return i < 0 && j < 0;
+    return a && b ? same(a, b) : !a && !b;
+}
+
 static void list_add(void *model, int32_t id)
 {
     struct functor label = {{0, 0}, (void *)0x400ee470, smpl_list_label_s};
@@ -852,7 +864,7 @@ static void list_add(void *model, int32_t id)
     uint32_t row = NEW(0x54);
     if (!row)
         return;
-    ROW_INIT((void *)row, &label, &none, &draw, &none, id, 8);
+    ROW_INIT((void *)row, &label, &none, id == DIVIDER_ID ? &none : &draw, &none, id, 8);
     MODEL_ADD(model, row);
 }
 
@@ -880,8 +892,7 @@ static void list_open(void)
                  : index_of(by_id((int)choices[k] - CHOICE_FIRST));
         int pi = k ? (choices[k - 1] == CHOICE_DEFAULT ? -1 : index_of(by_id((int)choices[k - 1] - CHOICE_FIRST))) : -2;
         id_art[id] = i >= 0 ? art_of[i] : -1;
-        id_first[id] = pi == -2 || i < 0 || pi < 0 || !group_name(smpl_machines[i]) ||
-                       !group_name(smpl_machines[pi]) || !same(group_name(smpl_machines[i]), group_name(smpl_machines[pi]));
+        id_first[id] = pi == -2 || !same_run(i, pi);
     }
     sel = c < CHOICE_FIRST + MAX_MACHINES && choice_id[c] >= 0 ? choice_id[c] : choice_id[CHOICE_DEFAULT];
     for (k = 0; k < 8; k++)
@@ -904,8 +915,12 @@ static void list_open(void)
     list_ctrl = ctrl;
     list_view = (void *)view;
     MODEL_CLEAR((char *)view + 0x4c);
-    for (k = 0; k < n; k++)
-        list_add((char *)view + 0x4c, choice_id[choices[k]]);
+    for (k = 0; k < n; k++) {
+        int id = choice_id[choices[k]];
+        if (k && id_first[id])
+            list_add((char *)view + 0x4c, DIVIDER_ID);  /* stock's dotted line, at each group change */
+        list_add((char *)view + 0x4c, id);
+    }
     LIST_SELECT((void *)view, sel);
     LIST_ON_STEP((void *)view, &step);
     LIST_ON_REVERT((void *)view, &revert);

@@ -94,7 +94,8 @@ struct smpl_machine {
 /* (unreleased) a group of machines in the list TRK + SMPL opens, declared in
  * the table smpl_groups. The list shows DEFAULT first, then each group's
  * machines together (the groups in order of their lowest machine id, the
- * machines by id), then the machines in no group. A machine names its group
+ * machines by id), then the machines in no group, with stock's dotted
+ * divider between the runs. A machine names its group
  * by text, so mods share a group without depending on each other. Two
  * declarations of one name: the one with the lower contribute "order" wins,
  * then the lower mod id. A name nobody declares still groups its machines,
