@@ -3227,7 +3227,7 @@ mixed in louder than stock mixes it with the setting at its top.
 
 ### Sample services (core-ar2, Analog Rytm MKII)
 
-Five services for mods that work with the sample layer and project sample
+Services for mods that work with the sample layer and project sample
 slots (`analog-rytm-mk2/samples.h`; the internals in
 `mods/core-ar2/samples.c`'s header). They are in no released core yet;
 the version that carries them is set when they go upstream.
@@ -3262,10 +3262,38 @@ the version that carries them is set when they go upstream.
   `CORE_SAMPLE_FULL`, `CORE_SAMPLE_COMPACT` (fits only after compaction),
   `CORE_SAMPLE_LOAD`, `CORE_SAMPLE_NO_FILE` or `CORE_SAMPLE_NO_NAME`; on
   any of those the file is deleted again. Keep `data` as it is until then.
+- **`core_sample_write_as(name, data, frames, rate, done, ctx)`**: the
+  same, as `/recorded/<name>` exactly (1..60 printable characters, no
+  `/`), the name SAMPLING's SAVE takes from its FILE NAME screen. A file
+  of that name is replaced without asking, as SAVE replaces it; the new
+  audio goes beside it first and takes its place only once it fits, so a
+  refusal leaves the old file. Slots holding the old file keep its audio
+  until the project loads again.
+- **`core_sample_slot_name(slot, out, max)`**, UI task: the name of the
+  file project slot 1..127 holds, in full (the slot lists cut it to 16):
+  its length, or -1 for an empty slot.
 - **`core_sound_rows`**: rows for the sound setup menu. An entry is
   `void *f(void *view)`, called as the menu is built at boot, after its
   MACHINE row, in order: return a row (stock's 0x54-byte menu item, as
   smpl-machines builds its SMPL MACH row) or 0. One entry a row.
+
+### Text prompt (core-ar2, Analog Rytm MKII)
+
+`core_text_prompt(title, initial, max_len, done, ctx)`
+(`analog-rytm-mk2/prompt.h`; `mods/core-ar2/prompt.c`) opens stock's name
+screen, the FILE NAME that SAMPLING's SAVE shows, over whatever is on the
+screen, with stock's charset and keys. In no released core yet.
+
+- YES calls `done(ctx, text)` with the text, trailing spaces cut and `/`
+  made `-`, in the screen's key handler; NO calls `done(ctx, 0)` at the
+  next `ev_tick`. Exactly once, UI task. Don't block in it: write files in
+  a job (`core_sample_write_as`).
+- The screen is a stock view: a mod that draws over the screen or takes
+  keys itself stops from the call until `done`.
+- 0 shown; -1 not (another prompt still open, a bad argument, no UI yet).
+  `max_len` 1..128 (SAMPLING uses 60, kit and sound names 16).
+- `examples/prompt-check-ar2` uses it from a full-screen overlay, as
+  Gridslice's editor does.
 
 ### Mod scene and performance locks (core-ar2 0.8, Analog Rytm MKII)
 

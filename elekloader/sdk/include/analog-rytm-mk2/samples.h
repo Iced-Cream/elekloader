@@ -12,6 +12,8 @@
  *     RAM, its length in frames and its rate;
  *   - core_sample_write: audio in RAM written as a file under /recorded
  *     on the +Drive and loaded into the first free project slot;
+ *     core_sample_write_as the same under a name of the mod's;
+ *   - core_sample_slot_name: the name of a project slot's file;
  *   - core_sound_rows: rows mods add to the sound setup menu.
  */
 #ifndef ELEKLOADER_AR2_SAMPLES_H
@@ -54,6 +56,14 @@ typedef void (*ev_sample_slot_t)(int32_t slot, int32_t how);
 /* the 16-byte file reference project slot 1..127 holds (stock's, all
  * zeros for none) into out: 1, 0 none, -1 no project or a bad slot */
 int32_t core_sample_slot_ref(int32_t slot, uint8_t out[16]);
+
+/* the file name of project slot 1..127's file, the last part of its path in
+ * full (not cut to 16 as the slot lists show it), into out with a NUL, cut
+ * to max - 1: its length; -1 an empty slot, a bad slot or no project. A
+ * file renamed or moved on the +Drive since the load gives its name now; a
+ * file deleted since gives the name it was loaded with (16 at most). UI
+ * task. */
+int32_t core_sample_slot_name(int32_t slot, char *out, int32_t max);
 
 /* ---- core_sample_slot_audio -----------------------------------------------
  * The audio project slot 1..127 plays: its 16-bit mono frames in sample RAM,
@@ -100,6 +110,20 @@ int32_t core_sample_slot_audio(int32_t slot, struct core_sample_audio *out);
 typedef void (*core_sample_done_t)(void *ctx, int32_t result);
 int32_t core_sample_write(const char *prefix, const int16_t *data, uint32_t frames,
                           uint32_t rate, core_sample_done_t done, void *ctx);
+
+/* As core_sample_write, but the file is /recorded/<name> exactly, as
+ * SAMPLING's SAVE names it from its FILE NAME screen (core_text_prompt). A
+ * file of that name is replaced without a question, as SAVE replaces it;
+ * the slots that hold the old file keep its audio until the project is
+ * loaded again, and then find it missing. The new audio is written beside
+ * it first and put in its place only once it fits, so a CORE_SAMPLE_NO_SLOT,
+ * _COMPACT or _FULL result leaves the old file as it was. name: 1..60
+ * printable ASCII characters, no '/', not "." or "..". -1 refused, also
+ * while another write (either kind) runs; results as core_sample_write's,
+ * CORE_SAMPLE_NO_NAME aside. */
+#define CORE_SAMPLE_NAME_MAX 60
+int32_t core_sample_write_as(const char *name, const int16_t *data, uint32_t frames,
+                             uint32_t rate, core_sample_done_t done, void *ctx);
 
 /* ---- core_sound_rows ------------------------------------------------------
  * A core_sound_rows entry is a function core calls as the sound setup menu
