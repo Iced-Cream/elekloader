@@ -59,3 +59,30 @@ core_graphic_hook:
         lea     -16(%sp),%sp
         movem.l %d2-%d5,(%sp)
         jmp     0x400a85f0
+
+| 0x40037b0e, in the small knob draw 0x40037a56 (the SAMPLE view's +0x94
+| and stock's page rows): move.l %a6,%d0 (the UI record's flags) and btst
+| #19 (keep the label while turned or locked: SMP's, whose dial prints
+| the number). With no dial drawn (%d6.b, page 2 of the SMPL page) and a
+| knob face on the id (%d2: a machine's knob), bit 19 is ignored, so the
+| value text shows there when turned or locked; stock's own knobs and the
+| pages with a dial keep stock's rule (page2-label trace, decided
+| 2026-12-06).
+        .globl  core_label_site
+core_label_site:
+        move.l  %a6,%d0
+        tst.b   %d6
+        beq.s   1f                      | a dial is drawn: stock's test
+        btst    #19,%d0
+        beq.s   1f
+        movem.l %d0-%d1/%a0-%a1,-(%sp)
+        clr.l   -(%sp)
+        move.l  %d2,-(%sp)
+        jsr     core_knob_face
+        addq.l  #8,%sp
+        tst.l   %d0
+        movem.l (%sp)+,%d0-%d1/%a0-%a1  | movem keeps the flags
+        beq.s   1f                      | no face: stock's knob
+        jmp     0x40037b16              | as if bit 19 were clear
+1:      btst    #19,%d0
+        jmp     0x40037b14              | stock's bne on it
