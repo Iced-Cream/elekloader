@@ -1179,6 +1179,14 @@ were made for (the dial's 0..127, 0x400ff86c..0x400ffa14), so for min <
 max core moves the value onto look's range at 0x400a85e8 (the knob sets'
 vtable +88); the value and its text are unchanged.
 
+Number looks (unreleased): stock's number graphic (0x400fbefc, record 41's,
+SMP's) prints the value itself, "OFF" for 0, and never asks the value text.
+For a knob whose UI record carries it (SMP, or a face or own id with look
+41), core asks `core_params` for the text at 0x400a85e8 first
+(`core_number_look`, looks.c) and, when an entry writes it, draws that in
+the graphic's place (font 16, centred at x, y - 2, as stock) instead of
+stock's number.
+
 A stock 1.74 boot builds 87 different UI records over 469 ids, with 46
 different graphics; `examples/look-check-ar2` draws one of each. A mod that kept its knobs on hidden
 machines' records keeps their look by setting `look` to the record it used:

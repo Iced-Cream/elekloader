@@ -36,6 +36,7 @@
  * spans that range on look's scale, as an entry with min < max does. */
 #include <stdint.h>
 #include "analog-rytm-mk2/machines.h"
+#include "analog-rytm-mk2/screen.h"
 
 #define UIRECS ((uint8_t *)0x419a4888)  /* stock's UI records, 84 bytes an id */
 #define UIREC_SIZE 84
@@ -215,4 +216,56 @@ int32_t core_knob_dial(int32_t id, int32_t value)
         span >>= 1;
     }
     return lo + (int32_t)((off * out / (span ? span : 1)) << sh);
+}
+
+/* (unreleased) number looks: stock's number graphic (0x400fbefc, SMP's,
+ * built only for record 41) prints the value itself ("OFF" for 0, else
+ * value >> 8, centred in font 16 at x, y - 2) and never asks the value
+ * text. A knob whose UI record carries that graphic (SMP, or a face or own
+ * id that takes look 41) shows the mod's core_params text there instead,
+ * when an entry answers 1 for the id and value; otherwise stock draws.
+ * looks.s calls it first at 0x400a85e8, with the graphic's own arguments
+ * (id, value before core_knob_dial, bitmap, x, y): 1 when it drew. */
+#define UIREC(id) ((const uint8_t *)((uint32_t (*)(int32_t))0x400ff5c2)(id))   /* answers in %d0 */
+#define NUMBER_GRAPHIC 0x400fbefcu
+struct core_text {                      /* pages.h */
+    void *obj;
+    int32_t id, value;
+    char *buf;
+};
+struct core_param {                     /* pages.h */
+    int32_t first, last;
+    int (*get)(int32_t id, int32_t *value);
+    int (*delta)(void *view, int32_t id, int32_t delta, int32_t func);
+    int (*text)(struct core_text *t);
+};
+extern const struct core_param *const core_params[];   /* zero-terminated */
+
+int core_number_look(int32_t id, int32_t value, void *bmp, int32_t x, int32_t y)
+{
+    const uint8_t *u = UIREC(id);
+    const struct core_param *const *p;
+    struct core_text t;
+    char buf[16];
+    int r;
+    if (!u || !*(const uint32_t *)(u + 0x2c) || *(const uint32_t *)(u + 0x30) != NUMBER_GRAPHIC)
+        return 0;
+    for (p = core_params; *p; p++) {
+        if (id < (*p)->first || id > (*p)->last || !(*p)->text)
+            continue;
+        buf[0] = 0;
+        t.obj = 0;
+        t.id = id;
+        t.value = value;
+        t.buf = buf;
+        r = (*p)->text(&t);
+        if (r == 0)
+            continue;                   /* not its id: the next entry */
+        if (r != 1)
+            return 0;                   /* 2: stock goes on with its own number */
+        buf[sizeof buf - 1] = 0;
+        core_text_draw(bmp, CORE_FONT_MAIN, x, y - 2, CORE_ALIGN_CENTRE, buf);
+        return 1;
+    }
+    return 0;
 }
