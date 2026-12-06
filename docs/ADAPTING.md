@@ -3313,6 +3313,15 @@ pair with a lock takes one row, two with its fine flag; core's mod rows
 are left out, since stock's locks win. Counted from the live lock store,
 so it is right while stock's mirror jobs are still queued.
 
+### Knob pushes (core-ar2, Analog Rytm MKII)
+
+`ev_knob_key` (`analog-rytm-mk2/pages.h`) offers a mod each push, repeat
+and release of a knob on a parameter page, with the knob's parameter id
+and whether a trig or pad is held, before stock's knob set sees it. A
+handler that answers 1 takes the key. Stock has no FUNC + push of its own,
+so a mod can give one a meaning without taking anything from stock; a
+push with a trig held is stock's lock clear and is best left alone.
+
 ### Text prompt (core-ar2, Analog Rytm MKII)
 
 `core_text_prompt(title, initial, max_len, done, ctx)`
