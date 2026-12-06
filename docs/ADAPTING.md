@@ -3656,8 +3656,9 @@ const struct smpl_machine my_smpl = {
 - `voices`: bit v lets voice v run it (`CORE_VOICE_*`). A track whose voice
   is left out is not offered it.
 - `bind`, `src`: `SMPL_FREE` is chosen in the sound setup menu's SMPL
-  MACHINE row or the list TRK + SMPL opens only; `SMPL_DEFAULT` runs on AUTO for sounds of SRC machine
-  `src`; `SMPL_REQUIRED` always runs for them, is never offered, and the row doesn't turn.
+  MACH row or the list TRK + SMPL opens (DEFAULT there is stock's sample
+  layer, choice 0); `SMPL_REQUIRED` always runs for sounds of SRC machine
+  `src`, is never offered, and the row doesn't turn.
   `src` is a slot, `CORE_MACHINE(i)` for a mod's own SRC machine.
 - `engine`: called in the audio interrupt once a block for each voice that
   runs the machine, with the track's engine words for indices 17..24
@@ -3687,6 +3688,14 @@ const struct smpl_machine my_smpl = {
   record (TUN's dial stops at its +24). A change to the machine, chosen or by
   the SRC machine, writes each ranged knob's `def`, except into SMP's word,
   which keeps the sample; a change to stock writes stock's SMPL defaults.
+- `group` (unreleased; last, so a record may leave it out): the name of
+  the group the list shows it in, 0 for none. The list goes DEFAULT, then
+  each group's machines (groups by their lowest machine id, machines by
+  id), then the machines in no group. A group's art is declared once, in
+  the table `smpl_groups` (`struct smpl_group`, name and art; the
+  contribution's shape is as `smpl_machines`'); of two declarations of one
+  name the lower `order` wins, then the lower mod id. An undeclared name
+  still groups, with no art (mods/smpl-machines/README.md, "Groups").
 
 The ids come from the build's lockfile ("Id pools" above), so a
 saved sound finds its machine in the next build. Choosing a machine
