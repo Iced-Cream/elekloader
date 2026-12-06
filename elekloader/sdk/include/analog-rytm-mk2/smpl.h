@@ -90,6 +90,13 @@ struct smpl_machine {
      * below); 0: none, listed after the groups. Last, so a record that
      * leaves it out is in none. */
     const char *group;
+    /* (unreleased) a knob's range for one sound, asked each time the page
+     * draws or turns it: 1 with *min < *max (8.8) for that range in place of
+     * the knob's own, 0 to keep it. knob 0..7 (A..H); sound is the sound's
+     * item (core_current_sound_item's). A stored value above it stays as it
+     * is (the engine gets it); a turn snaps it into the range. Last, after
+     * group, so a record that leaves it out keeps its knobs' ranges. */
+    int (*range)(int32_t knob, const void *sound, int32_t *min, int32_t *max);
 };
 
 /* (unreleased) a group of machines in the list TRK + SMPL opens, declared in

@@ -363,7 +363,22 @@ const struct core_knob_face *smpl_face(int32_t id, void *sound)
     if (own && !own_c(m))
         return 0;
     i = index_of(m);
-    return i < 0 ? 0 : &faces[i][id - FIRST_REC];
+    if (i < 0)
+        return 0;
+    if (m->range) {                     /* (unreleased) the machine's range for this sound */
+        static struct core_knob_face ranged;
+        int32_t lo, hi;
+        const void *s = sound ? sound : core_current_sound_item();
+        if (s && m->range(id - FIRST_REC, s, &lo, &hi) && lo < hi) {
+            ranged = faces[i][id - FIRST_REC];
+            ranged.min = lo;
+            ranged.max = hi;
+            if (ranged.def < lo || ranged.def > hi)
+                ranged.def = ranged.def < lo ? lo : hi;
+            return &ranged;
+        }
+    }
+    return &faces[i][id - FIRST_REC];
 }
 
 const struct core_knob_faces smpl_faces = {FIRST_REC, LAST_REC, smpl_face};

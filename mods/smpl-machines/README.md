@@ -111,6 +111,12 @@ knob D's records swapped, as stock's SMPL page does: BR on knob C, SMP (or
 `SMPL_OWN_C`'s value) on knob D. Its `knobs[]` stays in record order; only
 where the page draws them changes.
 
+A machine whose knob's range depends on the sound (the slices of the sample
+it plays, say) sets `range` in its record: the page asks it for the sound
+each time it draws or turns a knob, so the turn stops at that sound's top
+and the knob's graphic spans it. A stored value above it is kept; the next
+turn snaps it into the range.
+
 ## How it works
 
 - **The page.** The knobs stay stock's records 39..46, so the values are
