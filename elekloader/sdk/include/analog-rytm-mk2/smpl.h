@@ -8,12 +8,14 @@
  * run it: its own title, knob labels, names, looks, ranges and value texts,
  * on stock's records, so the values are still the sound's own words: they
  * store, p-lock, slide and take the LFO and MIDI as stock's do. While a
- * sound runs one, stock's sample layer stays silent on its voice, and the
- * machine's engine, if it has one, gets the words each audio block. Stock's
+ * sound runs one, stock's sample layer stays silent on its voice (unless
+ * the machine sets SMPL_STOCK_PLAY, below), and the machine's engine, if
+ * it has one, gets the words each audio block. Stock's
  * sample playback is machine 0, so a sound that names none is unchanged.
  *
  * A machine's page shows its knobs in record order, so knob C is SMP's word
- * (index 19, CC 27), where stock's page shows BR. It is the sound's sample
+ * (index 19, CC 27), where stock's page shows BR; SMPL_STOCK_ORDER (below)
+ * swaps C and D back to stock's layout. SMP's word is the sound's sample
  * slot: a move never writes it, and what it holds is the sample stock plays.
  * A machine that needs knob C for something else sets SMPL_OWN_C (below),
  * which gives it a value of its own.
@@ -38,9 +40,8 @@
  *
  * Which machine a sound runs: the one its SRC machine requires (bind
  * SMPL_REQUIRED and src the SRC machine's slot), else the sound's own choice
- * in the sound setup menu's SMPL MACHINE row (kept in a sound field of
- * smpl-machines'), whose AUTO is the one its SRC machine names as
- * SMPL_DEFAULT, or stock's. A machine whose voices leave out the track's
+ * in the sound setup menu's SMPL MACH row (kept in a sound field of
+ * smpl-machines'): DEFAULT, stock's sample layer, or a machine. A machine whose voices leave out the track's
  * voice is not offered there, and a sound that names it plays stock's. A
  * SMPL_REQUIRED machine is not offered either: only its SRC machine runs it.
  * A change of SRC machine that changes the SMPL machine writes the new one's
@@ -64,11 +65,14 @@
 struct smpl_knob {
     const char *label;      /* up to 4 characters; 0: a blank knob (no label, no graphic) */
     const char *name;       /* the header's name as it turns; 0: the label */
-    int32_t look;           /* a stock id (1..468) whose knob it looks like; 0: the record's own,
+    int32_t look;           /* a stock id (1..468) whose knob it looks like (it turns as its
+                             * own record still, smpl_machine.turn); 0: the record's own,
                              * or a plain dial (BR's, 42) when min < max differs
                              * from the record's range (not knob C's own value) */
     int32_t min, max, def;  /* min < max: the range and default (8.8); else the record's */
-    /* the value's text into buf (up to 8 characters), value 8.8; 0: a number */
+    /* the value's text into buf (up to 8 characters), value 8.8; 0: a number,
+     * or stock's text when look is 0 and the range the record's (a stock
+     * knob: TUN shows +-24, FIN -64..+63) */
     void (*text)(char *buf, int32_t value);
 };
 
@@ -76,14 +80,68 @@ typedef void (*smpl_engine)(int32_t voice, int32_t track, const int16_t *words, 
 
 struct smpl_machine {
     int32_t id;             /* SMPL_MACHINE(i) */
-    const char *name;       /* the SMPL page's title, up to 16 */
+    const char *name;       /* the SMPL page's title, up to 16; the SMPL MACH row
+                             * shows about 10 */
     const char *label;      /* four letters */
     uint8_t voices;         /* bit v: voice v may run it (CORE_VOICE_*, machines.h) */
-    uint8_t bind;           /* SMPL_FREE, SMPL_DEFAULT or SMPL_REQUIRED, with src */
-    uint16_t flags;         /* SMPL_OWN_C, SMPL_WAVEFORM; 0 */
+    uint8_t bind;           /* SMPL_FREE or SMPL_REQUIRED, with src */
+    uint16_t flags;         /* SMPL_OWN_C, SMPL_WAVEFORM, SMPL_STOCK_PLAY, SMPL_STOCK_ORDER; 0 */
     int32_t src;            /* the SRC machine (its slot: CORE_MACHINE(i), or a number) bind names */
     smpl_engine engine;     /* 0: none */
     struct smpl_knob knobs[8];  /* sound indices 17..24, records 39..46, knobs A..H */
+    /* (unreleased) the group it is listed in, by name (struct smpl_group,
+     * below); 0: none, listed after the groups. Last, so a record that
+     * leaves it out is in none. */
+    const char *group;
+    /* (unreleased) a knob's range for one sound, asked each time the page
+     * draws or turns it: 1 with *min < *max (8.8) for that range in place of
+     * the knob's own, 0 to keep it. knob 0..7 (A..H); sound is the sound's
+     * item (core_current_sound_item's). A stored value above it stays as it
+     * is (the engine gets it); a turn snaps it to the nearer end. Last, after
+     * group, so a record that leaves it out keeps its knobs' ranges. */
+    int (*range)(int32_t knob, const void *sound, int32_t *min, int32_t *max);
+    /* (unreleased) knob k (A..H) turns as stock id turn[k] does (its turn
+     * profile: counts a step, speed-up; MUL's, 65, takes 3 counts a step);
+     * 0 or no table: the knob's own record's, also under another look.
+     * Last, after range. */
+    const uint16_t *turn;
+    /* (unreleased) bit k: the engine gets knob k's word without stock's
+     * parameter smoothing lag (about 170 ms to settle after a jump), its
+     * target with the slide, routes, performance and LFO added as stock
+     * adds them (a scene that holds it: stock's word). For knobs that pick
+     * things (a slot, a slice), where the in-between values the smoother
+     * passes through would be heard. Last, after turn. */
+    uint8_t unsmoothed;
+};
+
+/* (unreleased) a group of machines in the list TRK + SMPL opens, declared in
+ * the table smpl_groups. The list shows DEFAULT first, then each group's
+ * machines together (the groups in order of their lowest machine id, the
+ * machines by id), then the machines in no group, with stock's dotted
+ * divider between the runs. A machine names its group
+ * by text, so mods share a group without depending on each other. Two
+ * declarations of one name: the one with the lower contribute "order" wins,
+ * then the lower mod id. A name nobody declares still groups its machines,
+ * with no art. In mod.json:
+ *
+ *     {"to": "smpl_groups", "order": 50, "data": "00000000",
+ *      "relocs": [[0, "abs32", "sym:my_group", 0]]}
+ */
+struct smpl_group {
+    const char *name;       /* matched to smpl_machine.group, exactly */
+    const struct smpl_art *art;  /* 0: none */
+};
+
+/* (unreleased) a group's icon, as stock's machine menu draws its groups'
+ * (BD, SD, SY, ...): beside the first row of the group's run, left of the
+ * names, centred on the row's middle, never inverted by the highlight.
+ * 1 bit a pixel, one 32-bit word a column, left to right; bit 31 is the
+ * column's bottom pixel, bit 32 - height its top. Stock's are 13 wide and
+ * 7, 9, 11 or 12 high. The icon is opaque: its box's clear bits clear. */
+struct smpl_art {
+    uint8_t width;          /* 1..13 */
+    uint8_t height;         /* 1..12 */
+    const uint32_t *cols;   /* width words */
 };
 
 /* flags: knob C keeps a value of its own, a lockable sound field, instead of
@@ -99,15 +157,36 @@ struct smpl_machine {
  * the SMPL key stays on it, and a view on page 2 moves back to it. */
 #define SMPL_WAVEFORM 0x0002
 
+/* (unreleased: the version is set when it goes upstream) Stock's sample
+ * layer keeps playing on the voices of the sounds that run the machine:
+ * their trigs start the sample SMP's word names and their stops stop it,
+ * as for stock's machine 0. The engine still runs first in each block, so
+ * it steers that playback rather than replacing it: with core's span
+ * (analog-rytm-mk2/samples.h, core_sample_span_set) it sets the start and
+ * end frame, and a span set while trig is 1 is the one this trig starts
+ * from. Stock's layer reads records 39..46 as its own words (TUN, FIN, SMP,
+ * BR, STA, END, LOP, LEV) whatever the machine's knobs call them, except
+ * STA and END while a span is set; plan the knobs with that in mind. The
+ * machine clears its tracks' spans when they stop running it
+ * (smpl_track_machine, at ev_tick). To play nothing for one trig, the
+ * engine calls smpl_trig_drop (below). */
+#define SMPL_STOCK_PLAY 0x0004
+
+/* (unreleased) The page shows knob C's and knob D's records swapped, as
+ * stock's SMPL page does: BR (index 20) on knob C, SMP (index 19, or
+ * SMPL_OWN_C's value) on knob D. knobs[] stays in record order; only where
+ * the page draws them changes. Without it the page shows record order. */
+#define SMPL_STOCK_ORDER 0x0008
+
 /* smpl-knob-c's record (smpl-machines imports it weakly: zeros without it) */
 struct smpl_knob_c {
     int32_t id;             /* its knob id (CORE_KNOB(0)), 0 when absent */
     uint32_t field;         /* STORE() of its lockable sound field */
 };
 
-#define SMPL_FREE 0         /* chosen in the sound setup menu only */
-#define SMPL_DEFAULT 1      /* a sound of SRC machine src runs it on AUTO */
-#define SMPL_REQUIRED 2     /* a sound of SRC machine src always runs it */
+#define SMPL_FREE 0         /* chosen in the sound setup menu or the list only */
+#define SMPL_REQUIRED 2     /* a sound of SRC machine src always runs it (1 is unused:
+                             * it was SMPL_DEFAULT, for an AUTO choice now gone) */
 
 /* the i-th SMPL machine id the framework gives the mod ("pool_ids") */
 #define SMPL_MACHINES extern char __pool_smpl_machines[]
@@ -118,5 +197,19 @@ struct smpl_knob_c {
  * included); 0 for stock's sample layer. Any context. Like a label, a
  * pointer returned to asm is in %a0 and %d0. */
 const struct smpl_machine *smpl_track_machine(int32_t track);
+
+/* (unreleased) exported by smpl-machines: called from a SMPL_STOCK_PLAY
+ * machine's engine, drops this block's trig on voice: stock's sample layer
+ * starts nothing there and stops what the voice plays, as for a machine
+ * without the flag. For this block only; the next trig plays again. Only
+ * in the engine; a call anywhere else is undone at the next block. */
+void smpl_trig_drop(int32_t voice);
+
+/* (unreleased) For a SMPL_STOCK_PLAY machine's engine, mid-note: stock's
+ * sample layer starts the voice's sample again this block, from the span
+ * (or STA) as on a trig, in the direction the span gives, with no new
+ * trig for the rest of the voice (its envelope goes on). For a loop that
+ * turns round, say. Only in the engine, for this block. */
+void smpl_sample_restart(int32_t voice);
 
 #endif

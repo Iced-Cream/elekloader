@@ -29,6 +29,7 @@
 #define STRING_DEL ((void (*)(void *))0x401bb540)
 #define FONTS 0x417e381cu                                                    /* 17 x {vtable, data} */
 #define NFONTS 17
+#define FONT_LIST 0x4027aa28u      /* the menus' small font (SAMPLING, the +Drive browser): font 17 */
 #define KEYDISP ((int (*)(void *, void *))0x400a0336)                         /* Brain::key */
 
 /* the progress box: ProgressWindow (0x88 bytes), its shared_ptr's count
@@ -79,6 +80,8 @@ void core_bitmap_init(void *bmp, int w, int h, void *bits, void *mask)
 
 static const void *font_data(int font)
 {
+    if (font == NFONTS)
+        return (const void *)FONT_LIST;
     if ((unsigned)font >= NFONTS)
         return 0;
     return (const void *)FONT_DATA((const void *)(FONTS + 8u * (unsigned)font));
@@ -360,6 +363,19 @@ void core_progress_set(int h, int done, int total)
     if ((unsigned)h >= NBOX || !(win = box[h].win))
         return;
     PROGRESS_SET(win, done, total);
+}
+
+/* the box drawn again into bmp (ev_draw's): a mod that draws a full
+ * screen in ev_draw covers the box stock drew before it, and puts it back
+ * on top with this. The window's draw is its vtable's +0x10, as every
+ * view's (drawAll's call). */
+#define WIN_DRAW 0x10
+void core_progress_draw(int h, void *bmp)
+{
+    void *win;
+    if ((unsigned)h >= NBOX || !(win = box[h].win) || !bmp)
+        return;
+    (*(void (**)(void *, void *))(*(uint8_t *const *)win + WIN_DRAW))(win, bmp);
 }
 
 void core_progress_close(int h)

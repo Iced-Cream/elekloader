@@ -25,10 +25,18 @@
  *     writes the file with stock's writer 0x4009cf06, finds it with
  *     0x4007fb64, checks the fit with 0x4009dc44 and assigns it through
  *     0x400b719a with slot -1, as the recorder's AssignPrompt does.
+ *   - core_sample_write_as: the same job with the name given: like
+ *     SAMPLING's save job 0x4009d1c2 it replaces a file of that name (that
+ *     job deletes it, then writes), here only after the new audio,
+ *     written to a temporary name, fits; then it is renamed (0x4007bcd2).
+ *   - core_sample_slot_name: the slot's reference resolved to its node
+ *     (0x40080060) and the node to its path (0x4007c640), as stock's
+ *     0x400bcd6a names a slot in the sound setup menu; the RAM name the
+ *     load kept (0x4009cfea, 16 bytes) when the reference is stale.
  *   - core_sound_rows: the sound setup menu's constructor (0x400eef2e)
  *     adds its row 1 at 0x400ef184 (samples.s); core adds the mods' rows
  *     after it, so mods that add rows share that site through core.
- *     smpl-machines' SMPL MACHINE row is such an entry.
+ *     smpl-machines' SMPL MACH row is such an entry.
  *
  * How:
  *   - The span is double-buffered: a set fills the buffer not in use and
@@ -58,15 +66,19 @@
 
 /* ---- stock's ---- */
 #define APP() (*(volatile uint32_t *)0x419f28a8)                  /* the app, 0 before it is made */
-#define APP_PROJECT ((void *(*)(uint32_t))0x400ae492)               /* app -> the project manager */
+#define APP_PROJECT ((uint32_t (*)(uint32_t))0x400ae492)            /* app -> the project manager, in %d0 */
 #define EMPTY_REF ((const uint8_t *)0x4027c548)                     /* the empty slot's reference */
 #define FILE_REF ((int32_t (*)(const char *, uint8_t *))0x4007fb64) /* path -> reference; -1 none */
 #define FILE_WRITE ((void (*)(const char *, const void *, uint32_t, uint32_t, \
                               uint32_t, uint32_t, uint32_t))0x4009cf06)
 #define FILE_DELETE ((int32_t (*)(const char *))0x4007bdde)
+#define FILE_RENAME ((int32_t (*)(const char *, const char *))0x4007bcd2)   /* -1 failed */
+#define REF_NODE ((int32_t (*)(const uint8_t *, uint32_t *))0x40080060)  /* <0 stale or no drive */
+#define NODE_PATH ((uint32_t (*)(uint32_t, void *, char *))0x4007c640)   /* the path, inside buf; in %d0 */
+#define SLOT_RAM_NAME ((uint32_t (*)(int32_t))0x4009cfea)                 /* 16 bytes, maybe no NUL; in %d0 */
 #define MKDIR ((int32_t (*)(const char *))0x4007c1dc)               /* through core's guard (drive.c) */
 #define FITS ((int32_t (*)(const uint8_t *))0x4009dc44)            /* 0 fits, 1 after compaction, 2 not */
-#define WORKER ((void *(*)(void))0x40184f16)                        /* the background worker */
+#define WORKER ((uint32_t (*)(void))0x40184f16)                     /* the background worker, in %d0 */
 #define QUEUE ((int32_t (*)(void *, const char *, void *, void *))0x40033224)
 #define SLOT_CLEAR ((void (*)(void *, int32_t))0x400b730c)        /* through core's site */
 #define SLOT_TABLE ((const volatile uint32_t *)0x41329e70)        /* 4 words a slot */
@@ -98,22 +110,136 @@ static void irq_restore(unsigned short sr)
 volatile uint8_t core_span_sel[TRACKS];
 volatile int32_t core_span_v[TRACKS][2][2];
 
-int32_t core_sample_span_set(int32_t track, int32_t start, int32_t end)
+/* a span core_sample_span_next armed, for the track's next loop point */
+static volatile uint8_t span_pend_on[TRACKS];
+static volatile int32_t span_pend[TRACKS][2];
+
+static void span_put(int32_t track, int32_t start, int32_t end)
 {
-    int b;
-    if ((uint32_t)track >= TRACKS || start < 0 || end < 0)
-        return -1;
-    b = core_span_sel[track] == 1;              /* the buffer not in use */
+    int b = core_span_sel[track] == 1;          /* the buffer not in use */
     core_span_v[track][b][0] = start;
     core_span_v[track][b][1] = end;
     core_span_sel[track] = (uint8_t)(b + 1);
+}
+
+int32_t core_sample_span_set(int32_t track, int32_t start, int32_t end)
+{
+    if ((uint32_t)track >= TRACKS || start < 0 || end < 0)
+        return -1;
+    span_pend_on[track] = 0;
+    span_put(track, start, end);
     return 0;
+}
+
+int32_t core_sample_span_next(int32_t track, int32_t start, int32_t end)
+{
+    if ((uint32_t)track >= TRACKS || start < 0 || end < 0)
+        return -1;
+    if (!core_span_sel[track]) {                /* no span yet: there is no loop to wait for */
+        span_put(track, start, end);
+        return 0;
+    }
+    span_pend_on[track] = 0;
+    span_pend[track][0] = start;
+    span_pend[track][1] = end;
+    span_pend_on[track] = 1;
+    return 0;
+}
+
+int32_t core_sample_span_pending(int32_t track)
+{
+    return (uint32_t)track < TRACKS && span_pend_on[track];
 }
 
 void core_sample_span_clear(int32_t track)
 {
-    if ((uint32_t)track < TRACKS)
+    if ((uint32_t)track < TRACKS) {
+        span_pend_on[track] = 0;
         core_span_sel[track] = 0;
+    }
+}
+
+/* the voice records of the sample layer (page2-playhead trace, 2.2) */
+#define VOICE_OF ((const volatile uint8_t *)0x4025a3a0)   /* track -> voice */
+#define VOICE_OWNER ((const volatile uint8_t *)0x40291138) /* voice -> track (stock's test) */
+#define VREC(v) ((volatile uint8_t *)(0x80005b30 + 0x5c * (v)))
+#define V_POS 4                         /* long: the position, an absolute frame of the slot */
+#define V_FRAMES 0x14                   /* long: the slot's frames */
+#define V_PLAYING 0x28
+#define V_CROSSING 0x29                 /* the last block split at the loop end */
+#define MIN_SPAN 0x8d                   /* stock keeps end at least this far past start */
+
+/* samples.s, the span site, in the audio interrupt with the track's span
+ * set: the span to answer (start in the high word, end in the low), after
+ * the moves a live change needs on the track's own voice, whose position
+ * and crossing flag still hold the end of its previous block:
+ *   - a span armed by core_sample_span_next takes over at the loop point:
+ *     on the block where stock wraps, the position is moved so that the
+ *     wrap lands on the new span's start plus the overshoot (forward), or
+ *     its end less it (backwards). Forward, while armed, the old span's
+ *     start is answered as the new one's when it lies 141 frames or more
+ *     before the old end, so the split block's second part already comes
+ *     from the new start, exact to the frame; else that part (at most one
+ *     block) is the old start's audio;
+ *   - an end moved below the position (forward), or the top moved below it
+ *     (backwards, which stock does not catch), puts the position on the
+ *     loop point, so stock's wrap loops at once.
+ * Static reading of the trace (page2-playhead trace, 3), not yet proven. */
+uint64_t core_span_answer(int32_t t)
+{
+    int s = core_span_sel[t];
+    int32_t start = core_span_v[t][s - 1][0], end = core_span_v[t][s - 1][1];
+    unsigned v = VOICE_OF[t];
+    volatile uint8_t *r;
+    int32_t pos, frames, top;
+    int cross;
+    if (v >= 8 || VOICE_OWNER[v] != (unsigned)t)
+        goto out;
+    r = VREC(v);
+    if (!r[V_PLAYING])
+        goto out;
+    pos = *(volatile int32_t *)(r + V_POS);
+    frames = *(volatile int32_t *)(r + V_FRAMES);
+    cross = r[V_CROSSING];
+    if (end >= start) {                         /* forward: [start, end) */
+        top = end < start + MIN_SPAN ? start + MIN_SPAN : end;
+        if (top > frames)
+            top = frames;
+        if (span_pend_on[t]) {
+            int32_t ns = span_pend[t][0], ne = span_pend[t][1];
+            if (cross && pos >= top) {          /* stock wraps in this block */
+                span_pend_on[t] = 0;
+                span_put(t, ns, ne);
+                if (ne >= ns)
+                    *(volatile int32_t *)(r + V_POS) = pos - top + ne;
+                start = ns;
+                end = ne;
+                goto out;
+            }
+            if (ne >= ns && ns <= top - MIN_SPAN)
+                start = ns;                     /* the split's second part from the new start */
+            goto out;
+        }
+        if (!cross && pos >= top)
+            *(volatile int32_t *)(r + V_POS) = top;     /* wraps to start at once */
+    } else {                                    /* backwards: [end, start], downwards */
+        if (span_pend_on[t]) {
+            int32_t ns = span_pend[t][0], ne = span_pend[t][1];
+            if (cross && pos < end) {
+                span_pend_on[t] = 0;
+                span_put(t, ns, ne);
+                if (ne < ns)
+                    *(volatile int32_t *)(r + V_POS) = pos - end + ne;
+                start = ns;
+                end = ne;
+            }
+            goto out;
+        }
+        if (pos > start || (!cross && pos < end))
+            *(volatile int32_t *)(r + V_POS) = end - 1;  /* wraps to the top at once */
+    }
+out:
+    return (uint64_t)(uint32_t)start << 32 | (uint32_t)end;
 }
 
 int32_t core_sample_span_get(int32_t track, int32_t *start, int32_t *end)
@@ -140,19 +266,19 @@ static volatile uint32_t changed[SLOTS / 32];   /* slots to tell at the next tic
 /* the project manager's pool table (16 bytes a slot), 0 for none */
 static uint8_t *pool(void *proj)
 {
-    void *(*data)(void *);
+    uint32_t (*data)(void *);
     uint8_t *d;
     if (!proj)
         return 0;
-    data = (void *(*)(void *))(*(void ***)proj)[0x28 / 4];
-    d = (uint8_t *)data(proj);
+    data = (uint32_t (*)(void *))(*(void ***)proj)[0x28 / 4];
+    d = (uint8_t *)data(proj);         /* stock answers in %d0 only */
     return d ? d + POOL : 0;
 }
 
 static void *project(void)
 {
     uint32_t app = APP();
-    return app ? APP_PROJECT(app) : 0;
+    return app ? (void *)APP_PROJECT(app) : 0;
 }
 
 static int same(const uint8_t *a, const uint8_t *b)
@@ -212,6 +338,38 @@ int32_t core_sample_slot_audio(int32_t slot, struct core_sample_audio *out)
     out->frames = frames;
     out->rate = rate ? rate : 48000;
     return 1;
+}
+
+/* the file name of a slot's file: the last part of the path its reference
+ * resolves to (0x40080060, then 0x4007c640, which copies a 0x114-byte
+ * entry record into its first buffer and the path into its 0x100-byte
+ * second, as stock's 0x400bcd6a gives them); a reference that no longer resolves gives the name
+ * the slot was loaded with (0x4009cfea, 16 bytes, no NUL at 16) */
+static uint32_t node_entry[0x114 / 4];   /* stock's record is 0x114 bytes, not 0x100 */
+static char node_path[0x100];
+
+int32_t core_sample_slot_name(int32_t slot, char *out, int32_t max)
+{
+    uint8_t ref[16];
+    uint32_t node;
+    const char *p = 0, *q;
+    int32_t n, lim = 0x100;
+    if (slot < 1 || !out || max < 1 || core_sample_slot_ref(slot, ref) != 1)
+        return -1;
+    if (REF_NODE(ref, &node) >= 0 && (p = (const char *)NODE_PATH(node, node_entry, node_path))) {
+        for (q = p; *q; q++)
+            if (*q == '/')
+                p = q + 1;
+    } else {
+        p = (const char *)SLOT_RAM_NAME(slot);
+        lim = 16;
+    }
+    if (!p || !*p)
+        return -1;
+    for (n = 0; n < lim && p[n] && n < max - 1; n++)
+        out[n] = p[n];
+    out[n] = 0;
+    return n;
 }
 
 /* stock's assign with the slot it changed in *got (-1 none) */
@@ -281,7 +439,10 @@ int32_t core_sample_clear(void *proj, int32_t slot)
 #define CORE_SAMPLE_LOAD (-7)
 typedef void (*core_sample_done_t)(void *ctx, int32_t result);
 
+#define CORE_SAMPLE_NAME_MAX 60         /* SAMPLING's FILE NAME's longest */
+
 static const char dir[] = "/recorded";
+static const char tmp[] = "/recorded/~core-write.tmp";
 
 static struct {
     volatile int32_t state;             /* 0 idle, 1 queued or running, 2 done */
@@ -290,7 +451,8 @@ static struct {
     uint32_t frames, rate;
     core_sample_done_t done;
     void *ctx;
-    char path[sizeof dir + 12];         /* /recorded/ + prefix (6) + NNNN */
+    int exact;                          /* core_sample_write_as: path is the name */
+    char path[sizeof dir + 1 + CORE_SAMPLE_NAME_MAX];
     uint32_t ref[4];
 } job;
 
@@ -346,6 +508,40 @@ static int name(void)
     return 0;
 }
 
+/* core_sample_write_as's file: a name not taken is written as it is; a
+ * taken one is replaced, as SAMPLING's SAVE replaces it (0x4009d1c2:
+ * delete, then write), but only once the new audio is known to fit: it is
+ * written to tmp first, checked, and then put in the old file's place, so
+ * a refusal leaves the old file as it was. 0, or a result; job.ref is the
+ * file's reference. */
+static int32_t replace(void)
+{
+    const char *at = job.path;
+    int32_t fit, taken = FILE_REF(job.path, (uint8_t *)job.ref) != -1;
+    if (taken) {
+        FILE_DELETE(tmp);
+        at = tmp;
+    }
+    FILE_WRITE(at, job.data, job.frames * 2, job.rate, 0, 0, 0x7f);
+    if (FILE_REF(at, (uint8_t *)job.ref) == -1)
+        return CORE_SAMPLE_NO_FILE;
+    fit = FITS((const uint8_t *)job.ref);
+    if (fit) {
+        FILE_DELETE(at);
+        return fit == 1 ? CORE_SAMPLE_COMPACT : CORE_SAMPLE_FULL;
+    }
+    if (taken) {
+        FILE_DELETE(job.path);
+        if (FILE_RENAME(tmp, job.path) == -1) {
+            FILE_DELETE(tmp);
+            return CORE_SAMPLE_NO_FILE;
+        }
+        if (FILE_REF(job.path, (uint8_t *)job.ref) == -1)
+            return CORE_SAMPLE_NO_FILE;
+    }
+    return 0;
+}
+
 static int32_t write_file(void)
 {
     void *proj = project();
@@ -354,15 +550,21 @@ static int32_t write_file(void)
     if (!t || !free_slot(t))
         return CORE_SAMPLE_NO_SLOT;
     MKDIR(dir);
-    if (!name())
-        return CORE_SAMPLE_NO_NAME;
-    FILE_WRITE(job.path, job.data, job.frames * 2, job.rate, 0, 0, 0x7f);
-    if (FILE_REF(job.path, (uint8_t *)job.ref) == -1)
-        return CORE_SAMPLE_NO_FILE;
-    fit = FITS((const uint8_t *)job.ref);
-    if (fit) {
-        FILE_DELETE(job.path);
-        return fit == 1 ? CORE_SAMPLE_COMPACT : CORE_SAMPLE_FULL;
+    if (job.exact) {
+        int32_t r = replace();
+        if (r)
+            return r;
+    } else {
+        if (!name())
+            return CORE_SAMPLE_NO_NAME;
+        FILE_WRITE(job.path, job.data, job.frames * 2, job.rate, 0, 0, 0x7f);
+        if (FILE_REF(job.path, (uint8_t *)job.ref) == -1)
+            return CORE_SAMPLE_NO_FILE;
+        fit = FITS((const uint8_t *)job.ref);
+        if (fit) {
+            FILE_DELETE(job.path);
+            return fit == 1 ? CORE_SAMPLE_COMPACT : CORE_SAMPLE_FULL;
+        }
     }
     ok = load(proj, job.ref, -1, &got) & 0xff;
     if (got >= 0)
@@ -402,7 +604,7 @@ int32_t core_sample_write(const char *prefix, const int16_t *data, uint32_t fram
         if (n >= 6 || !((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'))
             return -1;
     }
-    if (!n || !(w = WORKER()))
+    if (!n || !(w = (void *)WORKER()))
         return -1;
     for (i = 0; dir[i]; i++)
         job.path[i] = dir[i];
@@ -410,6 +612,41 @@ int32_t core_sample_write(const char *prefix, const int16_t *data, uint32_t fram
     for (n = 0; prefix[n]; n++)
         job.path[i++] = prefix[n];
     job.path[i] = 0x7f;
+    job.exact = 0;
+    job.data = data;
+    job.frames = frames;
+    job.rate = rate ? rate : 48000;
+    job.done = done;
+    job.ctx = ctx;
+    job.state = 1;
+    QUEUE(w, "Mod sample write", &f, &none);
+    return 0;
+}
+
+int32_t core_sample_write_as(const char *name, const int16_t *data, uint32_t frames,
+                             uint32_t rate, core_sample_done_t done, void *ctx)
+{
+    struct functor f = {{(void *)&job, 0}, (void *)job_mgr, (void *)job_run};
+    struct functor none = {{0, 0}, 0, 0};
+    void *w;
+    int i, n;
+    if (job.state || !name || !data || !frames || frames > 0x2000000 || !done)
+        return -1;
+    for (n = 0; name[n]; n++)
+        if (n >= CORE_SAMPLE_NAME_MAX || name[n] == '/' || (unsigned char)name[n] < 0x20
+            || (unsigned char)name[n] > 0x7e)
+            return -1;
+    if (!n || (name[0] == '.' && (!name[1] || (name[1] == '.' && !name[2]))))
+        return -1;
+    if (!(w = (void *)WORKER()))
+        return -1;
+    for (i = 0; dir[i]; i++)
+        job.path[i] = dir[i];
+    job.path[i++] = '/';
+    for (n = 0; name[n]; n++)
+        job.path[i++] = name[n];
+    job.path[i] = 0;
+    job.exact = 1;
     job.data = data;
     job.frames = frames;
     job.rate = rate ? rate : 48000;
@@ -464,4 +701,61 @@ void core_sound_rows_add(void (*add)(void *, void *), void *view)
     for (f = core_sound_rows; *f; f++)
         if ((row = (*f)(view)))
             add(view, row);
+}
+
+/* ============================ core_sample_marks =========================== */
+
+typedef int32_t (*core_sample_marks_t)(void *view, int32_t *start, int32_t *end, int32_t *frames);
+extern const core_sample_marks_t core_sample_marks[];
+
+#define SAMPLE_DRAW ((void (*)(void *, void *))0x400d2004)
+#define VIEW_WAVE 0x8c                  /* non-0: the waveform page (page 2) */
+#define WIDGET 0x190                    /* the waveform widget (0x4006cb16 draws it) */
+#define W_STA 1                         /* its words: STA's column */
+#define W_END 2                         /* END's; no END line when it equals STA's */
+#define W_SCALE 9                       /* +0x24: columns across (0x7b) */
+#define OFF (-0x1000)                   /* off the screen: the line routines clip it */
+
+static int32_t marks_col(int32_t frame, int32_t frames, int32_t scale)
+{
+    if (frame < 0 || frames <= 0)
+        return OFF;
+    if (frame > frames)
+        frame = frames;
+    /* frame * scale / frames, kept in 32 bits for 64 MB of audio */
+    return (int32_t)((uint32_t)(frame >> 4) * (uint32_t)scale / (uint32_t)((frames >> 4) + 1));
+}
+
+/* pages.s, core_sample_draw: on the SAMPLE view's page 2, the first mod
+ * that answers 1 puts its own frames where stock's STA and END lines go,
+ * for this draw only; stock's playhead is left as it is */
+typedef void (*core_sample_overdraw_t)(void *view, void *gfx);
+extern const core_sample_overdraw_t core_sample_overdraw[];
+
+void core_sample_marks_draw(void *view, void *gfx)
+{
+    const core_sample_marks_t *f;
+    const core_sample_overdraw_t *o;
+    int32_t *w = (int32_t *)((char *)view + WIDGET), sta, end, start, stop, frames;
+    if (!*(int32_t *)((char *)view + VIEW_WAVE)) {
+        SAMPLE_DRAW(view, gfx);
+        return;
+    }
+    for (f = core_sample_marks; *f; f++)
+        if ((*f)(view, &start, &stop, &frames) == 1)
+            break;
+    if (*f) {
+        sta = w[W_STA];
+        end = w[W_END];
+        w[W_STA] = marks_col(start, frames, w[W_SCALE]);
+        w[W_END] = stop == start ? w[W_STA] : marks_col(stop, frames, w[W_SCALE]);
+        SAMPLE_DRAW(view, gfx);
+        w[W_STA] = sta;                 /* stock's again: its setters compare against them */
+        w[W_END] = end;
+    } else
+        SAMPLE_DRAW(view, gfx);
+    /* the mods' own drawing over page 2, inside the view's draw: under any
+     * popup or overlay drawn after it, as stock's page content is */
+    for (o = core_sample_overdraw; *o; o++)
+        (*o)(view, gfx);
 }

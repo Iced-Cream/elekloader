@@ -2,19 +2,21 @@
 /* smpl-machines: SMPL machines on the Analog Rytm MKII (README.md;
  * analog-rytm-mk2/smpl.h for the mods that add them).
  *
- *   - which machine a sound runs: the field smpl_choice (0 AUTO, 1 stock,
- *     2 + id a machine), the SRC machine's bind, the voice. The render reads
+ *   - which machine a sound runs: the field smpl_choice (0 DEFAULT, stock's
+ *     sample layer; 1 + id a machine), the SRC machine's bind, the voice. The render reads
  *     it from the sound the audio side last put on each track (gate.s, at
  *     0x4011f60a: the kit's sound, or a sound lock's pool sound), and the UI
  *     from the current kit's sounds, cached each UI tick (smpl_tick);
  *   - the SMPL page: core_page_fns for stock's pages 4 and 5 (the title),
  *     core_knob_faces for records 39..46 (label, name, look, range), and
  *     core_params' text for them (the value);
- *   - the choice: a SMPL MACHINE row under MACHINE in the sound setup menu
+ *   - the choice: a SMPL MACH row under MACHINE in the sound setup menu
  *     (core's core_sound_rows);
- *   - the render (gate.s, the call of the sample layer's trig intake): a
- *     voice whose track runs a machine starts no sample and stops any it
- *     plays, and the machine's engine gets the words. */
+ *   - the render (gate.s, the call of the sample layer's trig intake): the
+ *     machine's engine gets the words, and a voice whose track runs a
+ *     machine starts no sample and stops any it plays, unless the machine
+ *     sets SMPL_STOCK_PLAY: then stock's sample layer plays as it would,
+ *     unless the engine drops the block's trig (smpl_trig_drop). */
 #include <stdint.h>
 #include "analog-rytm-mk2/pages.h"
 #include "analog-rytm-mk2/store.h"
@@ -25,10 +27,9 @@
 
 #define FIRST_REC 39                    /* the SMPL page's records: sound indices 17..24 */
 #define LAST_REC 46
-#define MAX_MACHINES 30                 /* the pool's ids: 0..29 (choice 2..31) */
-#define CHOICE_AUTO 0
-#define CHOICE_STOCK 1
-#define CHOICE_FIRST 2
+#define MAX_MACHINES 30                 /* the pool's ids: 0..29 (choice 1..30) */
+#define CHOICE_DEFAULT 0                /* stock's sample layer */
+#define CHOICE_FIRST 1
 #define SOUND_SIZE 152                  /* a live sound */
 #define SOUND_MACHINE 104               /* its SRC machine, a byte */
 #define KIT_SOUNDS 42                   /* a live kit's first sound */
@@ -58,6 +59,7 @@ static int own_c(const struct smpl_machine *m)
 }
 
 extern const struct smpl_machine *const smpl_machines[];   /* zero-terminated */
+extern const struct smpl_group *const smpl_groups[];       /* zero-terminated, by (order, mod id) */
 
 /* the voice each track plays on: BD SD RS CP BT LT MT HT CH OH CY CB */
 static const uint8_t track_voice[12] = {0, 2, 7, 7, 1, 3, 5, 5, 4, 4, 6, 6};
@@ -65,8 +67,11 @@ static const uint8_t track_voice[12] = {0, 2, 7, 7, 1, 3, 5, 5, 4, 4, 6, 6};
 static volatile uint8_t track_entry[12];         /* the table index + 1 each track runs; 0 stock */
 static const unsigned char *volatile applied[12]; /* the sound the audio side last put on each track */
 static int n_machines = -1;                       /* -1 until the first tick */
+static void build_art(void);
 static struct core_knob_face faces[MAX_MACHINES][8];
 static struct core_page pages[MAX_MACHINES];
+static uint8_t list_order[MAX_MACHINES];          /* table indices in the list's order */
+static const struct smpl_group *group_of[MAX_MACHINES];  /* each machine's winning declaration, or 0 */
 
 static int count_machines(void)
 {
@@ -127,12 +132,7 @@ static const struct smpl_machine *machine_of(const unsigned char *s, int track)
     if ((m = bound(src, SMPL_REQUIRED)) != 0)
         return fits(m, track) ? m : 0;
     c = core_store_get(STORE(smpl_choice), (void *)s, 0);
-    if (c == CHOICE_AUTO)
-        m = bound(src, SMPL_DEFAULT);
-    else if (c == CHOICE_STOCK)
-        m = 0;
-    else
-        m = by_id((int)c - CHOICE_FIRST);
+    m = c == CHOICE_DEFAULT ? 0 : by_id((int)c - CHOICE_FIRST);
     return fits(m, track) ? m : 0;
 }
 
@@ -163,10 +163,101 @@ static int misdrawn(int32_t id, const struct smpl_knob *n)
     return n->min < n->max && (n->min != r[0] || n->max != r[1]);
 }
 
+static int same(const char *a, const char *b)
+{
+    while (*a && *a == *b)
+        a++, b++;
+    return *a == *b;
+}
+
+static const char *group_name(const struct smpl_machine *m)
+{
+    return m->group && m->group[0] ? m->group : 0;
+}
+
+/* the lowest machine id in m's group (m's own id with none): the groups'
+ * order in the list */
+static int group_key(const struct smpl_machine *m)
+{
+    const char *g = group_name(m);
+    int i, k = m->id;
+    if (!g)
+        return 0x7fffffff;              /* no group: after every group */
+    for (i = 0; i < n_machines; i++) {
+        const char *h = group_name(smpl_machines[i]);
+        if (h && same(g, h) && smpl_machines[i]->id < k)
+            k = smpl_machines[i]->id;
+    }
+    return k;
+}
+
+/* the list's order: by group key, then machine id (an insertion sort, n <= 30);
+ * each machine's group declaration: the first of its name in smpl_groups,
+ * which the linker sorts by order, then mod id */
+static void order_machines(void)
+{
+    int keys[MAX_MACHINES], i, j;
+    for (i = 0; i < n_machines; i++) {
+        const char *g = group_name(smpl_machines[i]);
+        keys[i] = group_key(smpl_machines[i]);
+        group_of[i] = 0;
+        for (j = 0; g && smpl_groups[j]; j++)
+            if (smpl_groups[j]->name && same(g, smpl_groups[j]->name)) {
+                group_of[i] = smpl_groups[j];
+                break;
+            }
+    }
+    for (i = 0; i < n_machines; i++) {
+        int x = i;
+        for (j = i; j > 0; j--) {
+            int y = list_order[j - 1];
+            if (keys[y] < keys[x] || (keys[y] == keys[x] && smpl_machines[y]->id < smpl_machines[x]->id))
+                break;
+            list_order[j] = (uint8_t)y;
+        }
+        list_order[j] = (uint8_t)x;
+    }
+}
+
+/* stock's UI records (core-ar2 looks.c): 84 bytes an id. A knob's turn
+ * profile is its UI record's +4, +8 and +0x10 (the profile block's
+ * pointer), read by stock's turn handler 0x40039f3c through uirec(id) */
+#define UIREC(id) ((const uint8_t *)(0x419a4888 + 84 * (id)))
+#define UIREC_SIZE 84
+#define UI_POOL 32
+static uint32_t ui_pool[UI_POOL][UIREC_SIZE / 4];
+static int ui_used;
+
+/* a UI record drawn as look's and turning as turn's */
+static const void *ui_made(int32_t look, int32_t turn)
+{
+    uint8_t *u;
+    const uint8_t *t = UIREC(turn);
+    int b;
+    if (ui_used >= UI_POOL)
+        return 0;
+    u = (uint8_t *)ui_pool[ui_used++];
+    for (b = 0; b < UIREC_SIZE; b++)
+        u[b] = UIREC(look)[b];
+    for (b = 4; b < 12; b++)            /* +4, +8 */
+        u[b] = t[b];
+    for (b = 0x10; b < 0x14; b++)       /* +0x10: the profile block */
+        u[b] = t[b];
+    return u;
+}
+
+/* a knob as stock's under it: no text, look or range of its own */
+static int inherited(const struct smpl_knob *n)
+{
+    return n->label && !n->text && !n->look && !(n->min < n->max);
+}
+
 static void build(void)
 {
     int i, k;
     n_machines = count_machines();
+    order_machines();
+    build_art();
     for (i = 0; i < n_machines; i++) {
         const struct smpl_machine *m = smpl_machines[i];
         pages[i].page = STOCK_PAGE_SAMPLE;
@@ -174,7 +265,9 @@ static void build(void)
         for (k = 0; k < 8; k++) {
             const struct smpl_knob *n = &m->knobs[k];
             struct core_knob_face *f = &faces[i][k];
-            pages[i].ids[k] = !n->label ? 0 : k == KNOB_C && own_c(m) ? KNOB_C_ID : FIRST_REC + k;  /* 0: an empty cell */
+            /* SMPL_STOCK_ORDER: knob C shows BR's record and knob D SMP's, as stock's page */
+            int at = (m->flags & SMPL_STOCK_ORDER) && (k == KNOB_C || k == KNOB_C + 1) ? (KNOB_C + KNOB_C + 1) - k : k;
+            pages[i].ids[at] = !n->label ? 0 : k == KNOB_C && own_c(m) ? KNOB_C_ID : FIRST_REC + k;  /* 0: an empty cell */
             f->label = n->label ? n->label : "";
             f->name = n->name ? n->name : f->label;
             f->look = n->look || (k == KNOB_C && own_c(m)) || !misdrawn(FIRST_REC + k, n) ? n->look : PLAIN_DIAL;
@@ -182,6 +275,17 @@ static void build(void)
             f->min = n->min;
             f->max = n->max;
             f->def = n->def;
+            /* TUN with nothing of its own draws as stock's: the record's
+             * own look on the stored 40..88, short of both ends with a
+             * dotted needle at 0, as stock's SMPL TUN (GS31 emulator check) */
+            if (k == KNOB_C && own_c(m))
+                continue;
+            {
+                int32_t turn = m->turn && m->turn[k] ? m->turn[k] : FIRST_REC + k;
+                int32_t look = f->look ? f->look : FIRST_REC + k;
+                if (look != turn)       /* drawn as another id: turns as its own record (or turn's) */
+                    f->ui = ui_made(look, turn);
+            }
         }
     }
 }
@@ -227,11 +331,57 @@ const struct smpl_machine *smpl_track_machine(int32_t track)
     return e > 0 && e <= n_machines ? smpl_machines[e - 1] : 0;
 }
 
+/* the voices whose trig a stock-play machine's engine dropped this block
+ * (smpl_trig_drop); only smpl_gate's loop reads and clears it */
+static uint32_t trig_drop;
+
+void smpl_trig_drop(int32_t voice)
+{
+    if ((uint32_t)voice < 8)
+        trig_drop |= 1u << voice;
+}
+
+/* the voices whose sample a stock-play machine's engine starts again this
+ * block (smpl_sample_restart) */
+static uint32_t restart;
+
+void smpl_sample_restart(int32_t voice)
+{
+    if ((uint32_t)voice < 8)
+        restart |= 1u << voice;
+}
+
+/* a knob's word without stock's smoother's lag (smpl_machine.unsmoothed;
+ * CC-stepping findings, decided 2026-12-06): stock moves each parameter
+ * word 3% a block towards its target (0x40120d08), then adds slide, scene,
+ * routes, performance and the LFO into the engine word in place. The
+ * target plus what was added after the smoother: T + (E - s), s the
+ * smoother's own rounded output. Under an active scene that holds the
+ * parameter the engine word alone (stock ignores the CC there). */
+#define P_TARGET(n) (*(const volatile int16_t *)(0x8000e57c + 2 * (n)))
+#define P_STATE(n) (*(const volatile int32_t *)(0x8000ee84 + 4 * (n)))
+#define SCENE_ON (*(const volatile uint32_t *)0x8000fce8)
+#define SCENE_PARAMS ((const volatile int16_t *)0x8000ecac)   /* 48 parameter numbers */
+
+static int16_t unsmoothed(unsigned t, int k)
+{
+    int n = 26 + 42 * (int)t + 17 + k, i;
+    int32_t e = WORDS(t)[17 + k], v;
+    if (SCENE_ON)
+        for (i = 0; i < 48; i++)
+            if (SCENE_PARAMS[i] == n)
+                return (int16_t)e;
+    v = P_TARGET(n) + e - (int16_t)((P_STATE(n) + 0x8000) >> 16);
+    return (int16_t)(v < 0 ? 0 : v > 0x7fff ? 0x7fff : v);
+}
+
 /* gate.s, at the render's call of the sample layer's trig intake: masks[0]
  * the voices that start a sample this block, masks[1] those that stop */
 void smpl_gate(uint32_t *masks)
 {
     int v;
+    trig_drop = 0;
+    restart = 0;
     for (v = 0; v < 8; v++) {
         unsigned t = OWNERS[v];
         int e = t < 12 ? entry_now(t) : 0;
@@ -243,10 +393,15 @@ void smpl_gate(uint32_t *masks)
             int16_t w[8];
             int k, c;
             for (k = 0; k < 8; k++)
-                w[k] = WORDS(t)[17 + k];
+                w[k] = m->unsmoothed & (1u << k) ? unsmoothed(t, k) : WORDS(t)[17 + k];
             if (own_c(m) && (c = core_param_value((int)t, smpl_knob_c.field)) != CORE_PARAM_NONE)
                 w[KNOB_C] = (int16_t)c;
             m->engine(v, (int32_t)t, w, (int32_t)(masks[0] >> v & 1));
+        }
+        if ((m->flags & SMPL_STOCK_PLAY) && !(trig_drop & (1u << v))) {
+            if (restart & (1u << v))
+                masks[0] |= 1u << v;    /* the sample layer starts again from the span */
+            continue;                   /* stock's sample layer plays, steered by the engine */
         }
         masks[0] &= ~(1u << v);
         masks[1] |= 1u << v;
@@ -290,7 +445,22 @@ const struct core_knob_face *smpl_face(int32_t id, void *sound)
     if (own && !own_c(m))
         return 0;
     i = index_of(m);
-    return i < 0 ? 0 : &faces[i][id - FIRST_REC];
+    if (i < 0)
+        return 0;
+    if (m->range) {                     /* (unreleased) the machine's range for this sound */
+        static struct core_knob_face ranged;
+        int32_t lo, hi;
+        const void *s = sound ? sound : core_current_sound_item();
+        if (s && m->range(id - FIRST_REC, s, &lo, &hi) && lo < hi) {
+            ranged = faces[i][id - FIRST_REC];
+            ranged.min = lo;
+            ranged.max = hi;
+            if (ranged.def < lo || ranged.def > hi)
+                ranged.def = ranged.def < lo ? lo : hi;
+            return &ranged;
+        }
+    }
+    return &faces[i][id - FIRST_REC];
 }
 
 const struct core_knob_faces smpl_faces = {FIRST_REC, LAST_REC, smpl_face};
@@ -324,6 +494,8 @@ int smpl_text(struct core_text *t)
     k = &m->knobs[n];
     if (!k->label)
         t->buf[0] = 0;
+    else if (inherited(k) && t->id != KNOB_C_ID)
+        return CORE_TEXT_PASS;          /* stock's text (TUN +-24, FIN -64..+63) */
     else if (k->text)
         k->text(t->buf, t->value);
     else
@@ -331,7 +503,34 @@ int smpl_text(struct core_text *t)
     return CORE_TEXT_DONE;
 }
 
-const struct core_param smpl_params = {FIRST_REC, LAST_REC, 0, 0, smpl_text};
+/* a turn of a knob whose stored value lies outside the machine's range for
+ * the sound (smpl.h, range): the value snaps to the nearer end and the turn
+ * stops there. Stock's turn clamps only a value turned past the end it moves
+ * towards, so a stored +12 in -8..+8 turned down moved on from +12 (GS31
+ * emulator check). In range, the turn is stock's. */
+#define SOUND_WORD_AT(s, i) (*(const int16_t *)((const unsigned char *)(s) + 0x14 + 2 * (i)))
+static int snap_delta(void *view, int32_t id, int32_t delta, int32_t func)
+{
+    const struct smpl_machine *m;
+    unsigned char *s = core_current_sound_item();
+    int t = core_current_track(), k = id - FIRST_REC;
+    int32_t lo, hi, v;
+    (void)view;
+    (void)delta;
+    (void)func;
+    if (id < FIRST_REC || id > LAST_REC || !s || t < 0 || t >= 12)
+        return 0;
+    m = machine_of(s, t);
+    if (!m || !m->range || !m->range(k, s, &lo, &hi) || lo >= hi)
+        return 0;
+    v = SOUND_WORD_AT(s, 17 + k);
+    if (v >= lo && v <= hi)
+        return 0;
+    core_param_set(t, 17 + k, v < lo ? lo : hi, 0);
+    return 1;
+}
+
+const struct core_param smpl_params = {FIRST_REC, LAST_REC, 0, snap_delta, smpl_text};
 
 /* knob C's own value (smpl-knob-c's core_params entry): the current
  * sound's field, in the machine's range */
@@ -374,23 +573,31 @@ int smpl_c_delta(void *view, int32_t id, int32_t delta, int32_t func)
     return 1;
 }
 
-/* ---- the choice: AUTO, STOCK, then the machines the voice may run ------ */
+/* ---- the choice: DEFAULT, then the machines the voice may run --------- */
 
-/* the next choice from c by dir (+1 / -1) the track may take, or c */
+/* the choice at place p of the list's order (0 DEFAULT, then list_order) */
+static unsigned choice_at(int p)
+{
+    return p == 0 ? CHOICE_DEFAULT : CHOICE_FIRST + (unsigned)smpl_machines[list_order[p - 1]]->id;
+}
+
+static int offered_at(int p, int track)
+{
+    return p == 0 || offered(smpl_machines[list_order[p - 1]], track);
+}
+
+/* the next choice from c by dir (+1 / -1), in the list's order, the track
+ * may take, or c; a choice not in the list steps from DEFAULT */
 static unsigned step_choice(unsigned c, int dir, int track)
 {
-    unsigned n = c;
-    for (;;) {
-        const struct smpl_machine *m;
-        if (dir > 0 ? n >= CHOICE_FIRST + MAX_MACHINES - 1 : n == 0)
-            return c;
-        n += dir;
-        if (n < CHOICE_FIRST)
-            return n;
-        m = by_id((int)n - CHOICE_FIRST);
-        if (offered(m, track))
-            return n;
-    }
+    int p, at = 0;
+    for (p = 1; p <= n_machines; p++)
+        if (choice_at(p) == c)
+            at = p;
+    for (p = at + dir; p >= 0 && p <= n_machines; p += dir)
+        if (offered_at(p, track))
+            return choice_at(p);
+    return c;
 }
 
 /* what the sound setup menu shows for the current sound */
@@ -404,12 +611,8 @@ static const char *choice_name(void)
     if ((m = bound((signed char)s[SOUND_MACHINE], SMPL_REQUIRED)) != 0)
         return m->name;
     c = core_store_get(STORE(smpl_choice), s, 0);
-    if (c == CHOICE_AUTO) {
-        m = bound((signed char)s[SOUND_MACHINE], SMPL_DEFAULT);
-        return m && fits(m, core_current_track()) ? m->name : "AUTO";
-    }
-    if (c == CHOICE_STOCK)
-        return "STOCK";
+    if (c == CHOICE_DEFAULT)
+        return "DEFAULT";
     m = by_id((int)c - CHOICE_FIRST);
     return m ? m->name : "----";
 }
@@ -538,7 +741,7 @@ struct functor {
 #define FMT_S ((const char *)0x402413d4)                             /* "%s" */
 
 extern char smpl_row_label_s[];                                     /* gate.s */
-const char smpl_row_text[] = "SMPL MACHINE";                       /* the row's label */
+const char smpl_row_text[] = "SMPL MACH";     /* the row's label: short, so a name up to about 10 letters fits beside it */
 
 static void row_draw(void *f, void *row, void *ctx, int32_t x, int32_t y)
 {
@@ -582,8 +785,9 @@ void *smpl_menu_row(void *view)
 /* ---- the machine list: TRK + SMPL ---------------------------------------
  * Stock's MachineListView (the SRC page's list), built as the SRC page
  * builds it (0x400d3f1c), with its rows replaced by the choices this track
- * offers: AUTO, STOCK and the machines that fit it, each row's id its
- * choice. UP/DOWN step the choice (the view's step callback, as stock's
+ * offers: DEFAULT, then the machines that fit it in the list's order (by
+ * group, then id; order_machines), with a divider row (id -1, as stock's)
+ * at each change of run; each row's id maps to its choice (row_ids). UP/DOWN step the choice (the view's step callback, as stock's
  * steps the SRC machine), YES keeps it, NO puts the first one back (the
  * view's revert callback), and stock's own listeners close it when the
  * track changes. */
@@ -617,12 +821,118 @@ static uint32_t list_ctrl;              /* a weak hold on the open list */
 static int trk_down, smpl_taken;
 static char list_text[16];
 
+/* ---- the list's rows: ids, art -----------------------------------------
+ * Stock's paint (0x400dec98) calls a row's draw functor only when the
+ * group of its id (GROUP, stock's machine groups) differs from the row
+ * before's, as it draws a group's icon once, on its first row. So the rows
+ * take ids whose groups differ row to row (row_ids), and the draw functor
+ * (art_draw) decides itself which row gets its group's icon: the first row
+ * of a group, and the top row (as stock's, when the list is scrolled). An
+ * id maps back to its choice (id_choice). The icons are stock's kind of
+ * bitmap (BITMAP_INIT), built once (build_art). */
+#ifndef GROUP                           /* (a host test gives its own) */
+#define GROUP ((uint32_t (*)(int32_t))0x400df664)    /* stock's group of a machine id, a byte; 0 past 0x21 */
+#endif
+#define LAST_STOCK_ID 0x21
+#define SPARE_ID 0x40                   /* ids past every stock group: group 0 */
+#define MAX_ROWS (1 + MAX_MACHINES)
+#define MAX_IDS (SPARE_ID + MAX_ROWS)
+#define BITMAP_INIT ((void (*)(void *, int32_t, int32_t, const uint32_t *, const uint32_t *))0x4006fa2e)
+#define BLIT ((void (*)(void *, void *, int32_t, int32_t, int32_t))0x400716e0)
+#define BITMAP_SIZE 0x40                /* stock's object: +4 w, +8 h, +0xc stride, +0x10 data, +0x14 mask */
+#define ART_W 13
+#define ART_H 12
+#define DIVIDER_ID (-1)                 /* stock's divider row: an empty label; the paint draws the line */
+#define TOP_ROW_Y 43                    /* the y the paint gives the top row's draw (B 48, less 5) */
+
+static uint32_t bitmaps[MAX_MACHINES][BITMAP_SIZE / 4];
+static uint32_t art_masks[MAX_MACHINES][ART_W];
+static int8_t art_k[MAX_MACHINES];        /* each icon's drop: centred on the row as stock's, ceil((h - 5) / 2) */
+static int8_t art_of[MAX_MACHINES];      /* each machine's group icon (bitmaps), or -1 */
+static int8_t id_choice[MAX_IDS];        /* a row id's choice, or -1 */
+static int8_t choice_id[CHOICE_FIRST + MAX_MACHINES];  /* a choice's row id, or -1 */
+static int8_t id_art[MAX_IDS];           /* the icon a row id draws (its group's), or -1 */
+static uint8_t id_first[MAX_IDS];        /* 1: the row starts its group's run */
+
+/* each declared group's icon as a stock bitmap, once (build) */
+static void build_art(void)
+{
+    int i, j, n = 0;
+    for (i = 0; i < n_machines; i++) {
+        const struct smpl_art *a = group_of[i] ? group_of[i]->art : 0;
+        art_of[i] = -1;
+        if (!a || !a->cols || !a->width || !a->height || a->width > ART_W || a->height > ART_H)
+            continue;
+        for (j = 0; j < i; j++)         /* a group's machines share it */
+            if (art_of[j] >= 0 && group_of[j] == group_of[i]) {
+                art_of[i] = art_of[j];
+                break;
+            }
+        if (art_of[i] >= 0)
+            continue;
+        for (j = 0; j < a->width; j++)
+            art_masks[n][j] = 0xffffffffu << (32 - a->height);
+        BITMAP_INIT(bitmaps[n], a->width, a->height, a->cols, art_masks[n]);
+        art_k[n] = (int8_t)(a->height >= 5 ? (a->height - 4) / 2 : -((5 - a->height) / 2));
+        art_of[i] = (int8_t)n++;
+    }
+}
+
+/* the ids for the list's choices, in order: each row's id's group differs
+ * from the row before's, so the paint calls every row's draw; stock ids
+ * (their groups nonzero) first, the group with the most ids left first,
+ * then spare ids (group 0) where none fits */
+static void row_ids(const unsigned *choices, int n)
+{
+    uint8_t group[LAST_STOCK_ID + 1];   /* each stock id's group; 0 once taken */
+    int r, i, prev = 0, spare = SPARE_ID;
+    for (i = 0; i < MAX_IDS; i++)
+        id_choice[i] = -1, id_art[i] = -1, id_first[i] = 0;
+    for (i = 0; i < CHOICE_FIRST + MAX_MACHINES; i++)
+        choice_id[i] = -1;
+    for (i = 0; i <= LAST_STOCK_ID; i++)
+        group[i] = (uint8_t)GROUP(i);
+    for (r = 0; r < n; r++) {
+        int best = -1, best_left = 0, id, j;
+        for (i = 0; i <= LAST_STOCK_ID; i++) {
+            int left = 0;
+            if (!group[i] || group[i] == prev)
+                continue;
+            for (j = 0; j <= LAST_STOCK_ID; j++)
+                left += group[j] == group[i];
+            if (left > best_left)
+                best = i, best_left = left;
+        }
+        if (best >= 0) {
+            id = best;
+            prev = group[best];
+            group[best] = 0;
+        } else {
+            id = spare++;               /* group 0: drawn only after a nonzero one */
+            prev = 0;
+        }
+        id_choice[id] = (int8_t)choices[r];
+        choice_id[choices[r]] = (int8_t)id;
+    }
+}
+
+/* the row's draw functor: its group's icon on the group's first row and on
+ * the top row, where stock draws its groups' (x 59, centred on the row) */
+static void art_draw(void *f, void *row, void *surface, int32_t x, int32_t y)
+{
+    int id = ROW_ID(row), b;
+    (void)f;
+    if (id < 0 || id >= MAX_IDS || (b = id_art[id]) < 0 || (!id_first[id] && y != TOP_ROW_Y))
+        return;
+    BLIT(surface, bitmaps[b], x, y - art_k[b], 0);
+}
+
 /* the row's label: its choice, padded as stock pads machine names */
 uint32_t smpl_list_label(const void *row)
 {
-    int c = ROW_ID(row), i = 0;
+    int id = ROW_ID(row), c = id >= 0 && id < MAX_IDS ? id_choice[id] : -1, i = 0;
     const struct smpl_machine *m;
-    const char *s = c == CHOICE_AUTO ? "AUTO" : c == CHOICE_STOCK ? "STOCK"
+    const char *s = c < 0 ? "" : c == CHOICE_DEFAULT ? "DEFAULT"
                   : (m = by_id(c - CHOICE_FIRST)) != 0 ? m->name : "----";
     while (i < 15 && s[i]) {
         list_text[i] = s[i];
@@ -645,7 +955,7 @@ static void list_step(void *f, int32_t dir)
     c = core_store_get(STORE(smpl_choice), s, 0);
     c = step_choice(c, dir > 0 ? 1 : -1, t);
     choice_set(s, t, c);
-    LIST_SELECT(list_view, (int32_t)c);
+    LIST_SELECT(list_view, choice_id[c]);
 }
 
 /* NO: the first choice back, and the knobs' words as they were */
@@ -654,9 +964,9 @@ static void list_revert(void *f, int32_t first)
     unsigned char *s = core_current_sound_item();
     int t = core_current_track(), k;
     (void)f;
-    if (!s || t < 0 || t >= 12 || first < 0 || first >= CHOICE_FIRST + MAX_MACHINES)
+    if (!s || t < 0 || t >= 12 || first < 0 || first >= MAX_IDS || id_choice[first] < 0)
         return;
-    core_store_set(STORE(smpl_choice), s, 0, (unsigned)first);
+    core_store_set(STORE(smpl_choice), s, 0, (unsigned)id_choice[first]);
     if (smpl_knob_c.id)
         core_store_set(smpl_knob_c.field, s, 0, list_c);
     for (k = 0; k < 8; k++)
@@ -664,14 +974,25 @@ static void list_revert(void *f, int32_t first)
             core_param_set(t, FIRST_INDEX + k, (uint16_t)list_words[k], 0);
 }
 
-static void list_add(void *model, int32_t c)
+/* two rows (table indices; -1 DEFAULT) are in one run: DEFAULT's own, a
+ * group's, or the machines in none */
+static int same_run(int i, int j)
+{
+    const char *a = i < 0 ? 0 : group_name(smpl_machines[i]), *b = j < 0 ? 0 : group_name(smpl_machines[j]);
+    if (i < 0 || j < 0)
+        return i < 0 && j < 0;
+    return a && b ? same(a, b) : !a && !b;
+}
+
+static void list_add(void *model, int32_t id)
 {
     struct functor label = {{0, 0}, (void *)0x400ee470, smpl_list_label_s};
+    struct functor draw = {{0, 0}, (void *)0x400ee4c2, (void *)art_draw};
     struct functor none = {{0, 0}, 0, 0};
     uint32_t row = NEW(0x54);
     if (!row)
         return;
-    ROW_INIT((void *)row, &label, &none, &none, &none, c, 8);
+    ROW_INIT((void *)row, &label, &none, id == DIVIDER_ID ? &none : &draw, &none, id, 8);
     MODEL_ADD(model, row);
 }
 
@@ -683,17 +1004,31 @@ static void list_open(void)
     uint32_t view, ctrl, sp[2];
     struct functor step = {{0, 0}, EMPTY_FN_MANAGER, (void *)list_step};
     struct functor revert = {{0, 0}, EMPTY_FN_MANAGER, (void *)list_revert};
+    unsigned choices[MAX_ROWS];
+    int n = 0, sel;
     if (!s || t < 0 || t >= 12 || n_machines <= 0)
         return;
     if (list_ctrl && WP_ALIVE(&list_ctrl))
         return;                                     /* open already */
     c = core_store_get(STORE(smpl_choice), s, 0);
+    for (k = 0; k <= n_machines; k++)
+        if (offered_at(k, t))
+            choices[n++] = choice_at(k);
+    row_ids(choices, n);
+    for (k = 0; k < n; k++) {                       /* the icon, and which row starts its run */
+        int id = choice_id[choices[k]], i = choices[k] == CHOICE_DEFAULT ? -1
+                 : index_of(by_id((int)choices[k] - CHOICE_FIRST));
+        int pi = k ? (choices[k - 1] == CHOICE_DEFAULT ? -1 : index_of(by_id((int)choices[k - 1] - CHOICE_FIRST))) : -2;
+        id_art[id] = i >= 0 ? art_of[i] : -1;
+        id_first[id] = pi == -2 || !same_run(i, pi);
+    }
+    sel = c < CHOICE_FIRST + MAX_MACHINES && choice_id[c] >= 0 ? choice_id[c] : choice_id[CHOICE_DEFAULT];
     for (k = 0; k < 8; k++)
         list_words[k] = SOUND_WORD(s, FIRST_INDEX + k);
     list_c = smpl_knob_c.id ? core_store_get(smpl_knob_c.field, s, 0) : 0;
     if (!(view = NEW(LIST_SIZE)))
         return;
-    LIST_CTOR((void *)view, t, (int32_t)c, 0, 0, 0, 0, 0x46, 0x3a, 1);
+    LIST_CTOR((void *)view, t, sel, 0, 0, 0, 0, 0x46, 0x3a, 1);
     if (!(ctrl = NEW(16))) {
         /* the view stays: freeing it needs its own destructor; it is not
          * pushed, so nothing draws it */
@@ -708,13 +1043,13 @@ static void list_open(void)
     list_ctrl = ctrl;
     list_view = (void *)view;
     MODEL_CLEAR((char *)view + 0x4c);
-    list_add((char *)view + 0x4c, CHOICE_AUTO);
-    list_add((char *)view + 0x4c, CHOICE_STOCK);
-    for (k = 0; k < MAX_MACHINES; k++) {
-        if (offered(by_id(k), t))
-            list_add((char *)view + 0x4c, CHOICE_FIRST + k);
+    for (k = 0; k < n; k++) {
+        int id = choice_id[choices[k]];
+        if (k && id_first[id])
+            list_add((char *)view + 0x4c, DIVIDER_ID);  /* stock's dotted line, at each group change */
+        list_add((char *)view + 0x4c, id);
     }
-    LIST_SELECT((void *)view, (int32_t)c);
+    LIST_SELECT((void *)view, sel);
     LIST_ON_STEP((void *)view, &step);
     LIST_ON_REVERT((void *)view, &revert);
     sp[0] = view;
