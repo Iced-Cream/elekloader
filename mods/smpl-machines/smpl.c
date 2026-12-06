@@ -232,7 +232,9 @@ static void build(void)
         for (k = 0; k < 8; k++) {
             const struct smpl_knob *n = &m->knobs[k];
             struct core_knob_face *f = &faces[i][k];
-            pages[i].ids[k] = !n->label ? 0 : k == KNOB_C && own_c(m) ? KNOB_C_ID : FIRST_REC + k;  /* 0: an empty cell */
+            /* SMPL_STOCK_ORDER: knob C shows BR's record and knob D SMP's, as stock's page */
+            int at = (m->flags & SMPL_STOCK_ORDER) && (k == KNOB_C || k == KNOB_C + 1) ? (KNOB_C + KNOB_C + 1) - k : k;
+            pages[i].ids[at] = !n->label ? 0 : k == KNOB_C && own_c(m) ? KNOB_C_ID : FIRST_REC + k;  /* 0: an empty cell */
             f->label = n->label ? n->label : "";
             f->name = n->name ? n->name : f->label;
             f->look = n->look || (k == KNOB_C && own_c(m)) || !misdrawn(FIRST_REC + k, n) ? n->look : PLAIN_DIAL;
