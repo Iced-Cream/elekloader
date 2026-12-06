@@ -219,6 +219,41 @@ static void order_machines(void)
     }
 }
 
+/* stock's UI records (core-ar2 looks.c): 84 bytes an id. A knob's turn
+ * profile is its UI record's +4, +8 and +0x10 (the profile block's
+ * pointer), read by stock's turn handler 0x40039f3c through uirec(id) */
+#define UIREC(id) ((const uint8_t *)(0x419a4888 + 84 * (id)))
+#define UIREC_SIZE 84
+#define TUN_REC 39                      /* TUN: 40..88 stored, drawn and shown as +-24 */
+#define FIN_REC 40                      /* FIN: stock's bipolar dial on 0..127 */
+#define UI_POOL 32
+static uint32_t ui_pool[UI_POOL][UIREC_SIZE / 4];
+static int ui_used;
+
+/* a UI record drawn as look's and turning as turn's */
+static const void *ui_made(int32_t look, int32_t turn)
+{
+    uint8_t *u;
+    const uint8_t *t = UIREC(turn);
+    int b;
+    if (ui_used >= UI_POOL)
+        return 0;
+    u = (uint8_t *)ui_pool[ui_used++];
+    for (b = 0; b < UIREC_SIZE; b++)
+        u[b] = UIREC(look)[b];
+    for (b = 4; b < 12; b++)            /* +4, +8 */
+        u[b] = t[b];
+    for (b = 0x10; b < 0x14; b++)       /* +0x10: the profile block */
+        u[b] = t[b];
+    return u;
+}
+
+/* a knob as stock's under it: no text, look or range of its own */
+static int inherited(const struct smpl_knob *n)
+{
+    return n->label && !n->text && !n->look && !(n->min < n->max);
+}
+
 static void build(void)
 {
     int i, k;
@@ -242,6 +277,24 @@ static void build(void)
             f->min = n->min;
             f->max = n->max;
             f->def = n->def;
+            if (FIRST_REC + k == TUN_REC && inherited(n)) {
+                /* TUN as stock draws it: core's page hands the look the
+                 * stored 40..88, which TUN's own dial draws short of
+                 * both ends; FIN's bipolar dial with TUN's range spans it */
+                const int32_t *r = RECORD_RANGE(TUN_REC);
+                f->look = FIN_REC;
+                f->min = r[0];
+                f->max = r[1];
+                f->def = r[2];
+            }
+            if (k == KNOB_C && own_c(m))
+                continue;
+            {
+                int32_t turn = m->turn && m->turn[k] ? m->turn[k] : FIRST_REC + k;
+                int32_t look = f->look ? f->look : FIRST_REC + k;
+                if (look != turn)       /* drawn as another id: turns as its own record (or turn's) */
+                    f->ui = ui_made(look, turn);
+            }
         }
     }
 }
@@ -412,6 +465,8 @@ int smpl_text(struct core_text *t)
     k = &m->knobs[n];
     if (!k->label)
         t->buf[0] = 0;
+    else if (inherited(k) && t->id != KNOB_C_ID)
+        return CORE_TEXT_PASS;          /* stock's text (TUN +-24, FIN -64..+63) */
     else if (k->text)
         k->text(t->buf, t->value);
     else
