@@ -107,6 +107,13 @@ struct smpl_machine {
      * 0 or no table: the knob's own record's, also under another look.
      * Last, after range. */
     const uint16_t *turn;
+    /* (unreleased) bit k: the engine gets knob k's word without stock's
+     * parameter smoothing lag (about 170 ms to settle after a jump), its
+     * target with the slide, routes, performance and LFO added as stock
+     * adds them (a scene that holds it: stock's word). For knobs that pick
+     * things (a slot, a slice), where the in-between values the smoother
+     * passes through would be heard. Last, after turn. */
+    uint8_t unsmoothed;
 };
 
 /* (unreleased) a group of machines in the list TRK + SMPL opens, declared in
