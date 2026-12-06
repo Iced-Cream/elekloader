@@ -3242,6 +3242,16 @@ the version that carries them is set when they go upstream.
   inside them with LOP. Any task or the audio interrupt (a span per trig
   from `ev_voice_start`); one writer per track. A span stays until it is
   cleared.
+- **Live span changes** while the voice loops: `core_sample_span_set`
+  mid-note moves the span at once, and a position already past the new
+  end (or above the new top, backwards) goes to the loop point, so the
+  voice loops at once. `core_sample_span_next(track, start, end)` arms a
+  span for the next loop point, where the voice goes on from the new
+  start plus the overshoot (frame-exact when the new start is at least
+  141 frames before the old end, forward; else up to one block of the old
+  start's audio first); `core_sample_span_pending(track)` is 1 while one
+  is armed, and a set or clear drops it. Audio interrupt, one writer per
+  track. Read from the trace, not yet proven on a unit.
 - **`ev_sample_slot`**, `void f(int32_t slot, int32_t how)`: project slot
   1..127 holds another file (`CORE_SAMPLE_ASSIGNED`) or none
   (`CORE_SAMPLE_CLEARED`), from any path (SAMPLES menu, sound or kit load,
@@ -3276,6 +3286,14 @@ the version that carries them is set when they go upstream.
   `void *f(void *view)`, called as the menu is built at boot, after its
   MACHINE row, in order: return a row (stock's 0x54-byte menu item, as
   smpl-machines builds its SMPL MACH row) or 0. One entry a row.
+- **`core_sample_marks`**: a mod's own STA and END lines on the SMPL
+  page's waveform (page 2). An entry is
+  `int32_t f(void *view, int32_t *start, int32_t *end, int32_t *frames)`,
+  called as page 2 is drawn: answer 1 with frames of the slot and its
+  length, and stock's dotted STA and END lines are drawn there for that
+  draw (`end == start`: no END line; `start < 0`: neither), or 0 to pass.
+  The first entry that answers 1 wins; stock's playhead still follows the
+  voice.
 
 ### Text prompt (core-ar2, Analog Rytm MKII)
 

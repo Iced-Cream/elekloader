@@ -110,22 +110,136 @@ static void irq_restore(unsigned short sr)
 volatile uint8_t core_span_sel[TRACKS];
 volatile int32_t core_span_v[TRACKS][2][2];
 
-int32_t core_sample_span_set(int32_t track, int32_t start, int32_t end)
+/* a span core_sample_span_next armed, for the track's next loop point */
+static volatile uint8_t span_pend_on[TRACKS];
+static volatile int32_t span_pend[TRACKS][2];
+
+static void span_put(int32_t track, int32_t start, int32_t end)
 {
-    int b;
-    if ((uint32_t)track >= TRACKS || start < 0 || end < 0)
-        return -1;
-    b = core_span_sel[track] == 1;              /* the buffer not in use */
+    int b = core_span_sel[track] == 1;          /* the buffer not in use */
     core_span_v[track][b][0] = start;
     core_span_v[track][b][1] = end;
     core_span_sel[track] = (uint8_t)(b + 1);
+}
+
+int32_t core_sample_span_set(int32_t track, int32_t start, int32_t end)
+{
+    if ((uint32_t)track >= TRACKS || start < 0 || end < 0)
+        return -1;
+    span_pend_on[track] = 0;
+    span_put(track, start, end);
     return 0;
+}
+
+int32_t core_sample_span_next(int32_t track, int32_t start, int32_t end)
+{
+    if ((uint32_t)track >= TRACKS || start < 0 || end < 0)
+        return -1;
+    if (!core_span_sel[track]) {                /* no span yet: there is no loop to wait for */
+        span_put(track, start, end);
+        return 0;
+    }
+    span_pend_on[track] = 0;
+    span_pend[track][0] = start;
+    span_pend[track][1] = end;
+    span_pend_on[track] = 1;
+    return 0;
+}
+
+int32_t core_sample_span_pending(int32_t track)
+{
+    return (uint32_t)track < TRACKS && span_pend_on[track];
 }
 
 void core_sample_span_clear(int32_t track)
 {
-    if ((uint32_t)track < TRACKS)
+    if ((uint32_t)track < TRACKS) {
+        span_pend_on[track] = 0;
         core_span_sel[track] = 0;
+    }
+}
+
+/* the voice records of the sample layer (page2-playhead trace, 2.2) */
+#define VOICE_OF ((const volatile uint8_t *)0x4025a3a0)   /* track -> voice */
+#define VOICE_OWNER ((const volatile uint8_t *)0x40291138) /* voice -> track (stock's test) */
+#define VREC(v) ((volatile uint8_t *)(0x80005b30 + 0x5c * (v)))
+#define V_POS 4                         /* long: the position, an absolute frame of the slot */
+#define V_FRAMES 0x14                   /* long: the slot's frames */
+#define V_PLAYING 0x28
+#define V_CROSSING 0x29                 /* the last block split at the loop end */
+#define MIN_SPAN 0x8d                   /* stock keeps end at least this far past start */
+
+/* samples.s, the span site, in the audio interrupt with the track's span
+ * set: the span to answer (start in the high word, end in the low), after
+ * the moves a live change needs on the track's own voice, whose position
+ * and crossing flag still hold the end of its previous block:
+ *   - a span armed by core_sample_span_next takes over at the loop point:
+ *     on the block where stock wraps, the position is moved so that the
+ *     wrap lands on the new span's start plus the overshoot (forward), or
+ *     its end less it (backwards). Forward, while armed, the old span's
+ *     start is answered as the new one's when it lies 141 frames or more
+ *     before the old end, so the split block's second part already comes
+ *     from the new start, exact to the frame; else that part (at most one
+ *     block) is the old start's audio;
+ *   - an end moved below the position (forward), or the top moved below it
+ *     (backwards, which stock does not catch), puts the position on the
+ *     loop point, so stock's wrap loops at once.
+ * Static reading of the trace (page2-playhead trace, 3), not yet proven. */
+uint64_t core_span_answer(int32_t t)
+{
+    int s = core_span_sel[t];
+    int32_t start = core_span_v[t][s - 1][0], end = core_span_v[t][s - 1][1];
+    unsigned v = VOICE_OF[t];
+    volatile uint8_t *r;
+    int32_t pos, frames, top;
+    int cross;
+    if (v >= 8 || VOICE_OWNER[v] != (unsigned)t)
+        goto out;
+    r = VREC(v);
+    if (!r[V_PLAYING])
+        goto out;
+    pos = *(volatile int32_t *)(r + V_POS);
+    frames = *(volatile int32_t *)(r + V_FRAMES);
+    cross = r[V_CROSSING];
+    if (end >= start) {                         /* forward: [start, end) */
+        top = end < start + MIN_SPAN ? start + MIN_SPAN : end;
+        if (top > frames)
+            top = frames;
+        if (span_pend_on[t]) {
+            int32_t ns = span_pend[t][0], ne = span_pend[t][1];
+            if (cross && pos >= top) {          /* stock wraps in this block */
+                span_pend_on[t] = 0;
+                span_put(t, ns, ne);
+                if (ne >= ns)
+                    *(volatile int32_t *)(r + V_POS) = pos - top + ne;
+                start = ns;
+                end = ne;
+                goto out;
+            }
+            if (ne >= ns && ns <= top - MIN_SPAN)
+                start = ns;                     /* the split's second part from the new start */
+            goto out;
+        }
+        if (!cross && pos >= top)
+            *(volatile int32_t *)(r + V_POS) = top;     /* wraps to start at once */
+    } else {                                    /* backwards: [end, start], downwards */
+        if (span_pend_on[t]) {
+            int32_t ns = span_pend[t][0], ne = span_pend[t][1];
+            if (cross && pos < end) {
+                span_pend_on[t] = 0;
+                span_put(t, ns, ne);
+                if (ne < ns)
+                    *(volatile int32_t *)(r + V_POS) = pos - end + ne;
+                start = ns;
+                end = ne;
+            }
+            goto out;
+        }
+        if (pos > start || (!cross && pos < end))
+            *(volatile int32_t *)(r + V_POS) = end - 1;  /* wraps to the top at once */
+    }
+out:
+    return (uint64_t)(uint32_t)start << 32 | (uint32_t)end;
 }
 
 int32_t core_sample_span_get(int32_t track, int32_t *start, int32_t *end)
@@ -227,10 +341,11 @@ int32_t core_sample_slot_audio(int32_t slot, struct core_sample_audio *out)
 }
 
 /* the file name of a slot's file: the last part of the path its reference
- * resolves to (0x40080060, then 0x4007c640 with buffers of 0x100 bytes, as
- * stock's 0x400bcd6a); a reference that no longer resolves gives the name
+ * resolves to (0x40080060, then 0x4007c640, which copies a 0x114-byte
+ * entry record into its first buffer and the path into its 0x100-byte
+ * second, as stock's 0x400bcd6a gives them); a reference that no longer resolves gives the name
  * the slot was loaded with (0x4009cfea, 16 bytes, no NUL at 16) */
-static uint32_t node_entry[0x100 / 4];
+static uint32_t node_entry[0x114 / 4];   /* stock's record is 0x114 bytes, not 0x100 */
 static char node_path[0x100];
 
 int32_t core_sample_slot_name(int32_t slot, char *out, int32_t max)
@@ -586,4 +701,49 @@ void core_sound_rows_add(void (*add)(void *, void *), void *view)
     for (f = core_sound_rows; *f; f++)
         if ((row = (*f)(view)))
             add(view, row);
+}
+
+/* ============================ core_sample_marks =========================== */
+
+typedef int32_t (*core_sample_marks_t)(void *view, int32_t *start, int32_t *end, int32_t *frames);
+extern const core_sample_marks_t core_sample_marks[];
+
+#define SAMPLE_DRAW ((void (*)(void *, void *))0x400d2004)
+#define VIEW_WAVE 0x8c                  /* non-0: the waveform page (page 2) */
+#define WIDGET 0x190                    /* the waveform widget (0x4006cb16 draws it) */
+#define W_STA 1                         /* its words: STA's column */
+#define W_END 2                         /* END's; no END line when it equals STA's */
+#define W_SCALE 9                       /* +0x24: columns across (0x7b) */
+#define OFF (-0x1000)                   /* off the screen: the line routines clip it */
+
+static int32_t marks_col(int32_t frame, int32_t frames, int32_t scale)
+{
+    if (frame < 0 || frames <= 0)
+        return OFF;
+    if (frame > frames)
+        frame = frames;
+    /* frame * scale / frames, kept in 32 bits for 64 MB of audio */
+    return (int32_t)((uint32_t)(frame >> 4) * (uint32_t)scale / (uint32_t)((frames >> 4) + 1));
+}
+
+/* pages.s, core_sample_draw: on the SAMPLE view's page 2, the first mod
+ * that answers 1 puts its own frames where stock's STA and END lines go,
+ * for this draw only; stock's playhead is left as it is */
+void core_sample_marks_draw(void *view, void *gfx)
+{
+    const core_sample_marks_t *f;
+    int32_t *w = (int32_t *)((char *)view + WIDGET), sta, end, start, stop, frames;
+    if (*(int32_t *)((char *)view + VIEW_WAVE))
+        for (f = core_sample_marks; *f; f++)
+            if ((*f)(view, &start, &stop, &frames) == 1) {
+                sta = w[W_STA];
+                end = w[W_END];
+                w[W_STA] = marks_col(start, frames, w[W_SCALE]);
+                w[W_END] = stop == start ? w[W_STA] : marks_col(stop, frames, w[W_SCALE]);
+                SAMPLE_DRAW(view, gfx);
+                w[W_STA] = sta;         /* stock's again: its setters compare against them */
+                w[W_END] = end;
+                return;
+            }
+    SAMPLE_DRAW(view, gfx);
 }
