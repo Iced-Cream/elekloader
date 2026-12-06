@@ -14,7 +14,8 @@
  * sample playback is machine 0, so a sound that names none is unchanged.
  *
  * A machine's page shows its knobs in record order, so knob C is SMP's word
- * (index 19, CC 27), where stock's page shows BR. It is the sound's sample
+ * (index 19, CC 27), where stock's page shows BR; SMPL_STOCK_ORDER (below)
+ * swaps C and D back to stock's layout. SMP's word is the sound's sample
  * slot: a move never writes it, and what it holds is the sample stock plays.
  * A machine that needs knob C for something else sets SMPL_OWN_C (below),
  * which gives it a value of its own.
@@ -81,7 +82,7 @@ struct smpl_machine {
     const char *label;      /* four letters */
     uint8_t voices;         /* bit v: voice v may run it (CORE_VOICE_*, machines.h) */
     uint8_t bind;           /* SMPL_FREE or SMPL_REQUIRED, with src */
-    uint16_t flags;         /* SMPL_OWN_C, SMPL_WAVEFORM, SMPL_STOCK_PLAY; 0 */
+    uint16_t flags;         /* SMPL_OWN_C, SMPL_WAVEFORM, SMPL_STOCK_PLAY, SMPL_STOCK_ORDER; 0 */
     int32_t src;            /* the SRC machine (its slot: CORE_MACHINE(i), or a number) bind names */
     smpl_engine engine;     /* 0: none */
     struct smpl_knob knobs[8];  /* sound indices 17..24, records 39..46, knobs A..H */
@@ -148,6 +149,12 @@ struct smpl_art {
  * (smpl_track_machine, at ev_tick). To play nothing for one trig, the
  * engine calls smpl_trig_drop (below). */
 #define SMPL_STOCK_PLAY 0x0004
+
+/* (unreleased) The page shows knob C's and knob D's records swapped, as
+ * stock's SMPL page does: BR (index 20) on knob C, SMP (index 19, or
+ * SMPL_OWN_C's value) on knob D. knobs[] stays in record order; only where
+ * the page draws them changes. Without it the page shows record order. */
+#define SMPL_STOCK_ORDER 0x0008
 
 /* smpl-knob-c's record (smpl-machines imports it weakly: zeros without it) */
 struct smpl_knob_c {

@@ -106,6 +106,11 @@ performances, the LFO, routes and a MIDI CC from core, and the engine gets
 it in `words[2]` (`core_param_value`). A build without smpl-knob-c takes
 none of these bits, and knob C stays SMP's word.
 
+A machine that sets `SMPL_STOCK_ORDER` has its page show knob C's and
+knob D's records swapped, as stock's SMPL page does: BR on knob C, SMP (or
+`SMPL_OWN_C`'s value) on knob D. Its `knobs[]` stays in record order; only
+where the page draws them changes.
+
 ## How it works
 
 - **The page.** The knobs stay stock's records 39..46, so the values are
