@@ -3691,7 +3691,8 @@ const struct smpl_machine my_smpl = {
 - `group` (unreleased; last, so a record may leave it out): the name of
   the group the list shows it in, 0 for none. The list goes DEFAULT, then
   each group's machines (groups by their lowest machine id, machines by
-  id), then the machines in no group. A group's art is declared once, in
+  id), then the machines in no group, a dotted divider between the runs,
+  as stock's machine menu has. A group's art is declared once, in
   the table `smpl_groups` (`struct smpl_group`, name and art; the
   contribution's shape is as `smpl_machines`'); of two declarations of one
   name the lower `order` wins, then the lower mod id. An undeclared name

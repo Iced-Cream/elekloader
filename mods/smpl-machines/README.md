@@ -58,7 +58,8 @@ sound that names it plays stock's.
 The list and the row's turns go in one order: DEFAULT first, then each
 group's machines together, the groups in order of their lowest machine id
 and the machines in a group by id, then the machines that name no group,
-by id. There are no heading rows, as in stock's machine menu.
+by id. As in stock's machine menu, a dotted divider row stands between
+the runs (none before the first), and there are no heading rows.
 
 A machine names its group by text (`group`, the last field of
 `struct smpl_machine`; 0 for none), so mods share a group without
