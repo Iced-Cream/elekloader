@@ -14,7 +14,9 @@
  *     on the +Drive and loaded into the first free project slot;
  *     core_sample_write_as the same under a name of the mod's;
  *   - core_sample_slot_name: the name of a project slot's file;
- *   - core_sound_rows: rows mods add to the sound setup menu.
+ *   - core_sound_rows: rows mods add to the sound setup menu;
+ *   - core_sample_marks: a mod's frames for the STA and END lines on the
+ *     SMPL page's waveform (page 2).
  */
 #ifndef ELEKLOADER_AR2_SAMPLES_H
 #define ELEKLOADER_AR2_SAMPLES_H
@@ -39,6 +41,25 @@ int32_t core_sample_span_set(int32_t track, int32_t start, int32_t end);   /* 0,
 void core_sample_span_clear(int32_t track);
 /* the span set for track: 1 and *start, *end; 0 none */
 int32_t core_sample_span_get(int32_t track, int32_t *start, int32_t *end);
+
+/* Live changes while the track's voice plays (with LOP on, as a loop):
+ *   - core_sample_span_set moves the span at once. Where the position is
+ *     already past the new end (forward) or above the new top (backwards),
+ *     core puts it on the loop point, so the voice loops at once.
+ *   - core_sample_span_next arms a span for the voice's next loop point:
+ *     where stock wraps, the voice goes on from the new span's start (its
+ *     end, backwards) plus the overshoot. When the new start lies at least
+ *     141 frames before the old end (forward), the splice is exact to the
+ *     frame; else the rest of the splitting block (at most 64 frames times
+ *     the step) is the old start's audio. With no span set yet it is a set.
+ *     A set or a clear drops what is armed. Keep the direction: a span
+ *     armed the other way round takes over but the voice keeps its
+ *     direction until its next trig.
+ *   - core_sample_span_pending: 1 while a span is armed.
+ * The audio interrupt (a machine's engine, ev_voice_start), as one writer
+ * per track. Static reading of stock's loop, not yet proven on a unit. */
+int32_t core_sample_span_next(int32_t track, int32_t start, int32_t end);   /* 0, -1 refused */
+int32_t core_sample_span_pending(int32_t track);
 
 /* ---- ev_sample_slot -------------------------------------------------------
  * ev_sample_slot(slot, how): project sample slot 1..127 holds another file
@@ -132,5 +153,19 @@ int32_t core_sample_write_as(const char *name, const int16_t *data, uint32_t fra
  * constructor (0x40072fbc, as smpl-machines' SMPL MACH row is), or 0 for
  * none. A mod with two rows gives two entries. */
 typedef void *(*core_sound_row_t)(void *view);
+
+/* ---- core_sample_marks ----------------------------------------------------
+ * Page 2 of the SMPL page draws the waveform of the sound's slot with
+ * stock's three lines over it, each XORed: STA and END dotted, the
+ * playhead solid (the voice's position, while it plays). A
+ * core_sample_marks entry is a function core calls as page 2 is drawn: it
+ * answers 1 and sets *start and *end to frames of the slot and *frames to
+ * its length, and stock's STA and END lines are drawn there for that draw
+ * (end == start: no END line; start < 0: neither), or 0 to pass. The first
+ * entry that answers 1 wins. Stock's playhead is not changed: it follows
+ * the voice, and so a core_sample_span_set span. Page 2 is redrawn when
+ * stock's own columns change (STA, END, the playhead) or the slot does, so
+ * marks that follow those knobs redraw with them. */
+typedef int32_t (*core_sample_marks_t)(void *view, int32_t *start, int32_t *end, int32_t *frames);
 
 #endif
