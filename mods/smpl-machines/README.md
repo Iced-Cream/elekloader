@@ -118,6 +118,14 @@ each time it draws or turns a knob, so the turn stops at that sound's top
 and the knob's graphic spans it. A stored value above it is kept; the next
 turn snaps it into the range.
 
+A knob turns as its own record does, whatever it looks like; a machine
+that wants another feel names a stock id per knob in `turn` (MUL's, 65,
+takes 3 counts a step). The page gives such a knob a copy of its look's
+UI record with that id's turn profile. A knob left as stock's (no text,
+look or range of its own) shows stock's text, and TUN is drawn on FIN's
+bipolar dial with its 40..88 range, so it spans the arc as on stock's
+page.
+
 ## How it works
 
 - **The page.** The knobs stay stock's records 39..46, so the values are
