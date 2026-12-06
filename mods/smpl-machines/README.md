@@ -69,6 +69,17 @@ depending on each other. A group's look is declared once, in the table
  "relocs": [[0, "abs32", "sym:my_group", 0]]}
 ```
 
+A group's art is drawn as stock's machine menu draws its groups' icons
+(BD, SD, SY, ...): once, beside the first row of the group's run (and on
+the top row when the list is scrolled into a run), left of the names,
+centred on the row, outside the highlight. `struct smpl_art` is the
+icon: up to 13 wide and 12 high (stock's are 13 by 7, 9, 11 or 12), one
+32-bit word a column, left to right, bit 31 the column's bottom pixel. It
+is opaque. Stock's paint calls a row's drawing only when the stock group
+of its row id changes, so the list's rows take stock machine ids (and
+spare ones) whose groups differ row to row, mapped back to the choices;
+nothing else reads them.
+
 When two mods declare the same name, the declaration with the lower
 `contribute` `order` wins, then the lower mod id (the linker sorts the
 table so, and smpl-machines takes the first of each name). A name that
