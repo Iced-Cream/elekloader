@@ -2945,6 +2945,18 @@ the version that carries them is set when they go upstream.
   with its bitmap: what a mod draws there stays under popups and overlays
   (TEMPO, menus), where `ev_draw` would cover them.
 
+### Lock room (core-ar2, Analog Rytm MKII)
+
+`core_lock_room(track, id, cleared)` (`analog-rytm-mk2/lock.h`) answers,
+before anything is written, whether a stock p-lock of parameter record `id`
+fits on `track` of the current pattern once that track's steps
+1..`cleared` are emptied: the rows the pool (71) would have left, `< 0`
+when it would not fit. Stock itself writes first and finds out later (LOCK
+MEM FULL!, or a lock dropped when the pattern is saved). A (code, track)
+pair with a lock takes one row, two with its fine flag; core's mod rows
+are left out, since stock's locks win. Counted from the live lock store,
+so it is right while stock's mirror jobs are still queued.
+
 ### Text prompt (core-ar2, Analog Rytm MKII)
 
 `core_text_prompt(title, initial, max_len, done, ctx)`
