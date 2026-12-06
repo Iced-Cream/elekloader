@@ -42,8 +42,7 @@
  * Which machine a sound runs: the one its SRC machine requires (bind
  * SMPL_REQUIRED and src the SRC machine's slot), else the sound's own choice
  * in the sound setup menu's SMPL MACH row (kept in a sound field of
- * smpl-machines'), whose AUTO is the one its SRC machine names as
- * SMPL_DEFAULT, or stock's. A machine whose voices leave out the track's
+ * smpl-machines'): DEFAULT, stock's sample layer, or a machine. A machine whose voices leave out the track's
  * voice is not offered there, and a sound that names it plays stock's. A
  * SMPL_REQUIRED machine is not offered either: only its SRC machine runs it.
  * A change of SRC machine that changes the SMPL machine writes the new one's
@@ -83,11 +82,34 @@ struct smpl_machine {
                              * shows about 10 */
     const char *label;      /* four letters */
     uint8_t voices;         /* bit v: voice v may run it (CORE_VOICE_*, machines.h) */
-    uint8_t bind;           /* SMPL_FREE, SMPL_DEFAULT or SMPL_REQUIRED, with src */
+    uint8_t bind;           /* SMPL_FREE or SMPL_REQUIRED, with src */
     uint16_t flags;         /* SMPL_OWN_C, SMPL_WAVEFORM, SMPL_STOCK_PLAY; 0 */
     int32_t src;            /* the SRC machine (its slot: CORE_MACHINE(i), or a number) bind names */
     smpl_engine engine;     /* 0: none */
     struct smpl_knob knobs[8];  /* sound indices 17..24, records 39..46, knobs A..H */
+    /* (unreleased) the group it is listed in, by name (struct smpl_group,
+     * below); 0: none, listed after the groups. Last, so a record that
+     * leaves it out is in none. */
+    const char *group;
+};
+
+/* (unreleased) a group of machines in the list TRK + SMPL opens, declared in
+ * the table smpl_groups. The list shows DEFAULT first, then each group's
+ * machines together (the groups in order of their lowest machine id, the
+ * machines by id), then the machines in no group. A machine names its group
+ * by text, so mods share a group without depending on each other. Two
+ * declarations of one name: the one with the lower contribute "order" wins,
+ * then the lower mod id. A name nobody declares still groups its machines,
+ * with no art. In mod.json:
+ *
+ *     {"to": "smpl_groups", "order": 50, "data": "00000000",
+ *      "relocs": [[0, "abs32", "sym:my_group", 0]]}
+ */
+struct smpl_group {
+    const char *name;       /* matched to smpl_machine.group, exactly */
+    const uint8_t *art;     /* drawn beside its machines' rows as stock draws
+                             * a machine group's art (format: README, "Groups");
+                             * 0: none */
 };
 
 /* flags: knob C keeps a value of its own, a lockable sound field, instead of
@@ -124,9 +146,9 @@ struct smpl_knob_c {
     uint32_t field;         /* STORE() of its lockable sound field */
 };
 
-#define SMPL_FREE 0         /* chosen in the sound setup menu only */
-#define SMPL_DEFAULT 1      /* a sound of SRC machine src runs it on AUTO */
-#define SMPL_REQUIRED 2     /* a sound of SRC machine src always runs it */
+#define SMPL_FREE 0         /* chosen in the sound setup menu or the list only */
+#define SMPL_REQUIRED 2     /* a sound of SRC machine src always runs it (1 is unused:
+                             * it was SMPL_DEFAULT, for an AUTO choice now gone) */
 
 /* the i-th SMPL machine id the framework gives the mod ("pool_ids") */
 #define SMPL_MACHINES extern char __pool_smpl_machines[]

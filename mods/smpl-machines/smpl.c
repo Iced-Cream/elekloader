@@ -2,8 +2,8 @@
 /* smpl-machines: SMPL machines on the Analog Rytm MKII (README.md;
  * analog-rytm-mk2/smpl.h for the mods that add them).
  *
- *   - which machine a sound runs: the field smpl_choice (0 AUTO, 1 stock,
- *     2 + id a machine), the SRC machine's bind, the voice. The render reads
+ *   - which machine a sound runs: the field smpl_choice (0 DEFAULT, stock's
+ *     sample layer; 1 + id a machine), the SRC machine's bind, the voice. The render reads
  *     it from the sound the audio side last put on each track (gate.s, at
  *     0x4011f60a: the kit's sound, or a sound lock's pool sound), and the UI
  *     from the current kit's sounds, cached each UI tick (smpl_tick);
@@ -27,10 +27,9 @@
 
 #define FIRST_REC 39                    /* the SMPL page's records: sound indices 17..24 */
 #define LAST_REC 46
-#define MAX_MACHINES 30                 /* the pool's ids: 0..29 (choice 2..31) */
-#define CHOICE_AUTO 0
-#define CHOICE_STOCK 1
-#define CHOICE_FIRST 2
+#define MAX_MACHINES 30                 /* the pool's ids: 0..29 (choice 1..30) */
+#define CHOICE_DEFAULT 0                /* stock's sample layer */
+#define CHOICE_FIRST 1
 #define SOUND_SIZE 152                  /* a live sound */
 #define SOUND_MACHINE 104               /* its SRC machine, a byte */
 #define KIT_SOUNDS 42                   /* a live kit's first sound */
@@ -60,6 +59,7 @@ static int own_c(const struct smpl_machine *m)
 }
 
 extern const struct smpl_machine *const smpl_machines[];   /* zero-terminated */
+extern const struct smpl_group *const smpl_groups[];       /* zero-terminated, by (order, mod id) */
 
 /* the voice each track plays on: BD SD RS CP BT LT MT HT CH OH CY CB */
 static const uint8_t track_voice[12] = {0, 2, 7, 7, 1, 3, 5, 5, 4, 4, 6, 6};
@@ -69,6 +69,8 @@ static const unsigned char *volatile applied[12]; /* the sound the audio side la
 static int n_machines = -1;                       /* -1 until the first tick */
 static struct core_knob_face faces[MAX_MACHINES][8];
 static struct core_page pages[MAX_MACHINES];
+static uint8_t list_order[MAX_MACHINES];          /* table indices in the list's order */
+static const struct smpl_group *group_of[MAX_MACHINES];  /* each machine's winning declaration, or 0 */
 
 static int count_machines(void)
 {
@@ -129,12 +131,7 @@ static const struct smpl_machine *machine_of(const unsigned char *s, int track)
     if ((m = bound(src, SMPL_REQUIRED)) != 0)
         return fits(m, track) ? m : 0;
     c = core_store_get(STORE(smpl_choice), (void *)s, 0);
-    if (c == CHOICE_AUTO)
-        m = bound(src, SMPL_DEFAULT);
-    else if (c == CHOICE_STOCK)
-        m = 0;
-    else
-        m = by_id((int)c - CHOICE_FIRST);
+    m = c == CHOICE_DEFAULT ? 0 : by_id((int)c - CHOICE_FIRST);
     return fits(m, track) ? m : 0;
 }
 
@@ -165,10 +162,67 @@ static int misdrawn(int32_t id, const struct smpl_knob *n)
     return n->min < n->max && (n->min != r[0] || n->max != r[1]);
 }
 
+static int same(const char *a, const char *b)
+{
+    while (*a && *a == *b)
+        a++, b++;
+    return *a == *b;
+}
+
+static const char *group_name(const struct smpl_machine *m)
+{
+    return m->group && m->group[0] ? m->group : 0;
+}
+
+/* the lowest machine id in m's group (m's own id with none): the groups'
+ * order in the list */
+static int group_key(const struct smpl_machine *m)
+{
+    const char *g = group_name(m);
+    int i, k = m->id;
+    if (!g)
+        return 0x7fffffff;              /* no group: after every group */
+    for (i = 0; i < n_machines; i++) {
+        const char *h = group_name(smpl_machines[i]);
+        if (h && same(g, h) && smpl_machines[i]->id < k)
+            k = smpl_machines[i]->id;
+    }
+    return k;
+}
+
+/* the list's order: by group key, then machine id (an insertion sort, n <= 30);
+ * each machine's group declaration: the first of its name in smpl_groups,
+ * which the linker sorts by order, then mod id */
+static void order_machines(void)
+{
+    int keys[MAX_MACHINES], i, j;
+    for (i = 0; i < n_machines; i++) {
+        const char *g = group_name(smpl_machines[i]);
+        keys[i] = group_key(smpl_machines[i]);
+        group_of[i] = 0;
+        for (j = 0; g && smpl_groups[j]; j++)
+            if (smpl_groups[j]->name && same(g, smpl_groups[j]->name)) {
+                group_of[i] = smpl_groups[j];
+                break;
+            }
+    }
+    for (i = 0; i < n_machines; i++) {
+        int x = i;
+        for (j = i; j > 0; j--) {
+            int y = list_order[j - 1];
+            if (keys[y] < keys[x] || (keys[y] == keys[x] && smpl_machines[y]->id < smpl_machines[x]->id))
+                break;
+            list_order[j] = (uint8_t)y;
+        }
+        list_order[j] = (uint8_t)x;
+    }
+}
+
 static void build(void)
 {
     int i, k;
     n_machines = count_machines();
+    order_machines();
     for (i = 0; i < n_machines; i++) {
         const struct smpl_machine *m = smpl_machines[i];
         pages[i].page = STOCK_PAGE_SAMPLE;
@@ -390,23 +444,31 @@ int smpl_c_delta(void *view, int32_t id, int32_t delta, int32_t func)
     return 1;
 }
 
-/* ---- the choice: AUTO, STOCK, then the machines the voice may run ------ */
+/* ---- the choice: DEFAULT, then the machines the voice may run --------- */
 
-/* the next choice from c by dir (+1 / -1) the track may take, or c */
+/* the choice at place p of the list's order (0 DEFAULT, then list_order) */
+static unsigned choice_at(int p)
+{
+    return p == 0 ? CHOICE_DEFAULT : CHOICE_FIRST + (unsigned)smpl_machines[list_order[p - 1]]->id;
+}
+
+static int offered_at(int p, int track)
+{
+    return p == 0 || offered(smpl_machines[list_order[p - 1]], track);
+}
+
+/* the next choice from c by dir (+1 / -1), in the list's order, the track
+ * may take, or c; a choice not in the list steps from DEFAULT */
 static unsigned step_choice(unsigned c, int dir, int track)
 {
-    unsigned n = c;
-    for (;;) {
-        const struct smpl_machine *m;
-        if (dir > 0 ? n >= CHOICE_FIRST + MAX_MACHINES - 1 : n == 0)
-            return c;
-        n += dir;
-        if (n < CHOICE_FIRST)
-            return n;
-        m = by_id((int)n - CHOICE_FIRST);
-        if (offered(m, track))
-            return n;
-    }
+    int p, at = 0;
+    for (p = 1; p <= n_machines; p++)
+        if (choice_at(p) == c)
+            at = p;
+    for (p = at + dir; p >= 0 && p <= n_machines; p += dir)
+        if (offered_at(p, track))
+            return choice_at(p);
+    return c;
 }
 
 /* what the sound setup menu shows for the current sound */
@@ -420,12 +482,8 @@ static const char *choice_name(void)
     if ((m = bound((signed char)s[SOUND_MACHINE], SMPL_REQUIRED)) != 0)
         return m->name;
     c = core_store_get(STORE(smpl_choice), s, 0);
-    if (c == CHOICE_AUTO) {
-        m = bound((signed char)s[SOUND_MACHINE], SMPL_DEFAULT);
-        return m && fits(m, core_current_track()) ? m->name : "AUTO";
-    }
-    if (c == CHOICE_STOCK)
-        return "STOCK";
+    if (c == CHOICE_DEFAULT)
+        return "DEFAULT";
     m = by_id((int)c - CHOICE_FIRST);
     return m ? m->name : "----";
 }
@@ -598,8 +656,8 @@ void *smpl_menu_row(void *view)
 /* ---- the machine list: TRK + SMPL ---------------------------------------
  * Stock's MachineListView (the SRC page's list), built as the SRC page
  * builds it (0x400d3f1c), with its rows replaced by the choices this track
- * offers: AUTO, STOCK and the machines that fit it, each row's id its
- * choice. UP/DOWN step the choice (the view's step callback, as stock's
+ * offers: DEFAULT, then the machines that fit it in the list's order (by
+ * group, then id; order_machines), each row's id its choice. UP/DOWN step the choice (the view's step callback, as stock's
  * steps the SRC machine), YES keeps it, NO puts the first one back (the
  * view's revert callback), and stock's own listeners close it when the
  * track changes. */
@@ -638,7 +696,7 @@ uint32_t smpl_list_label(const void *row)
 {
     int c = ROW_ID(row), i = 0;
     const struct smpl_machine *m;
-    const char *s = c == CHOICE_AUTO ? "AUTO" : c == CHOICE_STOCK ? "STOCK"
+    const char *s = c == CHOICE_DEFAULT ? "DEFAULT"
                   : (m = by_id(c - CHOICE_FIRST)) != 0 ? m->name : "----";
     while (i < 15 && s[i]) {
         list_text[i] = s[i];
@@ -724,11 +782,9 @@ static void list_open(void)
     list_ctrl = ctrl;
     list_view = (void *)view;
     MODEL_CLEAR((char *)view + 0x4c);
-    list_add((char *)view + 0x4c, CHOICE_AUTO);
-    list_add((char *)view + 0x4c, CHOICE_STOCK);
-    for (k = 0; k < MAX_MACHINES; k++) {
-        if (offered(by_id(k), t))
-            list_add((char *)view + 0x4c, CHOICE_FIRST + k);
+    for (k = 0; k <= n_machines; k++) {
+        if (offered_at(k, t))
+            list_add((char *)view + 0x4c, (int32_t)choice_at(k));
     }
     LIST_SELECT((void *)view, (int32_t)c);
     LIST_ON_STEP((void *)view, &step);
