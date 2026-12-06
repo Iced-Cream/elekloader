@@ -3750,6 +3750,12 @@ const struct smpl_machine my_smpl = {
   (8.8) for that sound's range in place of the knob's own, 0 to keep it. A
   stored value above it stays (the engine still gets it); a turn snaps it
   into the range.
+- `turn` (unreleased; after `range`): `const uint16_t turn[8]`, knob k
+  turns as stock id `turn[k]` (its counts a step and speed-up; MUL, 65,
+  takes 3 counts a step); 0 or no table: the knob's own record's, also
+  when it has another `look`. A knob with no text, look or range of its
+  own shows stock's text (TUN +-24, FIN -64..+63); TUN is drawn on FIN's
+  bipolar dial so it spans the arc.
 
 The ids come from the build's lockfile ("Id pools" above), so a
 saved sound finds its machine in the next build. Choosing a machine
