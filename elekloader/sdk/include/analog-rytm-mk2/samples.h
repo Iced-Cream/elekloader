@@ -14,6 +14,7 @@
  *     on the +Drive and loaded into the first free project slot;
  *     core_sample_write_as the same under a name of the mod's;
  *   - core_sample_slot_name: the name of a project slot's file;
+ *   - core_sample_voice_pos: where a track's sample voice is playing;
  *   - core_sound_rows: rows mods add to the sound setup menu;
  *   - core_sample_marks: a mod's frames for the STA and END lines on the
  *     SMPL page's waveform (page 2).
@@ -85,6 +86,14 @@ int32_t core_sample_slot_ref(int32_t slot, uint8_t out[16]);
  * file deleted since gives the name it was loaded with (16 at most). UI
  * task. */
 int32_t core_sample_slot_name(int32_t slot, char *out, int32_t max);
+
+/* ---- core_sample_voice_pos -------------------------------------------------
+ * Where track 0..11's sample voice is playing: 1 and *frame (may be 0) the
+ * frame index into the slot it plays, absolute (the frames
+ * core_sample_span_set takes), counting down in reverse; 0 the voice isn't
+ * playing or isn't the track's own now; -1 a bad track. Stock's SMPL page
+ * reads its playhead the same way. Any task. */
+int32_t core_sample_voice_pos(int32_t track, uint32_t *frame);
 
 /* ---- core_sample_slot_audio -----------------------------------------------
  * The audio project slot 1..127 plays: its 16-bit mono frames in sample RAM,
