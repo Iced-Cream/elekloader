@@ -14,7 +14,7 @@ trigs, spans set, spans cleared and trigs dropped, for a probe's readback.
 
 What a run should show: a sound on SPAN plays its sample (not
 silence), each trig plays half a second from OFS x 8192 frames whatever
-STA and END held, OFS at 127 plays nothing, and a change back to STOCK plays the sample from STA to
+STA and END held, OFS at 127 plays nothing, and a change back to DEFAULT plays the sample from STA to
 END again.
 
 Not yet run on a unit.
