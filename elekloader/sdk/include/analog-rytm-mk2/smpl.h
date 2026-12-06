@@ -67,11 +67,14 @@
 struct smpl_knob {
     const char *label;      /* up to 4 characters; 0: a blank knob (no label, no graphic) */
     const char *name;       /* the header's name as it turns; 0: the label */
-    int32_t look;           /* a stock id (1..468) whose knob it looks like; 0: the record's own,
+    int32_t look;           /* a stock id (1..468) whose knob it looks like (it turns as its
+                             * own record still, smpl_machine.turn); 0: the record's own,
                              * or a plain dial (BR's, 42) when min < max differs
                              * from the record's range (not knob C's own value) */
     int32_t min, max, def;  /* min < max: the range and default (8.8); else the record's */
-    /* the value's text into buf (up to 8 characters), value 8.8; 0: a number */
+    /* the value's text into buf (up to 8 characters), value 8.8; 0: a number,
+     * or stock's text when look is 0 and the range the record's (a stock
+     * knob: TUN shows +-24, FIN -64..+63) */
     void (*text)(char *buf, int32_t value);
 };
 
@@ -99,6 +102,11 @@ struct smpl_machine {
      * is (the engine gets it); a turn snaps it into the range. Last, after
      * group, so a record that leaves it out keeps its knobs' ranges. */
     int (*range)(int32_t knob, const void *sound, int32_t *min, int32_t *max);
+    /* (unreleased) knob k (A..H) turns as stock id turn[k] does (its turn
+     * profile: counts a step, speed-up; MUL's, 65, takes 3 counts a step);
+     * 0 or no table: the knob's own record's, also under another look.
+     * Last, after range. */
+    const uint16_t *turn;
 };
 
 /* (unreleased) a group of machines in the list TRK + SMPL opens, declared in
