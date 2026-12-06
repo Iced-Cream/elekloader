@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Parked data on the A4's MODS page: mods/drive-loader-a4mk2/park.c, built for the computer by
-tests/drive_a4_park_host.c, reads /mods/.store in the A4's formats 2 and 3 (lock codes per track kind,
+tests/drive_a4_park_host.c, reads /mods/.store in the A4's formats 2, 3 and 6 (lock codes per track kind,
 elekloader/drive_store.py FORMAT_KINDS) as drive_store.decode does, and FORGET DATA rewrites it byte
 for byte as drive_store.forget then encode. A format 1 file is one the A4's boot drops (dstore.c
 DS_FORMAT), so nothing in it is parked. tests/drive_a4_page_host.c stubs park.c; this is its test.
@@ -130,6 +130,25 @@ class Park(unittest.TestCase):
             want, _ch = ds.forget(want, m)
         self.assertEqual(g, 'FORGET ' + ds.encode(want).hex())
         self.assertEqual(ds.decode(bytes.fromhex(g[7:]))['knobs'], st['knobs'])
+
+    def test_a_format_6_store_keeps_its_pool_ids(self):
+        """With +Drive pool ids (format 6; the GD1K gate bug, 2026-12-06): the same mods listed, and FORGET
+        DATA as drive_store's, the runs and pool ids kept."""
+        pooled = dict(pool_ids=[{'pool': 'smpl_machines', 'mod': 'gridslice', 'index': 0, 'id': 29}],
+                      freed_pool_ids=[{'pool': 'smpl_machines', 'mod': 'a-gone-mod', 'index': 0, 'id': 28}])
+        for st in (dict(state(), **pooled), dict(state(), knobs=[{'mod': 'ka', 'first': 0x4000, 'count': 4}],
+                                                 freed_knobs=[], next_knob=0x4004, **pooled)):
+            raw = ds.encode(st)
+            self.assertEqual(raw[4:6], bytes([0, ds.FORMAT_POOLS]))
+            mods = parked_mods(st)
+            self.assertEqual(self.ask(raw, 'count')[0], 'COUNT %d' % len(mods))
+            g = self.ask(raw, 'forget ' + '|'.join(mods))[0]
+            want = st
+            for m in mods:
+                want, _ch = ds.forget(want, m)
+            self.assertEqual(g, 'FORGET ' + ds.encode(want).hex())
+            out = ds.decode(bytes.fromhex(g[7:]))
+            self.assertEqual((out['pool_ids'], out['freed_pool_ids']), (st['pool_ids'], st['freed_pool_ids']))
 
     def test_nothing_parked_after_forgetting_all(self):
         st = state()
