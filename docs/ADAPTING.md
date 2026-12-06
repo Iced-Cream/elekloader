@@ -2963,7 +2963,9 @@ they call. `examples/screen-check-ar2` uses each of them.
 - **The progress box.** `h = core_progress_open("TITLE")` shows stock's
   progress box (up to four at once), `core_progress_set(h, done, total)`
   fills its bar and `core_progress_close(h)` takes it away. The box takes
-  no keys: catch NO in your `ev_key` and close it.
+  no keys: catch NO in your `ev_key` and close it. Stock draws it before
+  `ev_draw`, so a mod drawing a full screen there covers it;
+  `core_progress_draw(h, bmp)` (unreleased) draws it again on top.
 
 ### Mod folders in the +Drive browser (core-ar2 0.15, Analog Rytm MKII)
 
