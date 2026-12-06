@@ -143,8 +143,8 @@ boot"): ekFS is mounted and the audio start and the UI task haven't run, so noth
 tables the link rewrites.
 
 - **Skip.** Nothing links when the eMMC (`0x419ae2c0`) or ekFS (`0x419ae2bc`) didn't come up;
-  when [NO] is held (the panel query `61 01`, 20 ms, the key bitmap `0x418d1340` through
-  `0x40081c28`, then `60 00` again); or when `/mods/.armed` is there, which it deletes.
+  when [NO] is held (the panel query `61 01`, 20 ms, the key bitmap through `0x40081c28`, then
+  `60 00` again); or when `/mods/.armed` is there, which it deletes.
 - **The link** (`dlink.c`, with the JSON reader `json.c`) reads one file at a time into the
   +Drive area (STAGE.md) and works from `core_desc` only: pass 1, the checks in id order, the layout,
   pass 2 and the tables' merge. A pass-2 refusal starts the checks again without that mod. It
@@ -163,8 +163,7 @@ tables the link rewrites.
   The descriptor's area record names it; the loader reads it from there.
 - **Lookups.** Global names (the build's exports, the tables, `NAME_n` and the mods' exports)
   are found through hash buckets built after pass 1, each chain in the order the names were
-  added, so a lookup finds what a scan in order would and the boot stays near linear in the
-  number of mods.
+  added: a lookup finds what an in-order scan would, in near-linear time.
 - **The cache.** `dl_flush` pushes every data-cache line by set and way (the V4's CPUSHL takes
   an index, not an address), then sets CACR to `0xA40CE100`: stock's value without DCINVA.
 - **The crash guard.** With a set chosen, it writes `/mods/.armed` before the link, so a link
@@ -172,11 +171,10 @@ tables the link rewrites.
   deletes `.armed` at once; otherwise it calls each `drive_init` in id order and deletes
   `.armed` 200 `ev_tick`s (10 s; sites: DRIVE.md) on.
 - **The time.** `dl_boot` reads DTIM0's count (`0xfc07000c`, free running from the 132 MHz bus
-  clock; stock's own clock at `0x401006bc` reads it) as it starts, after the checks, after the
-  link and the flush, and as it ends. `/mods/.status` shows it as `boot: N us (checks N, link N, inits N)`
+  clock) as it starts, after the checks, after the link and the flush, and as it ends. `/mods/.status` shows it as `boot: N us (checks N, link N, inits N)`
   (the skip key's query alone is 20 ms of the checks); a part the boot didn't reach is 0.
 
-- **std1**: as [drive-loader-a4mk2](../drive-loader-a4mk2/README.md#std1).
+- **std1**, **id pools** (0.11, `.store` format 5): as drive-loader-a4mk2's ([std1](../drive-loader-a4mk2/README.md#std1), [id pools](../drive-loader-a4mk2/README.md#id-pools)).
 
 `tests/test_drive_link.py` checks the linker, built for the computer (`tests/drive_link_host.c`), on
 a made-up Rytm build, and the MODS page's `dl_check`.
@@ -213,5 +211,5 @@ emulator through its `--usb-midi-tcp` port.
 ```bash
 python -m elekloader.sdk.build mods/core-ar2 --stock Analog-Rytm_MKII_OS1.74.syx
 python -m elekloader.sdk.build mods/drive-loader-ar2 --stock Analog-Rytm_MKII_OS1.74.syx
-python -m elekloader.patch --stock Analog-Rytm_MKII_OS1.74.syx --mod core-0.14.elemod --mod drive-loader-0.10.elemod --out dl.syx --version 1.74
+python -m elekloader.patch --stock Analog-Rytm_MKII_OS1.74.syx --mod core-0.14.elemod --mod drive-loader-0.11.elemod --out dl.syx --version 1.74
 ```

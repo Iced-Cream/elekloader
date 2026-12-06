@@ -15,6 +15,7 @@ const char *const ds_what[DS_W_N] = {
 static const u8 MAGIC[4] = {'D', 'L', 'S', 'T'};
 static const u8 ID_HASH[8] = {'E', 'L', 'K', 'D', 'R', 'I', 'V', 'E'};
 const struct ds_knobset *ds_knobs_in;
+const struct ds_poolset *ds_pools_in;
 
 /* the device's CC pool in the order fields get them, and those a kit field (the FX or the CV
  * track's) gets none of: the CCs the FX or CV tables map (store.DEVICES['analog-four-mk2']) */
@@ -235,7 +236,7 @@ u8 *ds_encode(const struct ds_state *st, u32 *n)
 {
     const struct ds_tag *tl[4] = {st->cd, st->fcd, st->cc, st->fcc};
     u32 tn[4] = {st->ncd, st->nfcd, st->ncc, st->nfcc};
-    u32 size = HEAD + SCOPE_REC * DS_SCOPES + 4 * st->nids, i, k, at, knobbed;
+    u32 size = HEAD + SCOPE_REC * DS_SCOPES + 4 * st->nids, i, k, at, knobbed, pooled;
     u8 *p;
     for (k = 0; k < 2; k++)
         for (i = 0; i < (k ? st->npk : st->nf); i++) {
@@ -252,7 +253,8 @@ u8 *ds_encode(const struct ds_state *st, u32 *n)
                 return 0;
             size += 4 + pad4(lm + ls);
         }
-    knobbed = st->nkn || st->nfkn || st->next_knob;
+    pooled = st->npid || st->nfpid;
+    knobbed = st->nkn || st->nfkn || st->next_knob || pooled;
     if (knobbed) {                       /* format 3: u16 runs, u16 freed, u32 next, then the runs */
         size += 8;
         for (k = 0; k < 2; k++)
@@ -263,11 +265,22 @@ u8 *ds_encode(const struct ds_state *st, u32 *n)
                 size += 8 + pad4(lm);
             }
     }
+    if (pooled) {                        /* u16 ids, u16 freed, then each id */
+        size += 4;
+        for (k = 0; k < 2; k++)
+            for (i = 0; i < (k ? st->nfpid : st->npid); i++) {
+                const struct ds_pid *r = &(k ? st->fpid : st->pid)[i];
+                u32 lp = dl_strlen(r->pool), lm = dl_strlen(r->mod);
+                if (!lp || !lm || lp > DS_NAME_MAX || lm > DS_NAME_MAX)
+                    return 0;
+                size += 8 + pad4(lp + lm);
+            }
+    }
     p = dl_alloc(size);
     if (!p)
         return 0;
     dl_memcpy(p, MAGIC, 4);
-    dl_wr16(p + 4, knobbed ? DS_FORMAT_KNOBS : DS_FORMAT);
+    dl_wr16(p + 4, pooled ? DS_FORMAT_POOLS : knobbed ? DS_FORMAT_KNOBS : DS_FORMAT);
     dl_wr32(p + 8, size);
     dl_wr32(p + 0x10, st->flashed_id);
     dl_wr32(p + 0x14, st->id);
@@ -330,6 +343,24 @@ u8 *ds_encode(const struct ds_state *st, u32 *n)
                 at += 8 + pad4(lm);
             }
     }
+    if (pooled) {
+        dl_wr16(p + at, st->npid);
+        dl_wr16(p + at + 2, st->nfpid);
+        at += 4;
+        for (k = 0; k < 2; k++)
+            for (i = 0; i < (k ? st->nfpid : st->npid); i++) {
+                const struct ds_pid *r = &(k ? st->fpid : st->pid)[i];
+                u32 lp = dl_strlen(r->pool), lm = dl_strlen(r->mod);
+                dl_wr16(p + at, r->id);
+                dl_wr16(p + at + 2, r->index);
+                p[at + 4] = (u8)lp;
+                p[at + 5] = (u8)lm;
+                p[at + 6] = p[at + 7] = 0;
+                dl_memcpy(p + at + 8, r->pool, lp);
+                dl_memcpy(p + at + 8 + lp, r->mod, lm);
+                at += 8 + pad4(lp + lm);
+            }
+    }
     dl_wr32(p + 0x0c, crc_of(p, size));
     *n = size;
     return p;
@@ -361,7 +392,7 @@ struct ds_state *ds_decode(const u8 *p, u32 n)
         return 0;
     size = dl_rd32(p + 8);
     if (p[0] != 'D' || p[1] != 'L' || p[2] != 'S' || p[3] != 'T'
-        || (dl_rd16(p + 4) != DS_FORMAT && dl_rd16(p + 4) != DS_FORMAT_KNOBS) || size != n)
+        || (dl_rd16(p + 4) != DS_FORMAT && dl_rd16(p + 4) != DS_FORMAT_KNOBS && dl_rd16(p + 4) != DS_FORMAT_POOLS) || size != n)
         return 0;
     if (crc_of(p, n) != dl_rd32(p + 0x0c))
         return 0;
@@ -443,7 +474,7 @@ struct ds_state *ds_decode(const u8 *p, u32 n)
                 goto bad;
             at += 4 + pad4(lm + ls);
         }
-    if (dl_rd16(p + 4) == DS_FORMAT_KNOBS) {   /* the knob runs (drive_store.decode) */
+    if (dl_rd16(p + 4) == DS_FORMAT_KNOBS || dl_rd16(p + 4) == DS_FORMAT_POOLS) {   /* the knob runs (drive_store.decode) */
         if (at + 8 > n)
             goto bad;
         st->nkn = dl_rd16(p + at);
@@ -469,6 +500,29 @@ struct ds_state *ds_decode(const u8 *p, u32 n)
                 r->mod = arena;
                 arena += lm + 1;
                 at += 8 + pad4(lm);
+            }
+    }
+    if (dl_rd16(p + 4) == DS_FORMAT_POOLS) {   /* the pool ids (drive_store.decode) */
+        if (at + 4 > n)
+            goto bad;
+        st->npid = dl_rd16(p + at);
+        st->nfpid = dl_rd16(p + at + 2);
+        at += 4;
+        if (st->npid > DS_MAX_POOL_IDS || st->nfpid > DS_MAX_POOL_IDS)
+            goto bad;
+        for (k = 0; k < 2; k++)
+            for (i = 0; i < (k ? st->nfpid : st->npid); i++) {
+                struct ds_pid *r = &(k ? st->fpid : st->pid)[i];
+                u32 lp, lm;
+                if (at + 8 > n)
+                    goto bad;
+                r->id = dl_rd16(p + at);
+                r->index = dl_rd16(p + at + 2);
+                lp = p[at + 4];
+                lm = p[at + 5];
+                if (!names(p, n, at + 8, lp, lm, &arena, &r->pool, &r->mod))
+                    goto bad;
+                at += 8 + pad4(lp + lm);
             }
     }
     if (at != size)
@@ -1222,6 +1276,14 @@ static int allocate(const struct ds_base *b, const u8 *prev, u32 nprev, const st
             st->kn[i] = ds_knobs_in->kn[i];
         for (i = 0; i < st->nfkn; i++)
             st->fkn[i] = ds_knobs_in->fkn[i];
+    }
+    if (ds_pools_in) {                   /* the link's pool ids, likewise */
+        st->npid = ds_pools_in->n;
+        st->nfpid = ds_pools_in->nf;
+        for (i = 0; i < st->npid; i++)
+            st->pid[i] = ds_pools_in->pid[i];
+        for (i = 0; i < st->nfpid; i++)
+            st->fpid[i] = ds_pools_in->fpid[i];
     }
     out->bytes = ds_encode(st, &out->nbytes);
     rc = out->bytes ? 0 : -1;

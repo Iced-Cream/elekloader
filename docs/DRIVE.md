@@ -201,6 +201,47 @@ the A4's are given here, the Rytm's are the core's 469..554, own ids from
   `/mods/.store` (format 3 on the A4, format 4 on the Rytm). A link that never settles keeps the old ones;
   FORGET DATA keeps them too.
 
+## Id pools on the +Drive
+
+A loader whose descriptor has `F_POOLS` (drive-loader-a4mk2 and
+drive-loader-ar2 0.11) gives +Drive mods ids from id pools
+(docs/ADAPTING.md, "Id pools"), so a mod's `"pool_ids"` and its
+`__pool_<name>` relocations load from the +Drive unchanged, and so does a
+mod's `"id_pools"`. The +Drive's ids come from the ids the flashed build
+left free in the pool; `/mods/.store` keeps them across boots, and a build
+given that `.store` keeps them free ("A later build", "+Drive storage").
+
+- **The flashed pools.** The descriptor names each pool a flashed module
+  declares as a claim of kind 5 (`"<name> <first> <last>"`, hex) by that
+  module, and the ids each flashed module holds as claims of kind 6 (the
+  same form, one per run of consecutive ids) by the holding module.
+- **Form.** Pass 1 reads `"id_pools"` and `"pool_ids"` as the linker does:
+  a pool's name of 1 to 32 letters, digits or `_`, a declared span in
+  0..65535 of at most 4096 ids, a count of 1 to 4096 (else `format`). A
+  relocation to `__pool_<name>` is `abs32` or `abs16` with an addend below
+  the mod's count from that pool (`format`), and `__pool_<name>` is the
+  import of a mod that asks that pool only. The loader keeps 64 pool
+  records per started MB of the area, and 512 asked ids in all (`limit`).
+- **Owners.** In the check rounds after `ids`, as +Drive collections go: a
+  pool a flashed module or an earlier living mod in id order declares is
+  refused (`pool`, `NAME taken`), and so is a mod asking a pool that neither
+  the flashed build nor a living mod declares (`NAME undeclared`). When a
+  declarer is refused its askers go in the next round; the order of
+  `/mods/active` doesn't matter.
+- **Ids.** After the knob runs, each living mod gets its ids as
+  store.pool_ids gives a lockfile's, by pool name, then mod id: an id stays
+  with its mod while the mod asks for it; a new one is the highest id of the
+  pool that no flashed module holds and that was never given out, so the
+  +Drive's ids grow down from the top while a flashed build's grow up from
+  the bottom; a freed id waits for its mod until those run out. An id a
+  flashed module holds now is given up, and its mod gets another. A mod
+  with no id left is refused (`pool`, `NAME full`), and the rounds start
+  again. The relocation's value is the mod's addend-th id, not a sum.
+- **Kept.** The ids and the freed ids (the latest 512) go into
+  `/mods/.store` (format 6 on the A4, format 5 on the Rytm); ids whose pool
+  is gone are freed. A link that never settles keeps the old ones; FORGET
+  DATA keeps them too.
+
 ## Sites
 
 On a build whose descriptor has a site map (ABI 1.2), a +Drive mod may
@@ -393,16 +434,17 @@ descriptor alone (`/mods/.build`) is enough for `fit`, not for placing.
   so it keeps the ID. The ancestors are the last 15 live IDs, then the
   flashed ID and its ancestors, at most 15.
 
-**A later build** keeps the +Drive's codes and CCs free when it is given the
+**A later build** keeps the +Drive's codes, CCs and pool ids free when it is given the
 unit's `.store` (`elekloader mods get .store`, then `elekloader.patch
 --drive-store .store`; the route serves it read only). The lockfile keeps
 what it read under `"drive"` (each scope's low mark, the codes and CCs the
 +Drive's fields and parked fields hold; on the A4 the codes per track kind,
-and a field skips only its own kind's), so later builds keep them free too
+and a field skips only its own kind's; and `"pool_ids"`, `{pool: [id]}`,
+the ids the +Drive's mods hold and freed), so later builds keep them free too
 until another `.store` replaces it (`--drive-store none` drops it). A new
-flashed code or CC skips the +Drive's, and a freed one is given out again
+flashed code, CC or pool id skips the +Drive's, and a freed one is given out again
 only when it is not one of them; only when nothing else is left does the
-build take one, with a note, and the loader gives the +Drive field another.
+build take one, with a note, and the loader gives the +Drive field or mod another.
 Bits can't be kept that way, as the loader reads the build's used bits as
 one mark: a build that grows past a scope's low mark, or repacks a scope the
 +Drive keeps bits in, is placed as before, and a note names the scope the
@@ -437,6 +479,14 @@ Format 4 (the Rytm with +Drive knob ids, drive-loader-ar2 0.8; written only
 when there are any) is format 1 with the same runs after the CC records. A
 loader before 0.8 reads a format 4 file as none: going back to one after a
 boot that gave knob ids places +Drive storage afresh.
+
+Formats 6 (the A4) and 5 (the Rytm), drive-loader 0.11 with +Drive pool
+ids, written only when there are any, are formats 3 and 4 with the runs'
+part always there and, after it: u16 ids, u16 freed ids, then each id (by
+pool, then id) and each freed id (freed longest ago first): u16 id, u16 the
+mod's index of it, u8 the pool's name length, u8 the mod's name length,
+u16 0, the two names, zeros to 4. Not part of the layout ID. A loader
+before 0.11 reads them as none.
 
 `js/tools/drivestore_vectors.py` writes the runs in
 `js/test/drivestore-vectors.json` and, for the A4,
@@ -532,7 +582,7 @@ names offsets into its string pool (UTF-8, NUL-terminated):
 | +0x44 | u32 the device key, u32 the OS version (names) |
 | +0x4c | ABI 1.2: u32 offset of the site map, u16 its count, u16 the pre-link count, u32 offset of the pre-link ranges |
 | +0x58 | u32 the shadow's offset, u32 its range count (ABI 1.2; 0 without one) |
-| +0x60 | ABI 1.3: u32 flags, bit 0 `F_STAGE_TOP`: the loader reads each file into the +Drive area itself at boot (a module's export `drive_stage_top`, nonzero); bit 1 `F_PAYLOAD_SKIP`: it stages each file without its `.payload`'s hex ("Payloads on the +Drive"; the export `drive_payload_skip`); bit 2 `F_ABS16`: its boot linker takes `abs16` relocations (the export `drive_abs16`); bit 3 `F_STD_MAP`: it maps std1 subscriptions through the core's `std` map, which the claims of kind 3 carry (the export `drive_std_map`); bit 4 `F_COLLECTIONS`: +Drive mods may declare tables ("+Drive collections"; the export `drive_collections`); bit 5 `F_CLAIMS`: its boot linker takes contributions' `claims`, and the site map lists the flashed ones ("Claims"; the export `drive_claims`); bit 6 `F_STOCK_SHADOW`: the descriptor carries the shadow for the loader's stock parts alone, not as TELOS's (the export `drive_stock_shadow`; "The stock shadow" above); bit 7 `F_KNOBS`: +Drive mods get knob ids, and the claims of kind 4 carry the flashed ones ("Knob ids on the +Drive"; the export `drive_knobs`); zero to +0x64 |
+| +0x60 | ABI 1.3: u32 flags, bit 0 `F_STAGE_TOP`: the loader reads each file into the +Drive area itself at boot (a module's export `drive_stage_top`, nonzero); bit 1 `F_PAYLOAD_SKIP`: it stages each file without its `.payload`'s hex ("Payloads on the +Drive"; the export `drive_payload_skip`); bit 2 `F_ABS16`: its boot linker takes `abs16` relocations (the export `drive_abs16`); bit 3 `F_STD_MAP`: it maps std1 subscriptions through the core's `std` map, which the claims of kind 3 carry (the export `drive_std_map`); bit 4 `F_COLLECTIONS`: +Drive mods may declare tables ("+Drive collections"; the export `drive_collections`); bit 5 `F_CLAIMS`: its boot linker takes contributions' `claims`, and the site map lists the flashed ones ("Claims"; the export `drive_claims`); bit 6 `F_STOCK_SHADOW`: the descriptor carries the shadow for the loader's stock parts alone, not as TELOS's (the export `drive_stock_shadow`; "The stock shadow" above); bit 7 `F_KNOBS`: +Drive mods get knob ids, and the claims of kind 4 carry the flashed ones ("Knob ids on the +Drive"; the export `drive_knobs`); bit 8 `F_POOLS`: +Drive mods get ids from id pools, and the claims of kinds 5 and 6 carry the flashed pools and ids ("Id pools on the +Drive"; the export `drive_id_pools`); zero to +0x64 |
 
 | record | bytes | fields |
 |---|---|---|
@@ -540,7 +590,7 @@ names offsets into its string pool (UTF-8, NUL-terminated):
 | export | 8 | name, u32 address. Grouped by module in module order, by name within a module |
 | table | 24 | name, u32 address, u16 entry size, u16 count, u16 capacity (count + spare), u16 flags (bit 0: more entries may be added; bit 1: a render table, the collection's `"render": true`; bit 2: a DSP table; bit 3: the loader may add entries of its own, a mod's may not), u32 offset of its keys, u32 offset of its orders (0 in ABI 1.0) |
 | keys | 4 an entry | `order << 16 \| module index`, in table order, the order held to 0..65,534 (the linker's own entries 65,535) for an ABI 1.0 reader |
-| claim | 8 | u16 kind (1: a resource name; 2: a region, `"<lo> <hi> <name>"` in hex; 3, with `F_STD_MAP`: the core's `std` map, `"<event> <table>"`, one a standard event, by the core, in event order; 4, with `F_KNOBS`: the knob ids a module's entries take, `"<first> <last>"` in hex), u16 module index, u32 the name |
+| claim | 8 | u16 kind (1: a resource name; 2: a region, `"<lo> <hi> <name>"` in hex; 3, with `F_STD_MAP`: the core's `std` map, `"<event> <table>"`, one a standard event, by the core, in event order; 4, with `F_KNOBS`: the knob ids a module's entries take, `"<first> <last>"` in hex; 5, with `F_POOLS`: an id pool the module declares, `"<name> <first> <last>"` in hex; 6, with `F_POOLS`: ids the module holds in a pool, `"<name> <first> <last>"` in hex, one per run), u16 module index, u32 the name |
 | area | 20 | the flashed build's RAM end, the +Drive area's start and end, the staging buffer's address and size (the exports `drive_staging` and `drive_staging_size`, else 0) |
 | storage | 12 + 16 a scope | u32 address and u32 length of the lockfile's trailer in the main OS image (for the host: nothing on the unit reads it), u16 scope count, u16 0; per scope: name, u32 room in bits, u32 bits used, u32 generation |
 | shadow | 8 + bytes a range | u32 address, u32 length, the stock bytes padded to 4; by address, before the string pool (ABI 1.2, where the profile asks; a block without one is ABI 1.1) |

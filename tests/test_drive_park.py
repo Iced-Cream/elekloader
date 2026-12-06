@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Parked data on the Rytm MODS page: mods/drive-loader-ar2/park.c, built for the computer by
-tests/drive_park_host.c, reads /mods/.store in the Rytm formats 1 and 4 (format 4: format 1 and the
+tests/drive_park_host.c, reads /mods/.store in the Rytm formats 1, 4 and 5 (format 4: format 1 and the
 +Drive mods knob runs, elekloader/drive_store.py FORMAT_ONE_KNOBS) as drive_store.decode does, and
 FORGET DATA rewrites it byte for byte as drive_store.forget then encode, the knob runs kept. A store in
-the A4 formats 2 and 3 reads as a bad file.
+the A4 formats 2, 3 and 6 reads as a bad file. Format 5 adds the pool ids, kept as the runs are.
 
     python tests/test_drive_park.py
 
@@ -23,6 +23,10 @@ from test_drive_a4_park import state, parked_mods  # noqa: E402
 
 MOD = os.path.join(os.path.dirname(HERE), "mods", "drive-loader-ar2")
 SDK = os.path.join(os.path.dirname(HERE), "elekloader", "sdk", "include")
+
+
+POOLED = dict(pool_ids=[{"pool": "smpl_machines", "mod": "gridslice", "index": 0, "id": 29}],
+              freed_pool_ids=[{"pool": "smpl_machines", "mod": "a-gone-mod", "index": 0, "id": 28}])
 
 
 def knobbed(st):
@@ -73,8 +77,17 @@ class Park(unittest.TestCase):
         self.assertEqual(ds.decode(bytes.fromhex(g[7:]))["knobs"], st["knobs"])
         self.assertEqual(self.ask(bytes.fromhex(g[7:]), "count"), ["COUNT 0"])
 
+    def test_a_format_5_store_keeps_its_pool_ids(self):
+        """The GD1K gate bug (2026-12-06): a store with +Drive pool ids (format 5) read as a bad file, so the
+        MODS page showed NO MODS ON +DRIVE and FORGET DATA could not be reached. Its pool ids are kept."""
+        for st in (dict(state(kinded=False), **POOLED), dict(knobbed(state(kinded=False)), **POOLED)):
+            g = self.check_store(st, ds.FORMAT_ONE_POOLS)
+            out = ds.decode(bytes.fromhex(g[7:]))
+            self.assertEqual((out["pool_ids"], out["freed_pool_ids"]), (st["pool_ids"], st["freed_pool_ids"]))
+            self.assertEqual(out.get("knobs", []), st.get("knobs", []))
+
     def test_the_a4_formats_are_refused(self):
-        for st in (state(), knobbed(state())):
+        for st in (state(), knobbed(state()), dict(state(), **POOLED)):
             self.assertEqual(self.ask(ds.encode(st), "count", "forget ~T rand"), ["COUNT -1", "FORGET -1"])
 
 

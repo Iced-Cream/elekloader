@@ -385,6 +385,7 @@ nothing loads.
 | 30 | `clash` | a site, copied block or claim clashes (DRIVE.md; detail: address) |
 | 31 | `std` | an event not in the core's `std` map |
 | 32 | `ids` | knob ids taken, none free |
+| 33 | `pool` | an id pool declared twice, declared by nothing, or with no id free (DRIVE.md, "Id pools on the +Drive"; detail: the pool's name, then `taken`, `undeclared` or `full`) |
 
 When nothing is linked, the loader keeps why:
 
