@@ -304,6 +304,29 @@ static void mark(int32_t slot)
     irq_restore(sr);
 }
 
+/* ---- the play position of a track's sample voice (page2-playhead-trace.md
+ * section 2): the voice 0x4025a3a0[track], the track's own only while
+ * 0x40291138[voice] == track (stock's SMPL page test); its position, an
+ * absolute frame index into the slot it plays, and playing, read as stock's
+ * page reads them */
+#define VOICE_OF ((const volatile uint8_t *)0x4025a3a0)
+#define VOICE_TRACK ((const volatile uint8_t *)0x40291138)
+#define VOICE_PLAYING ((int32_t (*)(uint32_t))0x4011cfa2)
+#define VOICE_POS ((uint32_t (*)(uint32_t))0x4011cf8c)
+
+int32_t core_sample_voice_pos(int32_t track, uint32_t *frame)
+{
+    uint32_t v;
+    if (track < 0 || track >= 12)
+        return -1;
+    v = VOICE_OF[track];
+    if (VOICE_TRACK[v] != (uint8_t)track || !VOICE_PLAYING(v))
+        return 0;
+    if (frame)
+        *frame = VOICE_POS(v);
+    return 1;
+}
+
 int32_t core_sample_slot_ref(int32_t slot, uint8_t out[16])
 {
     uint8_t *t;
