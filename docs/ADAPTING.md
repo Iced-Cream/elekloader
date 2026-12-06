@@ -3758,6 +3758,11 @@ const struct smpl_machine my_smpl = {
   when it has another `look`. A knob with no text, look or range of its
   own shows stock's text (TUN +-24, FIN -64..+63); TUN is drawn on FIN's
   bipolar dial so it spans the arc.
+- `unsmoothed` (unreleased; after `turn`): bit k gives the engine knob
+  k's word without stock's parameter smoothing (a jump settles over about
+  170 ms): its target plus what stock adds after the smoother (slide,
+  routes, performance, LFO), or stock's word under a scene holding it.
+  For knobs that pick a slot or a slice.
 
 The ids come from the build's lockfile ("Id pools" above), so a
 saved sound finds its machine in the next build. Choosing a machine

@@ -360,6 +360,30 @@ void smpl_sample_restart(int32_t voice)
         restart |= 1u << voice;
 }
 
+/* a knob's word without stock's smoother's lag (smpl_machine.unsmoothed;
+ * CC-stepping findings, decided 2026-12-06): stock moves each parameter
+ * word 3% a block towards its target (0x40120d08), then adds slide, scene,
+ * routes, performance and the LFO into the engine word in place. The
+ * target plus what was added after the smoother: T + (E - s), s the
+ * smoother's own rounded output. Under an active scene that holds the
+ * parameter the engine word alone (stock ignores the CC there). */
+#define P_TARGET(n) (*(const volatile int16_t *)(0x8000e57c + 2 * (n)))
+#define P_STATE(n) (*(const volatile int32_t *)(0x8000ee84 + 4 * (n)))
+#define SCENE_ON (*(const volatile uint32_t *)0x8000fce8)
+#define SCENE_PARAMS ((const volatile int16_t *)0x8000ecac)   /* 48 parameter numbers */
+
+static int16_t unsmoothed(unsigned t, int k)
+{
+    int n = 26 + 42 * (int)t + 17 + k, i;
+    int32_t e = WORDS(t)[17 + k], v;
+    if (SCENE_ON)
+        for (i = 0; i < 48; i++)
+            if (SCENE_PARAMS[i] == n)
+                return (int16_t)e;
+    v = P_TARGET(n) + e - (int16_t)((P_STATE(n) + 0x8000) >> 16);
+    return (int16_t)(v < 0 ? 0 : v > 0x7fff ? 0x7fff : v);
+}
+
 /* ev_sample_intake (core-ar2 0.23), at the render's call of the sample
  * layer's trig intake: masks[0] the voices that start a sample this block,
  * masks[1] those that stop */
@@ -379,7 +403,7 @@ void smpl_gate(uint32_t *masks)
             int16_t w[8];
             int k, c;
             for (k = 0; k < 8; k++)
-                w[k] = WORDS(t)[17 + k];
+                w[k] = m->unsmoothed & (1u << k) ? unsmoothed(t, k) : WORDS(t)[17 + k];
             if (own_c(m) && (c = core_param_value((int)t, smpl_knob_c.field)) != CORE_PARAM_NONE)
                 w[KNOB_C] = (int16_t)c;
             m->engine(v, (int32_t)t, w, (int32_t)(masks[0] >> v & 1));
