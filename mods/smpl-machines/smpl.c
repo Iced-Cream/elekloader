@@ -67,6 +67,7 @@ static const uint8_t track_voice[12] = {0, 2, 7, 7, 1, 3, 5, 5, 4, 4, 6, 6};
 static volatile uint8_t track_entry[12];         /* the table index + 1 each track runs; 0 stock */
 static const unsigned char *volatile applied[12]; /* the sound the audio side last put on each track */
 static int n_machines = -1;                       /* -1 until the first tick */
+static void build_art(void);
 static struct core_knob_face faces[MAX_MACHINES][8];
 static struct core_page pages[MAX_MACHINES];
 static uint8_t list_order[MAX_MACHINES];          /* table indices in the list's order */
@@ -223,6 +224,7 @@ static void build(void)
     int i, k;
     n_machines = count_machines();
     order_machines();
+    build_art();
     for (i = 0; i < n_machines; i++) {
         const struct smpl_machine *m = smpl_machines[i];
         pages[i].page = STOCK_PAGE_SAMPLE;
@@ -691,12 +693,117 @@ static uint32_t list_ctrl;              /* a weak hold on the open list */
 static int trk_down, smpl_taken;
 static char list_text[16];
 
+/* ---- the list's rows: ids, art -----------------------------------------
+ * Stock's paint (0x400dec98) calls a row's draw functor only when the
+ * group of its id (GROUP, stock's machine groups) differs from the row
+ * before's, as it draws a group's icon once, on its first row. So the rows
+ * take ids whose groups differ row to row (row_ids), and the draw functor
+ * (art_draw) decides itself which row gets its group's icon: the first row
+ * of a group, and the top row (as stock's, when the list is scrolled). An
+ * id maps back to its choice (id_choice). The icons are stock's kind of
+ * bitmap (BITMAP_INIT), built once (build_art). */
+#ifndef GROUP                           /* (a host test gives its own) */
+#define GROUP ((uint32_t (*)(int32_t))0x400df664)    /* stock's group of a machine id, a byte; 0 past 0x21 */
+#endif
+#define LAST_STOCK_ID 0x21
+#define SPARE_ID 0x40                   /* ids past every stock group: group 0 */
+#define MAX_ROWS (1 + MAX_MACHINES)
+#define MAX_IDS (SPARE_ID + MAX_ROWS)
+#define BITMAP_INIT ((void (*)(void *, int32_t, int32_t, const uint32_t *, const uint32_t *))0x4006fa2e)
+#define BLIT ((void (*)(void *, void *, int32_t, int32_t, int32_t))0x400716e0)
+#define BITMAP_SIZE 0x40                /* stock's object: +4 w, +8 h, +0xc stride, +0x10 data, +0x14 mask */
+#define ART_W 13
+#define ART_H 12
+#define TOP_ROW_Y 43                    /* the y the paint gives the top row's draw (B 48, less 5) */
+
+static uint32_t bitmaps[MAX_MACHINES][BITMAP_SIZE / 4];
+static uint32_t art_masks[MAX_MACHINES][ART_W];
+static int8_t art_k[MAX_MACHINES];        /* each icon's drop: centred on the row as stock's, ceil((h - 5) / 2) */
+static int8_t art_of[MAX_MACHINES];      /* each machine's group icon (bitmaps), or -1 */
+static int8_t id_choice[MAX_IDS];        /* a row id's choice, or -1 */
+static int8_t choice_id[CHOICE_FIRST + MAX_MACHINES];  /* a choice's row id, or -1 */
+static int8_t id_art[MAX_IDS];           /* the icon a row id draws (its group's), or -1 */
+static uint8_t id_first[MAX_IDS];        /* 1: the row starts its group's run */
+
+/* each declared group's icon as a stock bitmap, once (build) */
+static void build_art(void)
+{
+    int i, j, n = 0;
+    for (i = 0; i < n_machines; i++) {
+        const struct smpl_art *a = group_of[i] ? group_of[i]->art : 0;
+        art_of[i] = -1;
+        if (!a || !a->cols || !a->width || !a->height || a->width > ART_W || a->height > ART_H)
+            continue;
+        for (j = 0; j < i; j++)         /* a group's machines share it */
+            if (art_of[j] >= 0 && group_of[j] == group_of[i]) {
+                art_of[i] = art_of[j];
+                break;
+            }
+        if (art_of[i] >= 0)
+            continue;
+        for (j = 0; j < a->width; j++)
+            art_masks[n][j] = 0xffffffffu << (32 - a->height);
+        BITMAP_INIT(bitmaps[n], a->width, a->height, a->cols, art_masks[n]);
+        art_k[n] = (int8_t)(a->height >= 5 ? (a->height - 4) / 2 : -((5 - a->height) / 2));
+        art_of[i] = (int8_t)n++;
+    }
+}
+
+/* the ids for the list's choices, in order: each row's id's group differs
+ * from the row before's, so the paint calls every row's draw; stock ids
+ * (their groups nonzero) first, the group with the most ids left first,
+ * then spare ids (group 0) where none fits */
+static void row_ids(const unsigned *choices, int n)
+{
+    uint8_t group[LAST_STOCK_ID + 1];   /* each stock id's group; 0 once taken */
+    int r, i, prev = 0, spare = SPARE_ID;
+    for (i = 0; i < MAX_IDS; i++)
+        id_choice[i] = -1, id_art[i] = -1, id_first[i] = 0;
+    for (i = 0; i < CHOICE_FIRST + MAX_MACHINES; i++)
+        choice_id[i] = -1;
+    for (i = 0; i <= LAST_STOCK_ID; i++)
+        group[i] = (uint8_t)GROUP(i);
+    for (r = 0; r < n; r++) {
+        int best = -1, best_left = 0, id, j;
+        for (i = 0; i <= LAST_STOCK_ID; i++) {
+            int left = 0;
+            if (!group[i] || group[i] == prev)
+                continue;
+            for (j = 0; j <= LAST_STOCK_ID; j++)
+                left += group[j] == group[i];
+            if (left > best_left)
+                best = i, best_left = left;
+        }
+        if (best >= 0) {
+            id = best;
+            prev = group[best];
+            group[best] = 0;
+        } else {
+            id = spare++;               /* group 0: drawn only after a nonzero one */
+            prev = 0;
+        }
+        id_choice[id] = (int8_t)choices[r];
+        choice_id[choices[r]] = (int8_t)id;
+    }
+}
+
+/* the row's draw functor: its group's icon on the group's first row and on
+ * the top row, where stock draws its groups' (x 59, centred on the row) */
+static void art_draw(void *f, void *row, void *surface, int32_t x, int32_t y)
+{
+    int id = ROW_ID(row), b;
+    (void)f;
+    if (id < 0 || id >= MAX_IDS || (b = id_art[id]) < 0 || (!id_first[id] && y != TOP_ROW_Y))
+        return;
+    BLIT(surface, bitmaps[b], x, y - art_k[b], 0);
+}
+
 /* the row's label: its choice, padded as stock pads machine names */
 uint32_t smpl_list_label(const void *row)
 {
-    int c = ROW_ID(row), i = 0;
+    int id = ROW_ID(row), c = id >= 0 && id < MAX_IDS ? id_choice[id] : -1, i = 0;
     const struct smpl_machine *m;
-    const char *s = c == CHOICE_DEFAULT ? "DEFAULT"
+    const char *s = c < 0 ? "" : c == CHOICE_DEFAULT ? "DEFAULT"
                   : (m = by_id(c - CHOICE_FIRST)) != 0 ? m->name : "----";
     while (i < 15 && s[i]) {
         list_text[i] = s[i];
@@ -719,7 +826,7 @@ static void list_step(void *f, int32_t dir)
     c = core_store_get(STORE(smpl_choice), s, 0);
     c = step_choice(c, dir > 0 ? 1 : -1, t);
     choice_set(s, t, c);
-    LIST_SELECT(list_view, (int32_t)c);
+    LIST_SELECT(list_view, choice_id[c]);
 }
 
 /* NO: the first choice back, and the knobs' words as they were */
@@ -728,9 +835,9 @@ static void list_revert(void *f, int32_t first)
     unsigned char *s = core_current_sound_item();
     int t = core_current_track(), k;
     (void)f;
-    if (!s || t < 0 || t >= 12 || first < 0 || first >= CHOICE_FIRST + MAX_MACHINES)
+    if (!s || t < 0 || t >= 12 || first < 0 || first >= MAX_IDS || id_choice[first] < 0)
         return;
-    core_store_set(STORE(smpl_choice), s, 0, (unsigned)first);
+    core_store_set(STORE(smpl_choice), s, 0, (unsigned)id_choice[first]);
     if (smpl_knob_c.id)
         core_store_set(smpl_knob_c.field, s, 0, list_c);
     for (k = 0; k < 8; k++)
@@ -738,14 +845,15 @@ static void list_revert(void *f, int32_t first)
             core_param_set(t, FIRST_INDEX + k, (uint16_t)list_words[k], 0);
 }
 
-static void list_add(void *model, int32_t c)
+static void list_add(void *model, int32_t id)
 {
     struct functor label = {{0, 0}, (void *)0x400ee470, smpl_list_label_s};
+    struct functor draw = {{0, 0}, (void *)0x400ee4c2, (void *)art_draw};
     struct functor none = {{0, 0}, 0, 0};
     uint32_t row = NEW(0x54);
     if (!row)
         return;
-    ROW_INIT((void *)row, &label, &none, &none, &none, c, 8);
+    ROW_INIT((void *)row, &label, &none, &draw, &none, id, 8);
     MODEL_ADD(model, row);
 }
 
@@ -757,17 +865,32 @@ static void list_open(void)
     uint32_t view, ctrl, sp[2];
     struct functor step = {{0, 0}, EMPTY_FN_MANAGER, (void *)list_step};
     struct functor revert = {{0, 0}, EMPTY_FN_MANAGER, (void *)list_revert};
+    unsigned choices[MAX_ROWS];
+    int n = 0, sel;
     if (!s || t < 0 || t >= 12 || n_machines <= 0)
         return;
     if (list_ctrl && WP_ALIVE(&list_ctrl))
         return;                                     /* open already */
     c = core_store_get(STORE(smpl_choice), s, 0);
+    for (k = 0; k <= n_machines; k++)
+        if (offered_at(k, t))
+            choices[n++] = choice_at(k);
+    row_ids(choices, n);
+    for (k = 0; k < n; k++) {                       /* the icon, and which row starts its run */
+        int id = choice_id[choices[k]], i = choices[k] == CHOICE_DEFAULT ? -1
+                 : index_of(by_id((int)choices[k] - CHOICE_FIRST));
+        int pi = k ? (choices[k - 1] == CHOICE_DEFAULT ? -1 : index_of(by_id((int)choices[k - 1] - CHOICE_FIRST))) : -2;
+        id_art[id] = i >= 0 ? art_of[i] : -1;
+        id_first[id] = pi == -2 || i < 0 || pi < 0 || !group_name(smpl_machines[i]) ||
+                       !group_name(smpl_machines[pi]) || !same(group_name(smpl_machines[i]), group_name(smpl_machines[pi]));
+    }
+    sel = c < CHOICE_FIRST + MAX_MACHINES && choice_id[c] >= 0 ? choice_id[c] : choice_id[CHOICE_DEFAULT];
     for (k = 0; k < 8; k++)
         list_words[k] = SOUND_WORD(s, FIRST_INDEX + k);
     list_c = smpl_knob_c.id ? core_store_get(smpl_knob_c.field, s, 0) : 0;
     if (!(view = NEW(LIST_SIZE)))
         return;
-    LIST_CTOR((void *)view, t, (int32_t)c, 0, 0, 0, 0, 0x46, 0x3a, 1);
+    LIST_CTOR((void *)view, t, sel, 0, 0, 0, 0, 0x46, 0x3a, 1);
     if (!(ctrl = NEW(16))) {
         /* the view stays: freeing it needs its own destructor; it is not
          * pushed, so nothing draws it */
@@ -782,11 +905,9 @@ static void list_open(void)
     list_ctrl = ctrl;
     list_view = (void *)view;
     MODEL_CLEAR((char *)view + 0x4c);
-    for (k = 0; k <= n_machines; k++) {
-        if (offered_at(k, t))
-            list_add((char *)view + 0x4c, (int32_t)choice_at(k));
-    }
-    LIST_SELECT((void *)view, (int32_t)c);
+    for (k = 0; k < n; k++)
+        list_add((char *)view + 0x4c, choice_id[choices[k]]);
+    LIST_SELECT((void *)view, sel);
     LIST_ON_STEP((void *)view, &step);
     LIST_ON_REVERT((void *)view, &revert);
     sp[0] = view;

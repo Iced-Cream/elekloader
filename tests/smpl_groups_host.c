@@ -6,6 +6,10 @@
 #include <string.h>
 #include <stdint.h>
 char __pool_smpl_machines[1];
+/* stock's machine groups, made up: ids 0..9 group 1, 10..13 group 2,
+ * 14..15 group 3, 16..0x21 group 0 */
+static uint32_t fake_group(int32_t id) { return id < 10 ? 1 : id < 14 ? 2 : id < 16 ? 3 : 0; }
+#define GROUP fake_group
 #include "../mods/smpl-machines/smpl.c"
 
 /* the core's calls smpl.c links to are never reached: link with
@@ -61,6 +65,25 @@ int main(void)
     /* track 0 (BD, voice 0): 5 offered */
     CHECK(step_choice(C(2), 1, 0) == C(5));
     CHECK(step_choice(C(0), -1, 0) == C(5));
+    /* row ids: every row's group differs from the row before's while stock
+     * ids last, the first nonzero; ids unique and mapped both ways */
+    {
+        unsigned ch[MAX_ROWS];
+        int n = 31, r, seen[MAX_IDS] = {0}, prev = -1, alternating = 0;
+        for (r = 0; r < n; r++)
+            ch[r] = (unsigned)r;
+        row_ids(ch, n);
+        for (r = 0; r < n; r++) {
+            int id = choice_id[ch[r]], g = id <= LAST_STOCK_ID ? (int)fake_group(id) : 0;
+            CHECK(id >= 0 && id < MAX_IDS && !seen[id] && id_choice[id] == (int)ch[r]);
+            seen[id] = 1;
+            if (r == 0)
+                CHECK(g != 0);
+            alternating += g != prev;
+            prev = g;
+        }
+        CHECK(alternating >= 16 + 1);   /* 16 nonzero-group ids: at least 16 changes and the first */
+    }
     printf(fails ? "%d failed\n" : "ok\n", fails);
     return fails != 0;
 }
