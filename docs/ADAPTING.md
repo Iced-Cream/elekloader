@@ -3119,6 +3119,10 @@ the version that carries them is set when they go upstream.
 - **`core_sample_slot_name(slot, out, max)`**, UI task: the name of the
   file project slot 1..127 holds, in full (the slot lists cut it to 16):
   its length, or -1 for an empty slot.
+- **`core_sample_voice_pos(track, &frame)`**, any task: 1 and the frame
+  of the slot a track's sample voice is playing (absolute, as
+  `core_sample_span_set` takes), 0 while it isn't playing or isn't the
+  track's own, as stock's SMPL page playhead reads it.
 - **`core_sound_rows`**: rows for the sound setup menu. An entry is
   `void *f(void *view)`, called as the menu is built at boot, after its
   MACHINE row, in order: return a row (stock's 0x54-byte menu item, as
