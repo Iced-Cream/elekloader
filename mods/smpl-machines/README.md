@@ -20,7 +20,7 @@ list TRK + SMPL opens.
 | sites | 2: the entry of the audio side's routine that puts a sound on a track, 0x4011f60a (the kit's sound, or a sound lock's pool sound); and stock's SRC machine setter's entry, 0x400bd1ba, which it wraps |
 | events | `ev_sample_intake` (order 50), where it calls each machine's engine and holds back the trigs of voices a machine runs; `ev_tick` and `ev_key` (order 40) |
 | contributes | the SMPL MACH row to `core_sound_rows` (core adds it after the MACHINE row, at the sound setup menu's build) |
-| exports | `smpl_track_machine`, `smpl_trig_drop`; `smpl_face`, `smpl_text`, `smpl_c_get` and `smpl_c_delta` for smpl-knob-c |
+| exports | `smpl_track_machine`, `smpl_trig_drop`, `smpl_sample_restart`; `smpl_face`, `smpl_text`, `smpl_c_get` and `smpl_c_delta` for smpl-knob-c |
 | imports | `smpl_knob_c`, weakly: smpl-knob-c's record (below) |
 | declares | `smpl_machines`, the machines, and `smpl_groups`, the groups they are listed in (`elekloader/sdk/include/analog-rytm-mk2/smpl.h`); the id pool `smpl_machines`, ids 0..29 |
 | storage | `smpl_choice`, 5 bits a sound: 0 DEFAULT (stock's sample layer), 1 + id a machine |
