@@ -308,4 +308,19 @@ struct core_view_page {
                                      * page: it is that page's shown */
 };
 
+/* ---- ev_knob_key (unreleased) ----------------------------------------------
+ * A knob's push, repeat and release on a parameter page (keys 0x70..0x77,
+ * knob 0..7 A..H), with the knob's parameter id, before stock's knob set
+ * handles it: f(view, id, knob, key, flags, held), flags the key event's
+ * (0x01 press, 0x08 repeat, 0x10 release), held CORE_KNOB_HELD_TRIG and/or
+ * CORE_KNOB_HELD_PAD. Return 1 to take it: stock does nothing with it.
+ * Stock has no FUNC + push of its own (a FUNC + push is a plain push: a list
+ * for a list knob, else the name); with a trig held a push and release clears
+ * the knob's lock. UI task.
+ *
+ *     "subscribe": [{"event": "ev_knob_key", "fn": "my_knob_key", "order": 50}] */
+#define CORE_KNOB_HELD_TRIG 1
+#define CORE_KNOB_HELD_PAD 2
+typedef int (*ev_knob_key_t)(void *view, int32_t id, int32_t knob, int32_t key, uint32_t flags, uint32_t held);
+
 #endif
