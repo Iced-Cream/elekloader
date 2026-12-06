@@ -122,9 +122,10 @@ A knob turns as its own record does, whatever it looks like; a machine
 that wants another feel names a stock id per knob in `turn` (MUL's, 65,
 takes 3 counts a step). The page gives such a knob a copy of its look's
 UI record with that id's turn profile. A knob left as stock's (no text,
-look or range of its own) shows stock's text, and TUN is drawn on FIN's
-bipolar dial with its 40..88 range, so it spans the arc as on stock's
-page.
+look or range of its own) shows stock's text and stock's dial (TUN's
+stops short of both ends, with a dotted needle at 0, as on stock's page).
+A turn of a knob whose stored value lies outside its machine's range for
+the sound snaps it to the nearer end.
 
 ## How it works
 

@@ -224,8 +224,6 @@ static void order_machines(void)
  * pointer), read by stock's turn handler 0x40039f3c through uirec(id) */
 #define UIREC(id) ((const uint8_t *)(0x419a4888 + 84 * (id)))
 #define UIREC_SIZE 84
-#define TUN_REC 39                      /* TUN: 40..88 stored, drawn and shown as +-24 */
-#define FIN_REC 40                      /* FIN: stock's bipolar dial on 0..127 */
 #define UI_POOL 32
 static uint32_t ui_pool[UI_POOL][UIREC_SIZE / 4];
 static int ui_used;
@@ -277,16 +275,9 @@ static void build(void)
             f->min = n->min;
             f->max = n->max;
             f->def = n->def;
-            if (FIRST_REC + k == TUN_REC && inherited(n)) {
-                /* TUN as stock draws it: core's page hands the look the
-                 * stored 40..88, which TUN's own dial draws short of
-                 * both ends; FIN's bipolar dial with TUN's range spans it */
-                const int32_t *r = RECORD_RANGE(TUN_REC);
-                f->look = FIN_REC;
-                f->min = r[0];
-                f->max = r[1];
-                f->def = r[2];
-            }
+            /* TUN with nothing of its own draws as stock's: the record's
+             * own look on the stored 40..88, short of both ends with a
+             * dotted needle at 0, as stock's SMPL TUN (GS31 emulator check) */
             if (k == KNOB_C && own_c(m))
                 continue;
             {
@@ -513,7 +504,34 @@ int smpl_text(struct core_text *t)
     return CORE_TEXT_DONE;
 }
 
-const struct core_param smpl_params = {FIRST_REC, LAST_REC, 0, 0, smpl_text};
+/* a turn of a knob whose stored value lies outside the machine's range for
+ * the sound (smpl.h, range): the value snaps to the nearer end and the turn
+ * stops there. Stock's turn clamps only a value turned past the end it moves
+ * towards, so a stored +12 in -8..+8 turned down moved on from +12 (GS31
+ * emulator check). In range, the turn is stock's. */
+#define SOUND_WORD_AT(s, i) (*(const int16_t *)((const unsigned char *)(s) + 0x14 + 2 * (i)))
+static int snap_delta(void *view, int32_t id, int32_t delta, int32_t func)
+{
+    const struct smpl_machine *m;
+    unsigned char *s = core_current_sound_item();
+    int t = core_current_track(), k = id - FIRST_REC;
+    int32_t lo, hi, v;
+    (void)view;
+    (void)delta;
+    (void)func;
+    if (id < FIRST_REC || id > LAST_REC || !s || t < 0 || t >= 12)
+        return 0;
+    m = machine_of(s, t);
+    if (!m || !m->range || !m->range(k, s, &lo, &hi) || lo >= hi)
+        return 0;
+    v = SOUND_WORD_AT(s, 17 + k);
+    if (v >= lo && v <= hi)
+        return 0;
+    core_param_set(t, 17 + k, v < lo ? lo : hi, 0);
+    return 1;
+}
+
+const struct core_param smpl_params = {FIRST_REC, LAST_REC, 0, snap_delta, smpl_text};
 
 /* knob C's own value (smpl-knob-c's core_params entry): the current
  * sound's field, in the machine's range */
