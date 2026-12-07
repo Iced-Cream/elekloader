@@ -198,6 +198,13 @@ struct smpl_knob_c {
  * pointer returned to asm is in %a0 and %d0. */
 const struct smpl_machine *smpl_track_machine(int32_t track);
 
+/* (unreleased) exported by smpl-machines: the sound track t plays now (a
+ * live sound item, 152 bytes), the one smpl_track_machine reads its machine
+ * from: a sound lock's pool sound while it plays, else the current kit's
+ * sound for t; 0 none. For the sound's own words and fields (core_store_get)
+ * in the engine. Any context. */
+const unsigned char *smpl_track_sound(int32_t track);
+
 /* (unreleased) exported by smpl-machines: called from a SMPL_STOCK_PLAY
  * machine's engine, drops this block's trig on voice: stock's sample layer
  * starts nothing there and stops what the voice plays, as for a machine

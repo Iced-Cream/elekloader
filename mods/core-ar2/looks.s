@@ -88,3 +88,14 @@ core_label_site:
         jmp     0x40037b16              | as if bit 19 were clear
 1:      btst    #19,%d0
         jmp     0x40037b14              | stock's bne on it
+
+| (unreleased) the SAMPLE view's knob draw (vtable slot 0x401e34b4, stock's
+| 0x40037a56): looks.c's core_knob_draw_adjust may change its value and
+| locked arguments on the stack, then stock's draws.
+        .globl  core_knob_draw_site
+        .align  2
+core_knob_draw_site:
+        pea     4(%sp)                          | the arguments: view, gfx, cx, cy, id, value, ?, locked
+        jsr     core_knob_draw_adjust
+        addq.l  #4,%sp
+        jmp     0x40037a56

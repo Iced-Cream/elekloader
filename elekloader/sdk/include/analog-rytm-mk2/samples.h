@@ -15,6 +15,8 @@
  *     core_sample_write_as the same under a name of the mod's;
  *   - core_sample_slot_name: the name of a project slot's file;
  *   - core_sample_voice_pos: where a track's sample voice is playing;
+ *   - core_sample_rate_set: a track's sample speed, in place of stock's
+ *     pitch from TUN, FIN and the note;
  *   - core_sound_rows: rows mods add to the sound setup menu;
  *   - core_sample_marks: a mod's frames for the STA and END lines on the
  *     SMPL page's waveform (page 2).
@@ -154,6 +156,25 @@ int32_t core_sample_write(const char *prefix, const int16_t *data, uint32_t fram
 #define CORE_SAMPLE_NAME_MAX 60
 int32_t core_sample_write_as(const char *name, const int16_t *data, uint32_t frames,
                              uint32_t rate, core_sample_done_t done, void *ctx);
+
+/* ---- core_sample_rate_set (unreleased) --------------------------------------
+ * The sample layer's speed for track 0..11, from the next audio block on
+ * and every block after, until it is set back to CORE_RATE_STOCK:
+ *   CORE_RATE_STOCK  stock's (TUN, FIN, the note, their modulation); value
+ *                    unused
+ *   CORE_RATE_RATIO  value is the speed as a ratio of the slot's own rate,
+ *                    Q16 (65536 plays at the sample's speed)
+ *   CORE_RATE_PITCH  value is a pitch in 16.16 semitones as stock's sum of
+ *                    the note, TUN and FIN: 0x180000 the sample's speed,
+ *                    0..0x300000 (+-24 semitones, clamped there), through
+ *                    stock's pitch table; no note or modulation is added
+ * Both set the step; the slot's rate stays in it, as in stock's. The step
+ * is capped at stock's own top (4x for a 48 kHz slot): the block's fetch
+ * holds no more. 0, -1 a bad track, mode or ratio. Any context. */
+#define CORE_RATE_STOCK 0
+#define CORE_RATE_RATIO 1
+#define CORE_RATE_PITCH 2
+int32_t core_sample_rate_set(int32_t track, int32_t mode, int32_t value);
 
 /* ---- core_sound_rows ------------------------------------------------------
  * A core_sound_rows entry is a function core calls as the sound setup menu

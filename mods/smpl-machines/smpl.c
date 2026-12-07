@@ -331,6 +331,21 @@ const struct smpl_machine *smpl_track_machine(int32_t track)
     return e > 0 && e <= n_machines ? smpl_machines[e - 1] : 0;
 }
 
+/* (unreleased) the sound track t plays now, as smpl_track_machine sees it:
+ * the one the audio side put on it while its SRC machine is the one
+ * playing, else the current kit's; 0 none */
+const unsigned char *smpl_track_sound(int32_t track)
+{
+    const unsigned char *s, *kit;
+    if ((uint32_t)track >= 12)
+        return 0;
+    s = applied[track];
+    if (s && n_machines > 0 && (signed char)s[SOUND_MACHINE] == PLAYING[track])
+        return s;
+    kit = core_current_kit_item();
+    return kit ? kit + KIT_SOUNDS + SOUND_SIZE * track : 0;
+}
+
 /* the voices whose trig a stock-play machine's engine dropped this block
  * (smpl_trig_drop); only smpl_gate's loop reads and clears it */
 static uint32_t trig_drop;
