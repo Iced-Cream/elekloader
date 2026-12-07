@@ -426,12 +426,14 @@ void core_screen_tick(void *ctrl)
  * is not showing UNDO POSSIBLE (0x40036512) and its timer runs
  * (0x40036122), it clears (0, 0x37)..(0x43, 0x3f) (0x40070726 mode 0),
  * draws the name, the std::string at w + 0xa0, from x 2, y 0x39 in the
- * font at w + 0x9c, at most 0x42 wide (0x40071cf4), and XORs the box
- * (mode -1). looks.s takes its entry; core calls stock's, then the entries
- * with the name and its width, while the name is showing. */
+ * font at w + 0x9c, as many characters as fit in 0x42 pixels (0x40071cf4
+ * counts them), and XORs the box (mode -1). looks.s takes its entry; core
+ * calls stock's, then the entries with the name and the pixel width of the
+ * characters drawn (0x40071bf2 on a copy cut to that count), while the name
+ * is showing. */
 #define POPUP_UNDO ((int (*)(uint32_t))0x40036512)        /* a byte in %d0 */
 #define POPUP_TIMER ((int (*)(uint32_t))0x40036122)
-#define TEXT_WIDTH_MAX ((int (*)(const void *, int, const void *))0x40071cf4)
+#define TEXT_FIT ((int (*)(const void *, int, const void *))0x40071cf4)    /* characters that fit */
 #define POPUP_NAME_MAX 0x42
 
 typedef void (*core_name_popup_t)(void *gfx, const char *name, int32_t width);
@@ -452,8 +454,15 @@ void core_name_popup(void *w, void *gfx)
     if (!hdr || !name || (POPUP_UNDO(hdr) & 0xff) || !(POPUP_TIMER(hdr) & 0xff) ||
         !*(const int32_t *)(name - 0xc))
         return;
-    width = TEXT_WIDTH_MAX(*(const void *const *)((const uint8_t *)w + 0x9c), POPUP_NAME_MAX,
-                           (const uint8_t *)w + 0xa0);
+    {
+        const void *font = *(const void *const *)((const uint8_t *)w + 0x9c);
+        int count = TEXT_FIT(font, POPUP_NAME_MAX, (const uint8_t *)w + 0xa0);
+        uintptr_t str;
+        char alloc;
+        STRING_NEW(&str, name, &alloc);
+        width = TEXT_WIDTH(font, count, &str);      /* cuts the copy to count */
+        STRING_DEL(&str);
+    }
     for (p = core_name_popups; *p; p++)
         (*p)(gfx, name, width);
 }
