@@ -97,7 +97,7 @@ core_label_site:
         .globl  core_knob_draw_site
         .align  2
 core_knob_draw_site:
-        pea     4(%sp)                          | the arguments: view, gfx, cx, cy, id, value, ?, locked
+        pea     4(%sp)                          | the arguments: view, gfx, cx, cy, id, value, ?, locked, turned
         jsr     core_knob_draw_adjust
         addq.l  #4,%sp
         jmp     0x40037a56
