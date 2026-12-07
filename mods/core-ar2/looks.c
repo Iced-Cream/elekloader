@@ -269,3 +269,21 @@ int core_number_look(int32_t id, int32_t value, void *bmp, int32_t x, int32_t y)
     }
     return 0;
 }
+
+/* (unreleased) core_knob_draws (pages.h): the SAMPLE view's knob draw is
+ * its vtable's slot +0x94 (0x401e34b4), stock's 0x40037a56(view, gfx, cx,
+ * cy, id, value, ?, locked, ?, compact): value is what the dial shows, and
+ * locked draws the knob inverted, as a p-locked step's knob (an XOR box
+ * through 0x40070726). looks.s points the slot at core_knob_draw_site,
+ * which lets the entries change those two arguments in place before it
+ * jumps to stock's. The first entry that answers 1 wins. */
+typedef int (*core_knob_draw_t)(int32_t id, int32_t *value, int32_t *locked);
+extern const core_knob_draw_t core_knob_draws[];    /* zero-terminated */
+
+void core_knob_draw_adjust(int32_t *args)
+{
+    const core_knob_draw_t *d;
+    for (d = core_knob_draws; *d; d++)
+        if ((*d)(args[4], &args[5], &args[7]) == 1)
+            return;
+}

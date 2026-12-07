@@ -323,4 +323,24 @@ struct core_view_page {
 #define CORE_KNOB_HELD_PAD 2
 typedef int (*ev_knob_key_t)(void *view, int32_t id, int32_t knob, int32_t key, uint32_t flags, uint32_t held);
 
+/* ---- core_param_guards (unreleased) -------------------------------------
+ * A core_param_guards entry may refuse a set of a parameter of track
+ * 0..11's sound through stock's setter (0x400a906c): a knob's turn, MIDI CC
+ * and NRPN, RANDOMIZE PAGE. It answers 1 with *stored the value the
+ * parameter holds (8.8), and stock stores, locks and sends nothing; 0 lets
+ * the set through. A lock made with a trig held, live recording and RELOAD
+ * PAGE don't go through the setter. Called in the UI and MIDI tasks: answer
+ * from RAM.
+ *     "contribute": [{"to": "core_param_guards", "order": 50, "data": "00000000",
+ *                     "relocs": [[0, "abs32", "sym:my_guard", 0]]}] */
+typedef int (*core_param_guard_t)(int32_t track, int32_t id, int32_t *stored);
+
+/* ---- core_knob_draws (unreleased) ----------------------------------------
+ * A core_knob_draws entry may change how the SAMPLE view (the SMPL page)
+ * draws a knob: *value is the value its dial shows (8.8) and *locked, when
+ * set, draws the knob inverted as a p-locked step's knob is. It answers 1
+ * when it changed them (the first such entry wins), 0 to pass. The stored
+ * value is not touched. UI task. */
+typedef int (*core_knob_draw_t)(int32_t id, int32_t *value, int32_t *locked);
+
 #endif
