@@ -101,3 +101,13 @@ core_knob_draw_site:
         jsr     core_knob_draw_adjust
         addq.l  #4,%sp
         jmp     0x40037a56
+
+| (unreleased) the name popup's draw 0x40037300(w, gfx), from its entry
+| `link.w %a6,#-0x1c; movem.l %d2-%d4/%a2-%a3,(%sp)` (8 bytes), through
+| screen.c's core_name_popup, which calls stock's through
+| core_name_popup_stock.
+        .globl  core_name_popup_stock
+core_name_popup_stock:
+        link.w  %a6,#-0x1c
+        movem.l %d2-%d4/%a2-%a3,(%sp)
+        jmp     0x40037308
