@@ -3594,7 +3594,10 @@ const struct smpl_machine my_smpl = {
   machine clears its tracks' spans when they stop running it. To play
   nothing for one trig, the engine calls `smpl_trig_drop(voice)`; to
   start the voice's sample again mid-note (from the span, in its
-  direction, no new trig for the envelope), `smpl_sample_restart(voice)`.
+  direction, no new trig for the envelope), `smpl_sample_restart(voice)`;
+  to let the sample play on through a trig, with no fade and no restart
+  (the span moved on so that it continues the audio),
+  `smpl_trig_join(voice)`.
   `SMPL_STOCK_ORDER` (unreleased) swaps where the page draws knobs C and
   D, as stock's page does: BR on C, SMP on D; `knobs` stays in record
   order. 0 otherwise.
