@@ -343,4 +343,12 @@ typedef int (*core_param_guard_t)(int32_t track, int32_t id, int32_t *stored);
  * value is not touched. UI task. */
 typedef int (*core_knob_draw_t)(int32_t id, int32_t *value, int32_t *locked);
 
+/* ---- core_name_popups (unreleased) --------------------------------------
+ * As a knob turns, stock names it in a popup at the bottom left: a lit box
+ * (0, 0x37)..(0x43, 0x3f) with the name in it unlit, from x 2, y 0x39. A
+ * core_name_popups entry is called right after stock draws it, while it
+ * shows, with the screen's bitmap, the name and its width in pixels (the
+ * name ends at x 2 + width): to draw beside the name, say. UI task. */
+typedef void (*core_name_popup_t)(void *gfx, const char *name, int32_t width);
+
 #endif
