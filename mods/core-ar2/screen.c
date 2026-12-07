@@ -418,3 +418,42 @@ void core_screen_tick(void *ctrl)
     if (level_left > 0)
         level_left--;
 }
+
+/* ======================= the name popup (unreleased) ====================== */
+
+/* 0x40037300(w, gfx) draws the popup at the bottom left that names a knob as
+ * it turns (pages.h, core_name_popups): while the header object *(w + 0x8c)
+ * is not showing UNDO POSSIBLE (0x40036512) and its timer runs
+ * (0x40036122), it clears (0, 0x37)..(0x43, 0x3f) (0x40070726 mode 0),
+ * draws the name, the std::string at w + 0xa0, from x 2, y 0x39 in the
+ * font at w + 0x9c, at most 0x42 wide (0x40071cf4), and XORs the box
+ * (mode -1). looks.s takes its entry; core calls stock's, then the entries
+ * with the name and its width, while the name is showing. */
+#define POPUP_UNDO ((int (*)(uint32_t))0x40036512)        /* a byte in %d0 */
+#define POPUP_TIMER ((int (*)(uint32_t))0x40036122)
+#define TEXT_WIDTH_MAX ((int (*)(const void *, int, const void *))0x40071cf4)
+#define POPUP_NAME_MAX 0x42
+
+typedef void (*core_name_popup_t)(void *gfx, const char *name, int32_t width);
+extern const core_name_popup_t core_name_popups[];      /* zero-terminated */
+extern void core_name_popup_stock(void *w, void *gfx);   /* looks.s */
+
+void core_name_popup(void *w, void *gfx)
+{
+    const core_name_popup_t *p;
+    uint32_t hdr;
+    const char *name;
+    int width;
+    core_name_popup_stock(w, gfx);
+    if (!core_name_popups[0] || !w)
+        return;
+    hdr = *(const uint32_t *)((const uint8_t *)w + 0x8c);
+    name = *(const char *const *)((const uint8_t *)w + 0xa0);
+    if (!hdr || !name || (POPUP_UNDO(hdr) & 0xff) || !(POPUP_TIMER(hdr) & 0xff) ||
+        !*(const int32_t *)(name - 0xc))
+        return;
+    width = TEXT_WIDTH_MAX(*(const void *const *)((const uint8_t *)w + 0x9c), POPUP_NAME_MAX,
+                           (const uint8_t *)w + 0xa0);
+    for (p = core_name_popups; *p; p++)
+        (*p)(gfx, name, width);
+}
