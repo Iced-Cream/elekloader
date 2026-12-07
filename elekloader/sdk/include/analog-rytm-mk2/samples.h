@@ -189,7 +189,8 @@ int32_t core_sample_rate_set(int32_t track, int32_t mode, int32_t value);
  * for the track's voice while it plays (not in the block a stop or the end
  * silences it). It writes rs[0..63]: this block's values at twice the
  * output rate (96 kHz for a 48 kHz slot's unity), Q1.31, mono: a 16-bit
- * frame f is f << 16, and stock's own values are already there. No MAC
+ * frame f is f << 16, and stock's own values are already there (unless
+ * CORE_FEED_NO_RESAMPLE). No MAC
  * (plain C is fine); keep it short: every voice's feeder shares the block.
  * fn 0 clears. 0, -1 a bad track. Any context; one feeder a track. */
 struct core_sample_feed {
@@ -205,7 +206,11 @@ struct core_sample_feed {
     uint8_t slot;           /* the voice slot 0..7 */
 };
 typedef void (*core_sample_feeder)(int32_t track, int32_t *rs, const struct core_sample_feed *f);
-int32_t core_sample_feed_set(int32_t track, core_sample_feeder fn);
+/* flags: CORE_FEED_NO_RESAMPLE  stock's resample of the slot is left out
+ * (its position still moves as it would), so rs holds nothing of stock's
+ * and the feeder must write all 64 */
+#define CORE_FEED_NO_RESAMPLE 1
+int32_t core_sample_feed_set(int32_t track, core_sample_feeder fn, uint32_t flags);
 
 /* ---- core_sound_rows ------------------------------------------------------
  * A core_sound_rows entry is a function core calls as the sound setup menu

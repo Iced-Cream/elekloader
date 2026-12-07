@@ -43,7 +43,38 @@
 | %d1, %d2, %d3, %d5 and %a1 are free here (stock writes them before it reads
 | them); %d0 and %a0 are stock's.
 core_sample_h1:
-        tst.b   core_sample_skip_want
+| (unreleased) a playing slot whose track's feeder asked for no resample
+| (CORE_FEED_NO_RESAMPLE, samples.c): the phase words as the skip writes
+| them (below), no resample; h2 calls the feeder, which writes all 64
+        tst.b   core_feed_any
+        beq.s   0f
+        tst.b   0x28(%a3)
+        beq.s   0f
+        move.l  0x58+4(%sp),%d1         | the slot
+        lea     OWNERS,%a1
+        mvz.b   (%a1,%d1.l),%d1
+        cmpi.l  #12,%d1
+        bcc.s   0f
+        lea     core_feed_skip,%a1
+        tst.b   (%a1,%d1.l)
+        beq.s   0f
+        move.l  0x0c(%a3),%d2
+        move.l  %d2,%d3
+        moveq   #22,%d5
+        asr.l   %d5,%d3                 | high
+        lsl.l   #8,%d2
+        lsl.l   #2,%d2                  | low
+        move.l  0x1c(%a3),%d5
+        clr.l   %d1
+        add.l   %d2,%d5
+        addx.l  %d1,%d3
+        move.l  %d5,0x1c(%a3)           | fractional phase
+        move.l  %d3,0x20(%a3)           | steps this block
+        add.l   %d3,0x04(%a3)           | position
+        clr.b   core_sample_skip_now
+        addq.l  #4,%sp
+        jmp     AFTER_RESAMPLE
+0:      tst.b   core_sample_skip_want
         beq.w   9f
         tst.l   core_voice_skip_hold
         bne.w   9f
@@ -114,6 +145,10 @@ core_sample_h2:
         move.l  0x5c+4(%sp),-(%sp)      | the slot
         jsr     core_feed_run
         addq.l  #8,%sp
+        movclr.l %acc0,%d1              | the filter adds into them: 0, as a
+        movclr.l %acc1,%d1              | resample leaves them (none ran when
+        movclr.l %acc2,%d1              | the feeder skipped it)
+        movclr.l %acc3,%d1
 5:      lea     0x2c(%a3),%a0           | stock's two instructions, the push
         move.l  (%sp),-(%sp)            | under the return address
         move.l  %a0,4(%sp)

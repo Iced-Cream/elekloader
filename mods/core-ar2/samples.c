@@ -897,14 +897,17 @@ typedef void (*core_sample_feeder)(int32_t track, int32_t *rs, const struct core
 volatile uint32_t core_rate_stock[TRACKS];  /* stock's step, each block (samples.s) */
 static core_sample_feeder feeders[TRACKS];
 volatile uint8_t core_feed_any;
+volatile uint8_t core_feed_skip[TRACKS];    /* CORE_FEED_NO_RESAMPLE (sample.s h1) */
 
-int32_t core_sample_feed_set(int32_t track, core_sample_feeder fn)
+int32_t core_sample_feed_set(int32_t track, core_sample_feeder fn, uint32_t flags)
 {
     int t;
     uint8_t any = 0;
     if ((uint32_t)track >= TRACKS)
         return -1;
+    core_feed_skip[track] = 0;
     feeders[track] = fn;
+    core_feed_skip[track] = fn && (flags & 1);
     for (t = 0; t < TRACKS; t++)
         if (feeders[t])
             any = 1;
