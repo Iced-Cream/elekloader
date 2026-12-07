@@ -16,7 +16,8 @@
  *     machine's engine gets the words, and a voice whose track runs a
  *     machine starts no sample and stops any it plays, unless the machine
  *     sets SMPL_STOCK_PLAY: then stock's sample layer plays as it would,
- *     unless the engine drops the block's trig (smpl_trig_drop). */
+ *     unless the engine drops the block's trig (smpl_trig_drop) or joins it
+ *     (smpl_trig_join: the sample plays on). */
 #include <stdint.h>
 #include "analog-rytm-mk2/pages.h"
 #include "analog-rytm-mk2/store.h"
@@ -366,6 +367,16 @@ void smpl_sample_restart(int32_t voice)
         restart |= 1u << voice;
 }
 
+/* the voices whose trig a stock-play machine's engine joins this block
+ * (smpl_trig_join): the sample plays on, no restart */
+static uint32_t join;
+
+void smpl_trig_join(int32_t voice)
+{
+    if ((uint32_t)voice < 8)
+        join |= 1u << voice;
+}
+
 /* a knob's word without stock's smoother's lag (smpl_machine.unsmoothed;
  * CC-stepping findings, decided 2026-12-06): stock moves each parameter
  * word 3% a block towards its target (0x40120d08), then adds slide, scene,
@@ -398,6 +409,7 @@ void smpl_gate(uint32_t *masks)
     int v;
     trig_drop = 0;
     restart = 0;
+    join = 0;
     for (v = 0; v < 8; v++) {
         unsigned t = OWNERS[v];
         int e = t < 12 ? entry_now(t) : 0;
@@ -417,6 +429,8 @@ void smpl_gate(uint32_t *masks)
         if ((m->flags & SMPL_STOCK_PLAY) && !(trig_drop & (1u << v))) {
             if (restart & (1u << v))
                 masks[0] |= 1u << v;    /* the sample layer starts again from the span */
+            else if (join & (1u << v))
+                masks[0] &= ~(1u << v); /* the sample plays on: no fade, no restart */
             continue;                   /* stock's sample layer plays, steered by the engine */
         }
         masks[0] &= ~(1u << v);
