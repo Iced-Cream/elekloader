@@ -48,9 +48,11 @@ core_sample_h1:
 | them (below), no resample; h2 calls the feeder, which writes all 64
         tst.b   core_feed_any
         beq.s   0f
+        move.l  0x58+4(%sp),%d1         | the slot
+        lea     core_fetch_buf,%a1      | its fetch buffer (%a0 before R+0x24) for the feeder
+        move.l  %a0,(%a1,%d1.l*4)
         tst.b   0x28(%a3)
         beq.s   0f
-        move.l  0x58+4(%sp),%d1         | the slot
         lea     OWNERS,%a1
         mvz.b   (%a1,%d1.l),%d1
         cmpi.l  #12,%d1
@@ -204,3 +206,104 @@ core_sample_skip_now:
         .space  1
 core_sample_skip_want:
         .space  1
+
+| (unreleased) the fetch redirect (core_sample_fetch_set, samples.c;
+| Gridslice's notes, fetch-redirect-trace.md). Each slot's 144 frames are
+| fetched by two eDMA transfers into an SRAM buffer, set up one slot ahead:
+| slot 0 in 0x4011c1e0, joining at 0x4011c566 (`move.l 0x8000582c,%d1`),
+| slots 1..7 in 0x4011c6b8's loop, joining at 0x4011cafe (`clr.w %d0;
+| movea.l 0x80005820,%a2`). At both %a1 is the first part's source and %a0
+| the second's. For a playing slot whose track has a feeder with
+| CORE_FEED_NO_RESAMPLE and a fetch frame F set, the hook fetches from
+| F & ~7 instead (the two parts 0x48 frames each, so stock's wrap tail copy
+| is off), and keeps F & ~7 per slot (core_fetch_bf, -1 for stock's) for
+| the feeder. Stock's position, window, wrap and end bookkeeping read R,
+| not the frames, so they run as before.
+
+        .equ    R0, 0x80005b30
+        .equ    COUNT1, 0x80005830      | first part's frames (TCD1)
+        .equ    COUNT0, 0x8000582c      | second part's frames (TCD0)
+        .equ    DOFF0, 0x41329e60       | second part's place in the buffer
+        .equ    SPLIT, 0x41329e64       | the split's remainder
+
+        .text
+        .globl  core_fetch_h0, core_fetch_hn
+
+| slot 0: %d0, %d1, %d4 and %a2 are free; %d2 and %d3 stock's (set to the
+| normal case's for a redirect)
+core_fetch_h0:
+        moveq   #-1,%d4
+        tst.b   core_feed_any
+        beq.s   8f
+        tst.b   R0+0x28
+        beq.s   8f
+        moveq   #0,%d1
+        move.b  OWNERS,%d1
+        cmpi.l  #12,%d1
+        bcc.s   8f
+        lea     core_feed_skip,%a2
+        tst.b   (%a2,%d1.l)
+        beq.s   8f
+        lea     core_fetch_at,%a2
+        move.l  (%a2,%d1.l*4),%d0       | F + 1, 0 none
+        beq.s   8f
+        subq.l  #1,%d0
+        andi.l  #0xfffffff8,%d0
+        move.l  %d0,%d4
+        add.l   %d0,%d0
+        movea.l R0,%a1
+        adda.l  %d0,%a1
+        lea     0x90(%a1),%a0
+        moveq   #0x48,%d0
+        move.l  %d0,COUNT0
+        move.l  %d0,COUNT1
+        moveq   #0x48,%d3               | the second part lands at 0x48
+        moveq   #0,%d2                  | no split: the tail copy's count is 0
+8:      move.l  %d4,core_fetch_bf
+        move.l  COUNT0,%d1              | stock's instruction
+        rts
+
+| slots 1..7: %d3 the slot being set up (n), R(n) = %a3 + 0x5c; %a3, %d3
+| and %d5 are stock's, the rest is saved
+core_fetch_hn:
+        lea     -12(%sp),%sp
+        movem.l %d1/%d2/%a2,(%sp)
+        moveq   #-1,%d2
+        tst.b   core_feed_any
+        beq.s   8f
+        tst.b   0x5c+0x28(%a3)
+        beq.s   8f
+        cmpi.l  #8,%d3
+        bcc.s   9f
+        moveq   #0,%d1
+        lea     OWNERS,%a2
+        move.b  (%a2,%d3.l),%d1
+        cmpi.l  #12,%d1
+        bcc.s   8f
+        lea     core_feed_skip,%a2
+        tst.b   (%a2,%d1.l)
+        beq.s   8f
+        lea     core_fetch_at,%a2
+        move.l  (%a2,%d1.l*4),%d2       | F + 1, 0 none
+        bne.s   1f
+        moveq   #-1,%d2
+        bra.s   8f
+1:      subq.l  #1,%d2
+        andi.l  #0xfffffff8,%d2
+        move.l  %d2,%d1
+        add.l   %d1,%d1
+        movea.l 0x5c(%a3),%a1
+        adda.l  %d1,%a1
+        lea     0x90(%a1),%a0
+        moveq   #0x48,%d1
+        move.l  %d1,COUNT0
+        move.l  %d1,COUNT1
+        move.l  %d1,DOFF0
+        clr.l   SPLIT
+8:      lea     core_fetch_bf,%a2
+        move.l  %d2,(%a2,%d3.l*4)
+9:      movem.l (%sp),%d1/%d2/%a2
+        lea     12(%sp),%sp
+        clr.w   %d0                     | stock's two instructions
+        movea.l 0x80005820,%a2
+        rts

@@ -891,7 +891,20 @@ struct core_sample_feed {                   /* as samples.h has it */
     int32_t pos, advance;
     uint32_t pitch;
     uint8_t reverse, first, slot;
+    const int16_t *buf;
+    int32_t buf_frame;
 };
+
+/* the fetch redirect (sample.s, core_fetch_h0 and core_fetch_hn) */
+volatile int32_t core_fetch_at[TRACKS];     /* the frame + 1, 0 stock's */
+volatile int32_t core_fetch_bf[8];          /* per slot this block: the frame buf[0] holds, -1 stock's */
+const int16_t *volatile core_fetch_buf[8];  /* per slot this block: its SRAM buffer (h1) */
+
+void core_sample_fetch_set(int32_t track, int32_t frame)
+{
+    if ((uint32_t)track < TRACKS)
+        core_fetch_at[track] = frame < 0 ? 0 : frame + 1;
+}
 typedef void (*core_sample_feeder)(int32_t track, int32_t *rs, const struct core_sample_feed *f);
 
 volatile uint32_t core_rate_stock[TRACKS];  /* stock's step, each block (samples.s) */
@@ -937,5 +950,7 @@ void core_feed_run(uint32_t slot, const uint8_t *r)
     f.reverse = *(r + 0x2a) != 0;
     f.first = (START_LAST >> slot) & 1;
     f.slot = (uint8_t)slot;
+    f.buf = core_fetch_buf[slot];
+    f.buf_frame = core_feed_skip[track] ? core_fetch_bf[slot] : -1;
     fn((int32_t)track, FEED_LINE, &f);
 }

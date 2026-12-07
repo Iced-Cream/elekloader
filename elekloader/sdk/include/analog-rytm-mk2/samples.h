@@ -204,6 +204,11 @@ struct core_sample_feed {
     uint8_t reverse;        /* the span plays backwards */
     uint8_t first;          /* the note's first block (stock set it up from a trig) */
     uint8_t slot;           /* the voice slot 0..7 */
+    /* (with CORE_FEED_NO_RESAMPLE) the slot's fetch this block, in SRAM:
+     * 144 frames from frame buf_frame (a multiple of 8) when it was
+     * redirected (core_sample_fetch_set), buf_frame -1 otherwise */
+    const int16_t *buf;
+    int32_t buf_frame;
 };
 typedef void (*core_sample_feeder)(int32_t track, int32_t *rs, const struct core_sample_feed *f);
 /* flags: CORE_FEED_NO_RESAMPLE  stock's resample of the slot is left out
@@ -211,6 +216,16 @@ typedef void (*core_sample_feeder)(int32_t track, int32_t *rs, const struct core
  * and the feeder must write all 64 */
 #define CORE_FEED_NO_RESAMPLE 1
 int32_t core_sample_feed_set(int32_t track, core_sample_feeder fn, uint32_t flags);
+
+/* (unreleased) The block's DMA fetch for the track's slot, which stock's
+ * resample would read, brought from frame (rounded down to a multiple of 8,
+ * 144 frames) instead of from the voice's position, while the track has a
+ * feeder with CORE_FEED_NO_RESAMPLE and its voice plays; -1 stock's. Set it
+ * before the block's sample layer (a SMPL machine's engine) for the frames
+ * the feeder will want; they come back in core_sample_feed's buf. Keep
+ * frame + 144 within the slot's frames. Stock's position, loops and end
+ * are unchanged. Audio interrupt. */
+void core_sample_fetch_set(int32_t track, int32_t frame);
 
 /* ---- core_sound_rows ------------------------------------------------------
  * A core_sound_rows entry is a function core calls as the sound setup menu

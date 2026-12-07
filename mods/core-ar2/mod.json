@@ -76,6 +76,8 @@
   {"addr": "0x40121208", "stock": "227548004a89", "op": "jsr", "target": "core_voice_site"},
   {"addr": "0x4011cc08", "stock": "202b002441f00a00", "op": "jsr", "target": "core_sample_h1"},
   {"addr": "0x4011cd46", "stock": "41eb002c2f08", "op": "jsr", "target": "core_sample_h2"},
+  {"addr": "0x4011c566", "len": 6, "stock_sha256": "3cc1091a925bcee9fa45af35bb9b42b4687db1a37a0ad6ec937d433880c69ddb", "op": "jsr", "target": "core_fetch_h0"},
+  {"addr": "0x4011cafe", "len": 8, "stock_sha256": "e466808a13d4cb94963b69b793e8e9d2ab541a63adff0e2f1d8ebc33496a7711", "op": "jsr", "target": "core_fetch_hn"},
   {"addr": "0x4010e75e", "stock": "22032003ed89", "op": "jmp", "target": "core_fx_send_site"},
   {"addr": "0x4010e7c4", "stock": "4ebaf25e36398000fbb6", "op": "jsr", "target": "core_fx_delay_site"},
   {"addr": "0x4010e81e", "stock": "4ebaec14283c00001000", "op": "jsr", "target": "core_fx_reverb_site"},
