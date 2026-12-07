@@ -238,7 +238,14 @@ extern int32_t core_knob_list_id;
  * turn, a lock and MIDI to, and the graphic spans them as core_knob_looks'
  * do. The value's text stays core_params' (a core_params entry may answer
  * stock ids). Called in the UI task, often: answer from RAM. The linker
- * refuses an entry whose ids take 469..554. */
+ * refuses an entry whose ids take 469..554.
+ *
+ * (unreleased) The destination lists (LFO DEST's menu and value, the
+ * VELOCITY MOD and AFTERTOUCH knobs) show a faced stock id under its face's
+ * name and label too, asked with sound 0 (the current track's) and with
+ * core_face_dst set to 1 for the call: a face that only shows a state on
+ * the page (a mode's label, say) answers 0 then, so that the destination
+ * keeps the machine's name. */
 struct core_knob_face {
     const char *label;      /* up to 4 characters; 0: the record's */
     const char *name;       /* up to 32; 0: the record's */
@@ -246,6 +253,8 @@ struct core_knob_face {
     const void *ui;         /* an 84-byte UI record of the mod's own; 0: look's */
     int32_t min, max, def;  /* min < max: the range and default (8.8); else the record's */
 };
+
+extern int32_t core_face_dst;   /* 1 while a destination list asks (unreleased) */
 
 struct core_knob_faces {
     int32_t first, last;    /* the stock ids this entry answers for */
