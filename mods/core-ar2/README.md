@@ -1051,6 +1051,9 @@ events, and its words as getters (docs/ADAPTING.md, "The sequencer
 | `core_track_speed(t)`, `core_track_step(t)` | 0x405c8d25 + t, 0x405c8cea + t (bytes) | any |
 | `core_track_length(t)` | the playing pattern's object (0x407dd8e3 + 0x14f00 · pattern): its scale mode byte +0x14eb9 (1 per track) chooses the track record's (+0x395 · t) length byte +0x2c5, else the pattern's word +0x14eb3, as trig_fire reads them | any |
 | `core_step_trig(p, t, step)` | pattern p's object, the track record's trig word at +2 · step: 0x0001 a trig, 0x0380 its synth, sample and envelope triggers (none: a trigless lock trig); in euclidean mode (+0x2ca = 1) the map at +0x2d1 + step (-1 none) | any |
+| `core_trig_step(t)` (unreleased) | the fired site's queue slot (`%d3`) and the clock's per-track bytes (`%a3`: -0xa7 the step made, -0xd > 0 for the pattern at 0x405c8d06, else 0x405c8d04), with trig_fire's remap (+0x354/+0x355) and per-track wrap; the audio interrupt's queue intake 0x40120028 (`movea.l %d5,%a3; adda.l %d4,%a3; moveq #1,%d1`; `jsr`), track `%d2`, slot `%d6`; PLAY's first step, which the clock didn't queue, from 0x42ac13a0 + t (step) and 0x42ac13c7 + t (pattern), kept by 0x4009a27e | the clock's and the audio interrupt's |
+| `core_step_delay(p, t, step)` (unreleased) | trig_fire's delay: micro timing (+0x140 + the data step) scaled by 127 less the larger of the quantize bytes (pattern +0x14ebb, track +0x2c6), plus swing (pattern +0x14eb8) where the trig word has 0x0010, in 600 a tick; ticks a step from the byte at 0x401db6fb + 4 x speed | any |
+| `core_euclid(p, t)` (unreleased) | the track record's +0x2ca..+0x2d0 (on, PL1, PL2, RO1, RO2, TRO 63 = 0, OP), the length as `core_track_length` reads it, the speed (+0x2c7, else pattern +0x14eba) | any |
 
 - **The clock** (0x4009b0b4) is an exception handler, one call a tick: 96
   a quarter note, also while stopped. When a track reaches a step

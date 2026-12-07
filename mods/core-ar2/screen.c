@@ -437,6 +437,32 @@ void core_screen_tick(void *ctrl)
 #define POPUP_NAME_MAX 0x42
 
 typedef void (*core_name_popup_t)(void *gfx, const char *name, int32_t width);
+
+/* 0x40071cf4 answers how many characters fit, not their width: the width
+ * of the first n, as it adds them up (font +0 the default advance, +8 a
+ * byte per character's own or 0, +0xc a glyph index per character, < 0
+ * none; one pixel between glyphs) */
+static int popup_width(const int32_t *font, const char *name, int n)
+{
+    const signed char *adv;
+    const short *glyph;
+    int x = 0, a;
+    if (!font || !name)
+        return 0;
+    adv = (const signed char *)font[2];
+    glyph = (const short *)font[3];
+    for (; n > 0 && *name; n--, name++) {
+        unsigned char c = (unsigned char)*name;
+        if (!glyph || glyph[c] < 0)
+            continue;
+        if (x)
+            x++;
+        a = adv ? adv[c] : 0;
+        x += a ? a : font[0];
+    }
+    return x;
+}
+
 extern const core_name_popup_t core_name_popups[];      /* zero-terminated */
 extern void core_name_popup_stock(void *w, void *gfx);   /* looks.s */
 
