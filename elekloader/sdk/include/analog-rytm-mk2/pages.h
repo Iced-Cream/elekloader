@@ -336,10 +336,12 @@ typedef int (*core_param_guard_t)(int32_t track, int32_t id, int32_t *stored);
 /* ---- core_knob_draws (unreleased) ----------------------------------------
  * A core_knob_draws entry may change how the SAMPLE view (the SMPL page)
  * draws a knob: *value is the value its dial shows (8.8) and *locked, when
- * set, draws the knob inverted as a p-locked step's knob is. It answers 1
- * when it changed them (the first such entry wins), 0 to pass. The stored
- * value is not touched. UI task. */
-typedef int (*core_knob_draw_t)(int32_t id, int32_t *value, int32_t *locked);
+ * set, draws the knob inverted as a p-locked step's knob is. turned is 1
+ * while the knob is being turned (stock then shows its value text in place
+ * of its label, as it always does for an inverted knob). It answers 1 when
+ * it changed them (the first such entry wins), 0 to pass. The stored value
+ * is not touched. UI task. */
+typedef int (*core_knob_draw_t)(int32_t id, int32_t *value, int32_t *locked, int32_t turned);
 
 /* ---- core_name_popups (unreleased) --------------------------------------
  * As a knob turns, stock names it in a popup at the bottom left: a lit box
