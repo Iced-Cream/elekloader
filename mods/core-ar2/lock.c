@@ -589,6 +589,33 @@ struct core_knob_face {
 };
 const struct core_knob_face *core_knob_face(int id, void *sound);
 
+/* (unreleased) a faced stock id's name and label in the destination lists
+ * (lock.s, routes.s), asked with core_face_dst set (pages.h), or 0. */
+int32_t core_face_dst;
+
+static const struct core_knob_face *dst_face(int id)
+{
+    const struct core_knob_face *f;
+    if (id <= 0 || id >= PSEUDO)
+        return 0;
+    core_face_dst = 1;
+    f = core_knob_face(id, 0);
+    core_face_dst = 0;
+    return f;
+}
+
+const char *core_dst_face_name(int id)
+{
+    const struct core_knob_face *f = dst_face(id);
+    return f ? f->name : 0;
+}
+
+const char *core_dst_face_label(int id)
+{
+    const struct core_knob_face *f = dst_face(id);
+    return f ? f->label : 0;
+}
+
 static const struct core_knob_face *set_face(void *set, int id)
 {
     int fx;
