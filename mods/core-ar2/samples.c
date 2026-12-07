@@ -78,6 +78,10 @@
 #define SLOT_RAM_NAME ((uint32_t (*)(int32_t))0x4009cfea)                 /* 16 bytes, maybe no NUL; in %d0 */
 #define MKDIR ((int32_t (*)(const char *))0x4007c1dc)               /* through core's guard (drive.c) */
 #define FITS ((int32_t (*)(const uint8_t *))0x4009dc44)            /* 0 fits, 1 after compaction, 2 not */
+/* stock's compaction, the body of the SAMPLES menu's "Defragment memory" job (0x400e4d7a)
+ * and of Transfer's compaction: moves the blocks down with the audio paused and
+ * re-registers the project's slots (not 0x82) */
+#define COMPACT ((void (*)(void))0x4009d650)
 #define WORKER ((uint32_t (*)(void))0x40184f16)                     /* the background worker, in %d0 */
 #define QUEUE ((int32_t (*)(void *, const char *, void *, void *))0x40033224)
 #define SLOT_CLEAR ((void (*)(void *, int32_t))0x400b730c)        /* through core's site */
@@ -531,6 +535,20 @@ static int name(void)
     return 0;
 }
 
+/* the fit check for job.ref; when it fits only after a compaction, the
+ * compaction runs here, in the job, as the SAMPLES menu's load runs its
+ * "Defragment memory" job before it loads (0x400eaec8, fit 1), and the
+ * check is made again: 0 fits, 1 still needs one, 2 full */
+static int32_t fits_after_compact(void)
+{
+    int32_t fit = FITS((const uint8_t *)job.ref);
+    if (fit == 1) {
+        COMPACT();
+        fit = FITS((const uint8_t *)job.ref);
+    }
+    return fit;
+}
+
 /* core_sample_write_as's file: a name not taken is written as it is; a
  * taken one is replaced, as SAMPLING's SAVE replaces it (0x4009d1c2:
  * delete, then write), but only once the new audio is known to fit: it is
@@ -548,7 +566,7 @@ static int32_t replace(void)
     FILE_WRITE(at, job.data, job.frames * 2, job.rate, 0, 0, 0x7f);
     if (FILE_REF(at, (uint8_t *)job.ref) == -1)
         return CORE_SAMPLE_NO_FILE;
-    fit = FITS((const uint8_t *)job.ref);
+    fit = fits_after_compact();
     if (fit) {
         FILE_DELETE(at);
         return fit == 1 ? CORE_SAMPLE_COMPACT : CORE_SAMPLE_FULL;
@@ -583,7 +601,7 @@ static int32_t write_file(void)
         FILE_WRITE(job.path, job.data, job.frames * 2, job.rate, 0, 0, 0x7f);
         if (FILE_REF(job.path, (uint8_t *)job.ref) == -1)
             return CORE_SAMPLE_NO_FILE;
-        fit = FITS((const uint8_t *)job.ref);
+        fit = fits_after_compact();
         if (fit) {
             FILE_DELETE(job.path);
             return fit == 1 ? CORE_SAMPLE_COMPACT : CORE_SAMPLE_FULL;

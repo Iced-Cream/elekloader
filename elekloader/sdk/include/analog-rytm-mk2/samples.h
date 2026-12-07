@@ -127,8 +127,11 @@ int32_t core_sample_slot_audio(int32_t slot, struct core_sample_audio *out);
  * result: the slot 1..127, or one of these (the file is deleted again):
  *   CORE_SAMPLE_NO_NAME   every NNNN taken, or /recorded can't be made
  *   CORE_SAMPLE_NO_FILE   the file isn't there after the write
- *   CORE_SAMPLE_COMPACT   it fits only after the memory is compacted
- *                         (stock's SAMPLES menu asks to compact then)
+ *   CORE_SAMPLE_COMPACT   it would fit only after a compaction, and still
+ *                         doesn't after the one core runs (as the SAMPLES
+ *                         menu's load runs "Defragment memory" first); the
+ *                         compaction moves slot audio, so data pointers from
+ *                         core_sample_slot_audio are stale after a write
  *   CORE_SAMPLE_FULL      it doesn't fit in sample memory
  *   CORE_SAMPLE_NO_SLOT   no project slot is free
  *   CORE_SAMPLE_LOAD      a slot took it but the load failed; the slot is
