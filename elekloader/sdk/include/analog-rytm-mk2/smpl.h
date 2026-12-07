@@ -226,4 +226,15 @@ void smpl_trig_drop(int32_t voice);
  * turns round, say. Only in the engine, for this block. */
 void smpl_sample_restart(int32_t voice);
 
+/* (unreleased) For a SMPL_STOCK_PLAY machine's engine, on a trig: stock's
+ * sample layer neither restarts nor fades the voice for this trig: it plays
+ * on from where it is, at its gain, as if no trig had come, while the rest
+ * of the voice takes the trig as usual (its envelope). Without it stock
+ * ramps a playing voice to 0 over the trig's block and starts again at full
+ * gain, which clicks where the new start continues the old audio. With it
+ * the engine moves the span on (core_sample_span_set) so that the position
+ * stays inside it. Only in the engine, for this block; ignored while a
+ * smpl_trig_drop or smpl_sample_restart for the voice is in. */
+void smpl_trig_join(int32_t voice);
+
 #endif
