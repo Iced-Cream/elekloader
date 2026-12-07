@@ -76,7 +76,8 @@ core_sound_rows_site:
 | is stored at -0x68(%a0) (R + 0x0c). %a1 is past the voice's entry in the
 | voice -> track list 0x40291138, so -1(%a1) is the track; R + 0x18 is
 | -0x5c(%a0) after the lea. Live after it: every register but %d0, %d1 and
-| %d6. With a rate set for the track (core_rate_w), samples.c's
+| %d6. Stock's step is kept for the track (core_rate_stock, for a
+| feeder's pitch). With a rate set for the track (core_rate_w), samples.c's
 | core_rate_step answers the step. It uses no MAC (the loop's next mac.l
 | counts on ACC0 = 0).
         .globl  core_rate_site
@@ -89,6 +90,8 @@ core_rate_site:
         bcc.s   9f
         move.l  %a0,-(%sp)
         move.l  %a1,-(%sp)
+        lea     core_rate_stock,%a1             | stock's step kept (core_sample_feed)
+        move.l  %d0,(%a1,%d1.l*4)
         lea     core_rate_w,%a1
         tst.l   (%a1,%d1.l*4)
         beq.s   8f                              | stock's step

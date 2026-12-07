@@ -868,3 +868,71 @@ uint32_t core_rate_step(uint32_t step, uint32_t track, uint32_t base)
         s = STEP_MAX;
     return s;
 }
+
+/* ============================== the feed ================================ */
+
+/* (unreleased) core_sample_feed_set (samples.h; grain-output-trace.md in
+ * Gridslice's notes). In the sample layer's slot loop (0x4011c6b8) each
+ * slot is resampled into one shared line of 64 longs at 0x8000e320 (Q1.31,
+ * mono, twice the output rate), which the 2:1 filter, the bit reduction and
+ * LEV's gain then turn into the slot's 32 output frames. sample.s's h2
+ * (0x4011cd46) sits between the two: for a playing slot (R + 0x28) whose
+ * owner track has a feeder, it calls core_feed_run, and the feeder writes
+ * the line. Stock still trigs, stops, loops, fades and moves the position
+ * as before (its own span and rate), so a feeder that reads around that
+ * position follows all of it. */
+#define FEED_LINE ((int32_t *)0x8000e320)
+#define SLOT_OWNERS ((const volatile uint8_t *)0x40291138)
+#define START_LAST (*(const volatile uint32_t *)0x80005868)   /* the starts set up this block */
+
+struct core_sample_feed {                   /* as samples.h has it */
+    const int16_t *data;
+    uint32_t frames;
+    int32_t pos, advance;
+    uint32_t pitch;
+    uint8_t reverse, first, slot;
+};
+typedef void (*core_sample_feeder)(int32_t track, int32_t *rs, const struct core_sample_feed *f);
+
+volatile uint32_t core_rate_stock[TRACKS];  /* stock's step, each block (samples.s) */
+static core_sample_feeder feeders[TRACKS];
+volatile uint8_t core_feed_any;
+
+int32_t core_sample_feed_set(int32_t track, core_sample_feeder fn)
+{
+    int t;
+    uint8_t any = 0;
+    if ((uint32_t)track >= TRACKS)
+        return -1;
+    feeders[track] = fn;
+    for (t = 0; t < TRACKS; t++)
+        if (feeders[t])
+            any = 1;
+    core_feed_any = any;
+    return 0;
+}
+
+/* sample.s, in the audio interrupt: r is the slot's record (0x80005b30 +
+ * 0x5c x slot), which is playing */
+void core_feed_run(uint32_t slot, const uint8_t *r)
+{
+    struct core_sample_feed f;
+    core_sample_feeder fn;
+    uint32_t track;
+    int32_t step;
+    if (slot >= 8)
+        return;
+    track = SLOT_OWNERS[slot];
+    if (track >= TRACKS || !(fn = feeders[track]))
+        return;
+    f.data = *(const int16_t *const *)(r + 0x00);
+    f.frames = *(const uint32_t *)(r + 0x14);
+    f.advance = *(const int32_t *)(r + 0x20);
+    f.pos = *(const int32_t *)(r + 0x04) - f.advance;
+    step = *(const int32_t *)(r + 0x0c);
+    f.pitch = core_rate_w[track] ? core_rate_stock[track] : (uint32_t)(step < 0 ? -step : step);
+    f.reverse = *(r + 0x2a) != 0;
+    f.first = (START_LAST >> slot) & 1;
+    f.slot = (uint8_t)slot;
+    fn((int32_t)track, FEED_LINE, &f);
+}

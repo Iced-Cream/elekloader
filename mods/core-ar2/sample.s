@@ -103,7 +103,18 @@ core_sample_h1:
 core_sample_h2:
         tst.b   core_sample_skip_now
         bne.s   1f
-        lea     0x2c(%a3),%a0           | stock's two instructions, the push
+| (unreleased) a feeder set for the slot's track (samples.c, core_feed_run)
+| replaces the slot's 64 resampled values at 0x8000e320 while the slot
+| plays. Everything but %a3 and the frame is free here; C keeps %a3.
+        tst.b   core_feed_any
+        beq.s   5f
+        tst.b   0x28(%a3)
+        beq.s   5f
+        move.l  %a3,-(%sp)
+        move.l  0x5c+4(%sp),-(%sp)      | the slot
+        jsr     core_feed_run
+        addq.l  #8,%sp
+5:      lea     0x2c(%a3),%a0           | stock's two instructions, the push
         move.l  (%sp),-(%sp)            | under the return address
         move.l  %a0,4(%sp)
         rts

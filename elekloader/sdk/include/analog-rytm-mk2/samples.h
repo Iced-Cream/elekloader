@@ -176,6 +176,37 @@ int32_t core_sample_write_as(const char *name, const int16_t *data, uint32_t fra
 #define CORE_RATE_PITCH 2
 int32_t core_sample_rate_set(int32_t track, int32_t mode, int32_t value);
 
+/* ---- core_sample_feed_set (unreleased) --------------------------------------
+ * A track's sample voice plays audio the mod makes, in place of stock's
+ * resample of the slot, and stock does the rest as for its own: the 2:1
+ * filter, BR, LEV (its ramp, the fade at a non-looping end, the drop to 0
+ * before a retrig), then the analog voice (amp envelope, filter, overdrive,
+ * pan). Stock still trigs, stops, loops and moves the voice's position
+ * through the span at its step (core_sample_span_set, core_sample_rate_set),
+ * so a feeder reading around that position follows all of it.
+ *
+ * The feeder runs in the audio interrupt, in the sample layer, once a block
+ * for the track's voice while it plays (not in the block a stop or the end
+ * silences it). It writes rs[0..63]: this block's values at twice the
+ * output rate (96 kHz for a 48 kHz slot's unity), Q1.31, mono: a 16-bit
+ * frame f is f << 16, and stock's own values are already there. No MAC
+ * (plain C is fine); keep it short: every voice's feeder shares the block.
+ * fn 0 clears. 0, -1 a bad track. Any context; one feeder a track. */
+struct core_sample_feed {
+    const int16_t *data;    /* the slot's audio, 16-bit mono (uncached DDR) */
+    uint32_t frames;        /* its length */
+    int32_t pos;            /* the voice's position at the block's start, a frame of data */
+    int32_t advance;        /* frames the position moves this block (< 0 reversed) */
+    uint32_t pitch;         /* stock's step for TUN, FIN, the note and their modulation, a
+                             * sub-step's frames in 4.28 (0x08000000 unity at 48 kHz),
+                             * before a core_sample_rate_set rate takes its place */
+    uint8_t reverse;        /* the span plays backwards */
+    uint8_t first;          /* the note's first block (stock set it up from a trig) */
+    uint8_t slot;           /* the voice slot 0..7 */
+};
+typedef void (*core_sample_feeder)(int32_t track, int32_t *rs, const struct core_sample_feed *f);
+int32_t core_sample_feed_set(int32_t track, core_sample_feeder fn);
+
 /* ---- core_sound_rows ------------------------------------------------------
  * A core_sound_rows entry is a function core calls as the sound setup menu
  * is built (at boot), after its MACHINE row, in the entries' order: it
