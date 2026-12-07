@@ -207,6 +207,13 @@ const struct smpl_machine *smpl_track_machine(int32_t track);
  * in the engine. Any context. */
 const unsigned char *smpl_track_sound(int32_t track);
 
+/* (unreleased) exported by smpl-machines: the current sound (track t
+ * must be the current track) runs machine m from now, as a pick in the SMPL
+ * MACH row does (m's knob defaults written when the machine changes); 0,
+ * or -1 when t is not the current track or m is not offered on it. UI
+ * task. */
+int32_t smpl_choose(int32_t track, const struct smpl_machine *m);
+
 /* (unreleased) exported by smpl-machines: called from a SMPL_STOCK_PLAY
  * machine's engine, drops this block's trig on voice: stock's sample layer
  * starts nothing there and stops what the voice plays, as for a machine
