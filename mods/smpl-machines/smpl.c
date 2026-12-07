@@ -688,6 +688,21 @@ static void choice_set(unsigned char *s, int t, unsigned c)
         write_defaults(s, t, after);
 }
 
+/* exported (smpl.h): the current sound (track t's) runs m from now, as a
+ * pick in the SMPL MACH row does, m's knob defaults included when the
+ * machine changes; 0, or -1 when t is not the current track or m is not
+ * offered there */
+int32_t smpl_choose(int32_t track, const struct smpl_machine *m)
+{
+    unsigned char *s = core_current_sound_item();
+    int t = core_current_track();
+    if (!s || track != t || t < 0 || t >= 12 || !offered(m, t))
+        return -1;
+    if (machine_of(s, t) != m)
+        choice_set(s, t, CHOICE_FIRST + (unsigned)m->id);
+    return 0;
+}
+
 /* gate.s, around stock's SRC machine setter 0x400bd1ba (sound, machine,
  * track, flag), whose callers are the SRC machine's stepper, its list, MIDI
  * CC 15 and NRPN, a page's paste and clear, and Overbridge. sound is an
