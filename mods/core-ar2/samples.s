@@ -70,3 +70,34 @@ core_sound_rows_site:
         movea.l (%sp)+,%a0
         lea     0x20(%sp),%sp
         jmp     (%a0)
+
+| (unreleased) the rate: 0x4011c686 in 0x4011c1e0's loop over the voices,
+| `asr.l #1,%d0; lea 0x5c(%a0),%a0` (6 bytes), just before the step in %d0
+| is stored at -0x68(%a0) (R + 0x0c). %a1 is past the voice's entry in the
+| voice -> track list 0x40291138, so -1(%a1) is the track; R + 0x18 is
+| -0x5c(%a0) after the lea. Live after it: every register but %d0, %d1 and
+| %d6. With a rate set for the track (core_rate_w), samples.c's
+| core_rate_step answers the step. It uses no MAC (the loop's next mac.l
+| counts on ACC0 = 0).
+        .globl  core_rate_site
+core_rate_site:
+        asr.l   #1,%d0
+        lea     0x5c(%a0),%a0
+        moveq   #0,%d1
+        move.b  -1(%a1),%d1                     | the track
+        cmpi.l  #12,%d1
+        bcc.s   9f
+        move.l  %a0,-(%sp)
+        move.l  %a1,-(%sp)
+        lea     core_rate_w,%a1
+        tst.l   (%a1,%d1.l*4)
+        beq.s   8f                              | stock's step
+        move.l  -0x5c(%a0),%d6                  | R + 0x18, the slot's rate factor
+        move.l  %d6,-(%sp)
+        move.l  %d1,-(%sp)
+        move.l  %d0,-(%sp)
+        jsr     core_rate_step
+        lea     12(%sp),%sp
+8:      movea.l (%sp)+,%a1
+        movea.l (%sp)+,%a0
+9:      rts

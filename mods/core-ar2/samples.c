@@ -782,3 +782,89 @@ void core_sample_marks_draw(void *view, void *gfx)
     for (o = core_sample_overdraw; *o; o++)
         (*o)(view, gfx);
 }
+
+/* ============================== the rate ================================ */
+
+/* (unreleased) core_sample_rate_set (samples.h). The sample layer works
+ * out every voice's step each block in 0x4011c1e0 (0x4011c5f4..0x4011c696,
+ * the loop over the voices 0x40291138 lists): from the track's note, TUN and
+ * FIN (its block's words, modulated), clamped to 0..48 semitones, through
+ * the table at 0x40228f14 (index 0..8192, 4096 unity) times the slot's rate
+ * factor (R + 0x18, R = 0x80005b30 + 0x5c v), and stores it at R + 0x0c
+ * (0x4011c68c). The resampler (0x4011c6b8) runs 64 sub-steps a block, so a
+ * step of 0.5 (4.28: 0x08000000) at a 48 kHz slot plays at unity. samples.s
+ * takes the two instructions before the store (0x4011c686) and asks
+ * core_rate_step for a track with a rate set; the step it answers is
+ * stored instead, this block only, so the rate must stay set.
+ *
+ * One word a track holds the mode (bits 31..30) and the ratio of the slot's
+ * base rate (Q16), so the interrupt never reads half a setting. A PITCH
+ * setting is turned into its ratio when it is set, through stock's table.
+ * The step is capped at 0x20000000 (4x at 48 kHz): stock's own top, and
+ * what the block's fetch (two 72-frame segments from pos & ~7, so at least
+ * 137 frames) holds with 64 sub-steps and the 4-tap interpolation's 3. */
+#define RATE_MODE_SHIFT 30
+#define RATE_RATIO_MAX 0x3fffffffu
+#define STEP_MAX 0x20000000u
+#define PITCH_TABLE ((const volatile uint32_t *)0x40228f14)   /* 8193 longs, [I] */
+#define PITCH_UNITY 4096
+#define PITCH_MAX 0x300000                                     /* 48 semitones, 16.16 */
+
+volatile uint32_t core_rate_w[TRACKS];      /* 0: stock's step */
+
+int32_t core_sample_rate_set(int32_t track, int32_t mode, int32_t value)
+{
+    uint32_t ratio, e;
+    if ((uint32_t)track >= TRACKS)
+        return -1;
+    switch (mode) {
+    case 0:                                 /* CORE_RATE_STOCK */
+        core_rate_w[track] = 0;
+        return 0;
+    case 1:                                 /* CORE_RATE_RATIO */
+        if (value <= 0)
+            return -1;
+        ratio = (uint32_t)value;
+        break;
+    case 2:                                 /* CORE_RATE_PITCH: stock's clamp and table */
+        if (value < 0)
+            value = 0;
+        if (value > PITCH_MAX)
+            value = PITCH_MAX;
+        e = PITCH_TABLE[PITCH_UNITY];       /* unity's entry: 0x20000000 [I, read checks it] */
+        if (e < 0x1f000000u || e > 0x21000000u)
+            ratio = 0x10000;                /* not the table expected: unity */
+        else
+            ratio = PITCH_TABLE[(uint32_t)value / 384] / (e >> 16);   /* Q16 of unity's */
+        break;
+    default:
+        return -1;
+    }
+    if (ratio > RATE_RATIO_MAX)
+        ratio = RATE_RATIO_MAX;
+    if (!ratio)
+        ratio = 1;
+    core_rate_w[track] = (1u << RATE_MODE_SHIFT) | ratio;
+    return 0;
+}
+
+/* samples.s, in the audio interrupt: the step for a track with a rate set.
+ * base is the voice's R + 0x18 (the slot's rate factor; 0x40000000 at 48
+ * kHz, so base / 8 is a step of 0.5, unity). No MAC: the loop's next
+ * mac.l counts on ACC0 = 0 and MACSR as stock left them. */
+uint32_t core_rate_step(uint32_t step, uint32_t track, uint32_t base)
+{
+    uint32_t w = core_rate_w[track], ratio, b, hi, lo, s;
+    if (!w)
+        return step;
+    ratio = w & RATE_RATIO_MAX;
+    if (ratio > 0x7ffff)                    /* past 8x: the cap below holds anyway */
+        ratio = 0x7ffff;
+    b = base >> 3;                          /* unity's step */
+    hi = b >> 16;
+    lo = b & 0xffff;
+    s = hi * ratio + ((lo * (ratio >> 3)) >> 13);   /* b * ratio >> 16, in 32 bits */
+    if (s > STEP_MAX)
+        s = STEP_MAX;
+    return s;
+}
