@@ -815,8 +815,9 @@ void core_sample_marks_draw(void *view, void *gfx)
  * core_rate_step for a track with a rate set; the step it answers is
  * stored instead, this block only, so the rate must stay set.
  *
- * One word a track holds the mode (bits 31..30) and the ratio of the slot's
- * base rate (Q16), so the interrupt never reads half a setting. A PITCH
+ * One word a track holds the mode (bits 31..30: 1 a ratio of the slot's
+ * base rate, 2 a ratio of stock's own step) and the ratio (Q16), so the
+ * interrupt never reads half a setting. A PITCH
  * setting is turned into its ratio when it is set, through stock's table.
  * The step is capped at 0x20000000 (4x at 48 kHz): stock's own top, and
  * what the block's fetch (two 72-frame segments from pos & ~7, so at least
@@ -855,6 +856,11 @@ int32_t core_sample_rate_set(int32_t track, int32_t mode, int32_t value)
         else
             ratio = PITCH_TABLE[(uint32_t)value / 384] / (e >> 16);   /* Q16 of unity's */
         break;
+    case 3:                                 /* CORE_RATE_SCALE: times stock's step */
+        if (value <= 0)
+            return -1;
+        ratio = (uint32_t)value;
+        break;
     default:
         return -1;
     }
@@ -862,7 +868,7 @@ int32_t core_sample_rate_set(int32_t track, int32_t mode, int32_t value)
         ratio = RATE_RATIO_MAX;
     if (!ratio)
         ratio = 1;
-    core_rate_w[track] = (1u << RATE_MODE_SHIFT) | ratio;
+    core_rate_w[track] = ((mode == 3 ? 2u : 1u) << RATE_MODE_SHIFT) | ratio;
     return 0;
 }
 
@@ -878,9 +884,11 @@ uint32_t core_rate_step(uint32_t step, uint32_t track, uint32_t base)
     ratio = w & RATE_RATIO_MAX;
     if (ratio > 0x7ffff)                    /* past 8x: the cap below holds anyway */
         ratio = 0x7ffff;
-    b = base >> 3;                          /* unity's step */
+    b = w >> RATE_MODE_SHIFT == 2 ? step : base >> 3;  /* stock's step (SCALE), or unity's */
     hi = b >> 16;
     lo = b & 0xffff;
+    if (hi >= 0xffffffffu / ratio - 1)
+        return STEP_MAX;                    /* past the cap anyway (a fast step, SCALE) */
     s = hi * ratio + ((lo * (ratio >> 3)) >> 13);   /* b * ratio >> 16, in 32 bits */
     if (s > STEP_MAX)
         s = STEP_MAX;
