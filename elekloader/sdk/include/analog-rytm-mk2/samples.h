@@ -171,12 +171,16 @@ int32_t core_sample_write_as(const char *name, const int16_t *data, uint32_t fra
  *                    the note, TUN and FIN: 0x180000 the sample's speed,
  *                    0..0x300000 (+-24 semitones, clamped there), through
  *                    stock's pitch table; no note or modulation is added
- * Both set the step; the slot's rate stays in it, as in stock's. The step
+ *   CORE_RATE_SCALE  value is a ratio (Q16) stock's own step is multiplied
+ *                    by: TUN, FIN, the note and their modulation as stock
+ *                    plays them, times value
+ * All set the step; the slot's rate stays in it, as in stock's. The step
  * is capped at stock's own top (4x for a 48 kHz slot): the block's fetch
  * holds no more. 0, -1 a bad track, mode or ratio. Any context. */
 #define CORE_RATE_STOCK 0
 #define CORE_RATE_RATIO 1
 #define CORE_RATE_PITCH 2
+#define CORE_RATE_SCALE 3
 int32_t core_sample_rate_set(int32_t track, int32_t mode, int32_t value);
 
 /* ---- core_sound_rows ------------------------------------------------------
