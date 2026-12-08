@@ -3152,6 +3152,24 @@ pair with a lock takes one row, two with its fine flag; core's mod rows
 are left out, since stock's locks win. Counted from the live lock store,
 so it is right while stock's mirror jobs are still queued.
 
+### Track edits (core-ar2, Analog Rytm MKII)
+
+`core_track_edit(track, &e)` (`analog-rytm-mk2/track.h`) copies one track
+of the current pattern, its data and its lock block, into core's scratch
+copy. A mod edits it there, with plain writes or with
+`core_track_edit_clear_step`, `core_track_edit_trig` (a note trig as
+stock's trig key sets it) and `core_track_edit_lock` (a stock p-lock, with
+the code and fine flag stock's lock set passes). Then
+`core_track_edit_done(&e, 1)` writes it back. Core makes each step's lock
+count right and sends the two notices stock's CLEAR TRACK sends, one to the
+track and one to the lock store. It also adds the kit link a trig makes,
+and remakes the step map if the length changed. Stock's per-step setters
+send about seven notices for each step, and each queues a job and
+re-prepares the playing trigs, so a long write made that way stalls a
+playing pattern. An edit sends two notices however many steps change.
+Use it from the UI task only, one edit at a time. The lock room is the
+caller's to check (`core_lock_room`).
+
 ### Knob pushes (core-ar2, Analog Rytm MKII)
 
 `ev_knob_key` (`analog-rytm-mk2/pages.h`) offers a mod each push, repeat
