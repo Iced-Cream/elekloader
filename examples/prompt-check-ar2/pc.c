@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* prompt-check: core-ar2's core_text_prompt from a mod that draws over the
- * screen and takes the keys itself, as Gridslice's editor does (README).
+ * screen and takes the keys itself, as TempoSlice's editor does (README).
  *
  * pc_check, for an emulator's or a unit's memory read:
  *   magic       0x50524d31 ("PRM1") from the first tick
