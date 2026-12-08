@@ -4,7 +4,7 @@
  "title": "Text prompt check",
  "category": "Examples",
  "license": "GPL-2.0-or-later",
- "description": "A test for core-ar2's core_text_prompt (unreleased) on the Analog Rytm MKII, in Gridslice's shape: a full-screen overlay drawn at ev_draw that takes every key at ev_key except NO. YES (on release) opens stock's FILE NAME screen with the text SOURCE NAME; while it is up the overlay neither draws nor takes keys. The overlay then shows the result (YES and the text, or NO) and counts; everything is also in pc_check (pc.c) for a memory read.",
+ "description": "A test for core-ar2's core_text_prompt (unreleased) on the Analog Rytm MKII, in TempoSlice's shape: a full-screen overlay drawn at ev_draw that takes every key at ev_key except NO. YES (on release) opens stock's FILE NAME screen with the text SOURCE NAME; while it is up the overlay neither draws nor takes keys. The overlay then shows the result (YES and the text, or NO) and counts; everything is also in pc_check (pc.c) for a memory read.",
  "device": "analog-rytm-mk2",
  "os": "1.74",
  "events": "std1",
