@@ -245,7 +245,8 @@ extern int32_t core_knob_list_id;
  * name and label too, asked with sound 0 (the current track's) and with
  * core_face_dst set to 1 for the call: a face that only shows a state on
  * the page (a mode's label, say) answers 0 then, so that the destination
- * keeps the machine's name. */
+ * keeps the machine's name. A face whose label is the record's own short
+ * label keeps stock's names there. */
 struct core_knob_face {
     const char *label;      /* up to 4 characters; 0: the record's */
     const char *name;       /* up to 32; 0: the record's */
