@@ -93,14 +93,23 @@ core_label_site:
 
 | (unreleased) the SAMPLE view's knob draw (vtable slot 0x401e34b4, stock's
 | 0x40037a56): looks.c's core_knob_draw_adjust may change its value and
-| locked arguments on the stack, then stock's draws.
+| locked arguments on the stack, then stock's draws (with a copy of the ten
+| arguments), then looks.c's core_knob_draw_after draws over it.
         .globl  core_knob_draw_site
         .align  2
 core_knob_draw_site:
-        pea     4(%sp)                          | the arguments: view, gfx, cx, cy, id, value, ?, locked, turned
+        pea     4(%sp)                          | the arguments: view, gfx, cx, cy, id, value, ?, locked, turned, compact
         jsr     core_knob_draw_adjust
         addq.l  #4,%sp
-        jmp     0x40037a56
+        .rept   10
+        move.l  40(%sp),-(%sp)                  | the ten arguments again, last first
+        .endr
+        jsr     0x40037a56
+        lea     40(%sp),%sp
+        pea     4(%sp)
+        jsr     core_knob_draw_after
+        addq.l  #4,%sp
+        rts
 
 | (unreleased) the name popup's draw 0x40037300(w, gfx), from its entry
 | `link.w %a6,#-0x1c; movem.l %d2-%d4/%a2-%a3,(%sp)` (8 bytes), through
