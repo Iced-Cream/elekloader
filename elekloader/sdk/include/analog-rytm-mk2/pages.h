@@ -355,6 +355,18 @@ typedef int (*core_param_guard_t)(int32_t track, int32_t id, int32_t *stored);
  * is not touched. UI task. */
 typedef int (*core_knob_draw_t)(int32_t id, int32_t *value, int32_t *locked, int32_t turned);
 
+/* ---- core_knob_overdraws (unreleased) ------------------------------------
+ * A core_knob_overdraws entry is called right after the SAMPLE view (the
+ * SMPL page) draws a knob, to draw over it: gfx the screen's bitmap, (cx,
+ * cy) the knob's centre as stock's draw takes it, id its parameter,
+ * compact 1 on SMPL page 2 (no dial) and locked 1 when stock drew it
+ * inverted (after core_knob_draws). Stock's own marks, relative to it: an
+ * inverted knob's XOR box (0x40070726) is cx - 9, cy - 7 .. cx + 9, cy + 7,
+ * compact cx - 13, cy - 14 .. cx + 13, cy - 8 (the text line); the text
+ * line is drawn at cy - 13. UI task. */
+typedef void (*core_knob_overdraw_t)(void *gfx, int32_t cx, int32_t cy, int32_t id, int32_t compact,
+                                     int32_t locked);
+
 /* ---- core_name_popups (unreleased) --------------------------------------
  * As a knob turns, stock names it in a popup at the bottom left: a lit box
  * (0, 0x37)..(0x43, 0x3f) with the name in it unlit, from x 2, y 0x39. A

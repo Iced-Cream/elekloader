@@ -288,3 +288,18 @@ void core_knob_draw_adjust(int32_t *args)
         if ((*d)(args[4], &args[5], &args[7], (args[8] & 0xff) != 0) == 1)
             return;
 }
+
+/* (unreleased) core_knob_overdraws (pages.h): each entry draws over the
+ * knob stock has just drawn: the screen's bitmap, the knob's centre (cx,
+ * cy, as stock's draw has them), its id, compact (SMPL page 2's knobs, no
+ * dial) and locked (drawn inverted) */
+typedef void (*core_knob_overdraw_t)(void *gfx, int32_t cx, int32_t cy, int32_t id, int32_t compact,
+                                     int32_t locked);
+extern const core_knob_overdraw_t core_knob_overdraws[];    /* zero-terminated */
+
+void core_knob_draw_after(int32_t *args)
+{
+    const core_knob_overdraw_t *d;
+    for (d = core_knob_overdraws; *d; d++)
+        (*d)((void *)args[1], args[2], args[3], args[4], (args[9] & 0xff) != 0, (args[7] & 0xff) != 0);
+}
