@@ -1297,12 +1297,13 @@ static void write_through(unsigned scope, unsigned char *item)
  * layout's ID and generation), as an edit's would: else a power cycle
  * before a save reloads the old copy, which converts again into new records
  * while the first ones are still held, and a full project runs out of them.
- * Its copy: a kit as edited or as saved (the live project's two sets) goes
- * to the stored kit of its number, and the working kit's copy when it is the
- * current one; a kit's sound to that kit's sound; a pool sound to the
- * stored pool; a global slot to its stored slot; a pattern's tracks and
- * pattern to its place in the stored project's store (the working pattern
- * is index 0). */
+ * Its copy: a kit as last saved (the live project's second set) goes to the
+ * stored kit of its number, the current kit as edited (the first set) to
+ * the working kit's copy, and their sounds the same way; other kits as
+ * edited have no copy of their own (stock's kit save writes them); a pool
+ * sound to the stored pool; a global slot to its stored slot; a pattern's
+ * tracks and pattern (whose bytes hold the tracks' handle) to its place in
+ * the stored project's store (the working pattern is index 0). */
 #define X_LIVE_POOL ((unsigned char *)0x4129f99a)      /* the live project +0xc4bd4e: the 128 pool sounds */
 #define X_LIVE_SOUND 0x152
 #define X_LIVE_WPATTERN ((unsigned char *)0x40653c5c)  /* the working pattern, then the 128 */
@@ -1337,18 +1338,18 @@ static void stage_through(unsigned scope, unsigned char *item, int index)
     case SC_SOUND:
         off = (unsigned)(item - LIVE_KITS);
         if (item >= LIVE_KITS && off < 2 * LIVE_KIT_SIZE * 128) {
+            int saved = off >= LIVE_KIT_SIZE * 128;
+            unsigned char *dst;
             k = off / LIVE_KIT_SIZE % 128;
             off %= LIVE_KIT_SIZE;
-            if (scope == SC_KIT && !off) {
-                kit_out(S + KITS_AT + KIT_STORED * k, item);
-                if (k == cur)
-                    kit_out(WORKING_KIT, item);
-            } else if (scope == SC_SOUND && off >= KIT_SOUNDS && (off - KIT_SOUNDS) % X_LIVE_SOUND == 0 &&
-                       (t = (off - KIT_SOUNDS) / X_LIVE_SOUND) < 4) {
-                sound_out(S + KITS_AT + KIT_STORED * k + STORED_KIT_SOUNDS + SOUND_STORED_SIZE * t, item);
-                if (k == cur)
-                    sound_out(WORKING_KIT + STORED_KIT_SOUNDS + SOUND_STORED_SIZE * t, item);
-            }
+            if (!saved && k != cur)
+                return;
+            dst = saved ? S + KITS_AT + KIT_STORED * k : WORKING_KIT;
+            if (scope == SC_KIT && !off)
+                kit_out(dst, item);
+            else if (scope == SC_SOUND && off >= KIT_SOUNDS && (off - KIT_SOUNDS) % X_LIVE_SOUND == 0 &&
+                     (t = (off - KIT_SOUNDS) / X_LIVE_SOUND) < 4)
+                sound_out(dst + STORED_KIT_SOUNDS + SOUND_STORED_SIZE * t, item);
             return;
         }
         off = (unsigned)(item - X_LIVE_POOL);
@@ -1369,8 +1370,7 @@ static void stage_through(unsigned scope, unsigned char *item, int index)
         off = (unsigned)(item - X_LIVE_WPATTERN);
         if (item < X_LIVE_WPATTERN || off % X_LIVE_PATTERN || off / X_LIVE_PATTERN > 128)
             return;
-        pattern_out(S, (int)(off / X_LIVE_PATTERN), item, scope == SC_TRACK && store_ok(S, SC_TRACK),
-                    scope == SC_PATTERN && store_ok(S, SC_PATTERN));
+        pattern_out(S, (int)(off / X_LIVE_PATTERN), item, store_ok(S, SC_TRACK), store_ok(S, SC_PATTERN));
         return;
     }
 }

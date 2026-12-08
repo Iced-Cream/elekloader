@@ -562,7 +562,7 @@ static unsigned char *record(unsigned scope, unsigned char *item, int index, int
 static unsigned char track_kept[EXT_PAY], track_undo[EXT_PAY];
 static unsigned char track_has;
 static signed char undo_t = -1;
-static unsigned char *undo_was;
+static unsigned char *undo_was, *undo_rec;      /* the undo record before the key; the one our paste left */
 
 static int track_of(const unsigned char *live)
 {
@@ -624,10 +624,12 @@ void core_ext_track_paste(const unsigned char *live)
     if (now && now != undo_was && track_has) {          /* pasted */
         track_read(t, track_undo);
         undo_t = (signed char)t;
+        undo_rec = now;
         track_write(t, track_kept);
-    } else if (undo_was && !now && undo_t == t) {       /* the paste undone */
+    } else if (undo_was && undo_was == undo_rec && !now && undo_t == t) {   /* that paste undone */
         track_write(t, track_undo);
         undo_t = -1;
+        undo_rec = 0;
     }
     irq_restore(sr);
 }
@@ -635,16 +637,14 @@ void core_ext_track_paste(const unsigned char *live)
 /* ---- PASTE PROJECT (store.c's core_paste_write, at the paste's slot write
  * 0x40020c34) ----
  * The copied image is in slot to's cache, not yet written. Its extension
- * comes along from the copied one's when that one's header carries the
- * image's stamp: slot from's extension, or (from -1, a copy of the working
- * project) the working one, its changed sectors written first. Then the
- * image and the extension take a new ID, count 1, with slot to as home
- * (decided 2026-12-08), so no two slots share a stamp. Otherwise slot to is
- * left with no extension (its records load at defaults). Job task. The
+ * comes along from slot from's when that one's header carries the image's
+ * stamp. Then the image and the extension take a new ID, count 1, with slot
+ * to as home (decided 2026-12-08), so no two slots share a stamp. Otherwise
+ * slot to is left with no extension (its records load at defaults): a copy
+ * of the working project (from -1) too, as on the Rytm, since the working
+ * extension may have changed since the copy. Job task. The
  * PROJECT list's clear (0x40020442) is not hooked: the cleared slot's
  * extension stays, and no project's stamp matches it. */
-#define FROM_NONE (-2)
-
 void core_ext_paste(int from, int to, unsigned id, unsigned count, unsigned *nid)
 {
     unsigned base = 0;
@@ -654,11 +654,8 @@ void core_ext_paste(int from, int to, unsigned id, unsigned count, unsigned *nid
     lock();
     if ((unsigned)from < 128)
         base = SLOT_SECTOR(from);
-    else if (from == -1 && live) {
-        ext_flush(&X, &io, work_sector());
-        base = work_sector();
-    } else
-        id = 0;                          /* the copy's source is unknown: no extension */
+    else
+        id = 0;                          /* the working project's copy, or unknown: no extension */
     if (!id) {
         ext_copy(&X, &io, SLOT_SECTOR(to), SLOT_SECTOR(to), 0, 0);   /* reads it, invalidates it */
         unlock();
