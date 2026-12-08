@@ -104,6 +104,21 @@ struct core_euclid {
 };
 int core_euclid(int pattern, int track, struct core_euclid *e);
 
+/* FREEZE TRACK (FUNC + EUC off on the TRIG page) bakes the euclidean
+ * sequence into trigs: each sounding hit step gets a copy of the step whose
+ * data it played (trig, note, flags with that step's swing bit, micro
+ * timing, condition, every lock), every other step is cleared. A handler in
+ * ev_euclid_bake gets f(track, 0) just before the bake, while
+ * core_euclid_data_step still answers for the euclidean map, and f(track, 1)
+ * just after it (a mod may then rewrite the track, with core_track_edit).
+ * UI task. (unreleased; mods/core-ar2/eucbake.c) */
+typedef void (*ev_euclid_bake_t)(int track, int after);
+
+/* the step whose data the current pattern's track plays on step (a hit's,
+ * in euclidean mode; stock's map), -1 none (no hit there, or out of
+ * range). UI task. */
+int core_euclid_data_step(int track, int step);
+
 /* audio blocks: core_block in analog-rytm-mk2/load.h */
 
 #endif
