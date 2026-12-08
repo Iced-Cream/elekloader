@@ -3337,6 +3337,16 @@ playing pattern. An edit sends two notices however many steps change.
 Use it from the UI task only, one edit at a time. The lock room is the
 caller's to check (`core_lock_room`).
 
+### Euclidean freeze (core-ar2, Analog Rytm MKII)
+
+`ev_euclid_bake` (`analog-rytm-mk2/seq.h`; `mods/core-ar2/eucbake.c`)
+calls a handler `f(track, 0)` just before stock's FREEZE TRACK (FUNC + EUC
+off) bakes a track's euclidean sequence into trigs, and `f(track, 1)` just
+after. Before, `core_euclid_data_step(track, step)` still gives the step
+whose data each hit plays; after, a mod can rewrite the frozen steps with
+`core_track_edit`, for instance where its own parameters meant something
+different in euclidean mode. In no released core yet.
+
 ### Knob pushes (core-ar2, Analog Rytm MKII)
 
 `ev_knob_key` (`analog-rytm-mk2/pages.h`) offers a mod each push, repeat
