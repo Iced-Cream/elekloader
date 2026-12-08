@@ -30,13 +30,11 @@ core_span_site:
         lea     core_span_sel,%a0
         mvz.b   (%a0,%d0.l),%d1                 | 0 none, 1 or 2 its buffer
         beq.s   8f
-        lsl.l   #4,%d0                          | 16 bytes a track
-        lsl.l   #3,%d1                          | 8 a buffer
-        add.l   %d1,%d0
-        lea     core_span_v - 8,%a0
-        adda.l  %d0,%a0
-        move.l  (%a0)+,%d0
-        move.l  (%a0),%d1
+        move.l  %a1,-(%sp)
+        move.l  %d0,-(%sp)
+        jsr     core_span_answer                | samples.c: %d0 start, %d1 end
+        addq.l  #4,%sp
+        movea.l (%sp)+,%a1
         movea.l (%sp)+,%a0
         rts
 8:      movea.l (%sp)+,%a0
