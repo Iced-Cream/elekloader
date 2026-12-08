@@ -2,7 +2,7 @@
 
 A test for [core-ar2](../../mods/core-ar2)'s text prompt
 (docs/ADAPTING.md, "Text prompt (core-ar2, Analog Rytm MKII)"), used the way
-Gridslice's editor uses it: the mod draws a full-screen overlay at `ev_draw`
+TempoSlice's editor uses it: the mod draws a full-screen overlay at `ev_draw`
 and takes every key at `ev_key` (NO aside), and YES (on its release) opens
 stock's FILE NAME screen with the text `SOURCE NAME`. While the prompt is up
 the overlay neither draws nor takes keys; afterwards it shows the counts and

@@ -3016,7 +3016,7 @@ screen, with stock's charset and keys. In no released core yet.
 - 0 shown; -1 not (another prompt still open, a bad argument, no UI yet).
   `max_len` 1..128 (SAMPLING uses 60, kit and sound names 16).
 - `examples/prompt-check-ar2` uses it from a full-screen overlay, as
-  Gridslice's editor does.
+  TempoSlice's editor does.
 
 ### Mod scene and performance locks (core-ar2 0.8, Analog Rytm MKII)
 
