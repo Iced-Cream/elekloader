@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* core-ar2 (unreleased): core_track_edit, a track of the current pattern
- * edited in one go (analog-rytm-mk2/track.h; README, "Track edits"). Every
+ * edited in one go (analog-rytm-mk2/track.h; docs/ADAPTING.md,
+ * "Track edits (core-ar2, Analog Rytm MKII)"). Every
  * address is OS 1.74's (track-swap trace, 2026-12-08).
  *
  * Modelled on stock's CLEAR TRACK (0x400c49b6), not RELOAD TRACK: RELOAD

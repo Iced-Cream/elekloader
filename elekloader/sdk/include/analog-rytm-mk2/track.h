@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* core-ar2 (unreleased): a track of the current pattern edited in one go
- * (mods/core-ar2/README.md, "Track edits"). Stock's per-step setters (trig,
+ * (docs/ADAPTING.md, "Track edits (core-ar2,
+ * Analog Rytm MKII)"). Stock's per-step setters (trig,
  * micro timing, lock) each send the track's or the lock store's change
  * notice: about seven a printed step, each a BgWorker job and a re-prepare
  * of the playing trigs (all 13 tracks' for tracks 7..13), so a 64-step
