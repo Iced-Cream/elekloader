@@ -1,0 +1,821 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (C) 2026 irpina, Iced-Cream and the elekloader contributors. */
+/* Part of elekloader, https://github.com/elekloader/elekloader (see NOTICE). */
+/* core-a4mk2 0.14: the project's extension on the A4 (docs/ADAPTING.md,
+ * "Extension storage"): core-ar2 0.28's ext.c (built here with 6 tracks a
+ * pattern and an 11-bit sound handle, mod.json's cflags) given its RAM, the
+ * eMMC and the live project's items. core-ar2's extio.c with the A4's
+ * addresses; OS 1.56 (KB analog-four-mkii/ext-store-sites.md).
+ *
+ * Where on the card (byte addresses; stock's code never reaches them, KB
+ * emmc-map): the extension of project slot n (0..127) at 20000000 + n x 2 MiB,
+ * and the working project's beside each of stock's two working-state slots,
+ * 0f600000 by A (0f400000) and 0fa00000 by B (0f800000). Stock's boot reads
+ * the state slot whose COKI mark is valid (A first) and keeps which in
+ * 0x40219fb0 for the whole power-on; the power-fail save and the OS
+ * upgrade's keep write the other one, which the next boot reads. So the
+ * boot reads the working extension beside the slot stock read, writes it
+ * whole beside the other one, and from then on the UI tick writes a changed
+ * sector there, one a tick. The range 00600000..0f400000, free on the Rytm,
+ * is drive-loader-a4mk2's store here; nothing below 20000000 is used.
+ *
+ * The stamp: the project's core_x_id (random, never 0) and core_x_count (its
+ * saves), inline in the project's tagged store, so stock saves and loads it
+ * with the project. An extension is read back only under the stamp the
+ * loaded project carries; any other is every record at defaults.
+ *
+ * The block driver: the raw read 0x400721a6 and write 0x40072376 (sector,
+ * bytes, buffer; 0 done) and trim 0x400720be (sector, count) each take the
+ * card mutex 0x428a7590 themselves (non-recursive) and wait on the card's
+ * interrupt, so they run from a task or from main() before the scheduler,
+ * never with that mutex held. The MmcFs wrapper 0x40073c28 refuses sectors
+ * at or past 20000000, so core calls the raw ones. Core's own mutex keeps
+ * the UI tick and the jobs (load, save, CREATE NEW, paste) from working on
+ * the extension at once; the audio interrupt only sets fields, with
+ * interrupts masked. */
+#include "../core-ar2/ext.h"
+
+extern unsigned char __ext_ram[];
+extern char __xsz1[], __xsz2[], __xsz3[], __xgen1[], __xgen2[];
+extern char core_xh_sound[], core_xh_kit[], core_xh_pattern[], core_x_id[], core_x_count[];
+
+unsigned core_store_get(unsigned field, void *item, int index);
+void core_store_set(unsigned field, void *item, int index, unsigned value);
+int core_store_guarded(void);
+
+#define DRV_READ ((int (*)(unsigned, unsigned, void *))0x400721a6)
+#define DRV_WRITE ((int (*)(unsigned, unsigned, const void *))0x40072376)
+#define DRV_TRIM ((int (*)(unsigned, unsigned))0x400720be)
+#define MUTEX_LOCK ((void (*)(void *))0x40001c54)
+#define MUTEX_UNLOCK ((void (*)(void *))0x40001d86)
+#define TRY_LOCK ((int (*)(void *))0x40001d34)     /* 1 taken, 0 held by another */
+#define BOOT_STATE (*(volatile int *)0x40219fb0)    /* the state slot the boot read: 0 A, 1 B, < 0 none */
+#define DTCN0 (*(volatile unsigned *)0xfc07000c)    /* DMA timer 0's count */
+
+#define SLOT_SECTOR(n) (0x100000u + 0x1000u * (n))  /* 20000000 + n x 2 MiB */
+#define STATE_SECTOR(i) (0x7b000u + 0x2000u * (i))  /* 0f600000, 0fa00000 */
+
+/* the live project (0x40653c4c; KB ext-store-sites "Live items", read from
+ * the project load 0x40011054) */
+#define LIVE_PROJECT ((unsigned char *)0x40653c4c)
+#define LIVE_KITS (LIVE_PROJECT + 0xb95cea)     /* the 128 kits as edited, then as saved */
+#define LIVE_KITS_SAVED 0x4b000
+#define LIVE_KIT_SIZE 0x960
+#define LIVE_KIT_SOUNDS 0x1c                    /* a kit's 4 sounds */
+#define KIT_SOUNDS 4
+#define LIVE_SOUND_SIZE 0x152
+#define LIVE_POOL (LIVE_PROJECT + 0xc4bd4e)     /* the 128 pool sounds */
+#define LIVE_PATTERN0 (LIVE_PROJECT + 0x10)     /* the working pattern, then the 128 */
+#define LIVE_PATTERNS (LIVE_PROJECT + 0x16fea)
+#define LIVE_PATTERN_SIZE 0x16fda
+
+/* the clipboard (KB item-buffer-lifetimes): slot 0 the copy at +0x04, slot
+ * 1 undo at +0x0c, each a shared pointer to a record whose word 0 is its
+ * kind's vtable and whose item bytes follow from +4 as the live item's */
+#define CLIPBOARD (*(unsigned char *volatile *)0x418717d8)
+#define VT_SOUND 0x4018d00cu
+#define VT_KIT 0x401a0cc4u
+#define VT_PATTERN 0x401a1e30u
+#define CLIP_RECORD_MAX 0x16fe0                 /* the largest of them, a PatternCopy */
+
+#define SC_XSOUND 7                             /* store.py's SCOPE_NUM */
+#define SC_XKIT 8
+#define SC_XGLOBAL 9
+#define SC_XTRACK 10
+#define SC_XPATTERN 11
+#define SC_XPROJECT 12
+
+static struct ext X;
+static unsigned mutex[3];                       /* {owner, wait head, wait tail} */
+static unsigned char ready;                     /* set up, with an extension */
+static unsigned char live;                      /* the RAM holds the live project's records */
+static unsigned cur_id, cur_count;              /* the stamp those records are under */
+static unsigned phase;                          /* the UI tick's scan: the step it is at */
+unsigned core_ext_dropped;                      /* writes a full scope dropped (stats) */
+static unsigned log_n, loading, log_dropped;   /* a project load's write log (below) */
+static void log_replay(int keep);
+void core_store_stage_replay(int keep);                       /* store.c: a load's staged conversions */
+int core_store_stage_get(unsigned field, void *item, int index, unsigned *raw);
+extern unsigned core_store_stage_dropped;
+
+static unsigned short irq_mask(void)
+{
+    unsigned short sr;
+    __asm__ volatile("move.w %%sr,%0\n\tmove.w #0x2700,%%sr" : "=d"(sr) : : "memory");
+    return sr;
+}
+
+static void irq_restore(unsigned short sr)
+{
+    __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory");
+}
+
+static int io_read(void *c, unsigned s, unsigned char *b)
+{
+    (void)c;
+    return DRV_READ(s, EXT_SECTOR, b) ? -1 : 0;
+}
+
+static int io_write(void *c, unsigned s, const unsigned char *b)
+{
+    (void)c;
+    return DRV_WRITE(s, EXT_SECTOR, b) ? -1 : 0;
+}
+
+static unsigned io_mask(void *c)
+{
+    (void)c;
+    return irq_mask();
+}
+
+static void io_unmask(void *c, unsigned was)
+{
+    (void)c;
+    irq_restore(was);
+}
+
+static const struct ext_io io = {io_read, io_write, io_mask, io_unmask, 0};
+
+/* where the working extension goes this power-on: beside the state slot
+ * stock writes, the one its boot did not read (A when it read none). Stock's
+ * own write index (0x40219fac) is set only at UI start, after the boot's
+ * load, so it is worked out the way stock does (0x40106f82) */
+static unsigned work_sector(void)
+{
+    int b = BOOT_STATE;
+    return STATE_SECTOR(b < 0 || b > 1 ? 0 : (b + 1) & 1);
+}
+
+/* .boot (core_store_boot_init): the layout the linker gave, every record at
+ * defaults */
+void core_ext_boot_init(void)
+{
+    struct ext_geo g;
+    ext_geo_from(&g, (unsigned)__xsz1, (unsigned)__xsz2, (unsigned)__xsz3, (unsigned)__xgen1, (unsigned)__xgen2);
+    ready = g.sectors != 0;
+    if (ready)
+        ext_setup(&X, __ext_ram, &g);
+}
+
+static void lock(void)
+{
+    MUTEX_LOCK(mutex);
+}
+
+static void unlock(void)
+{
+    MUTEX_UNLOCK(mutex);
+}
+
+/* ---- the scan: every handle the live project's items carry ---- */
+
+static void mark(unsigned scope, unsigned field, void *item)
+{
+    unsigned h;
+    if (!field)
+        return;
+    h = core_store_get(field, item, 0);
+    if (h)
+        ext_scan_mark(&X, scope, h);
+}
+
+static void scan_kits(int from, int to)
+{
+    int s, k, t;
+    unsigned char *kit;
+    unsigned fk = ext_handles(&X, XS_KIT) ? (unsigned)core_xh_kit : 0;
+    unsigned fs = ext_handles(&X, XS_SOUND) ? (unsigned)core_xh_sound : 0;
+    for (s = 0; s < 2; s++)
+        for (k = from; k < to; k++) {
+            kit = LIVE_KITS + (s ? LIVE_KITS_SAVED : 0) + LIVE_KIT_SIZE * k;
+            mark(XS_KIT, fk, kit);
+            if (fs)
+                for (t = 0; t < KIT_SOUNDS; t++)
+                    mark(XS_SOUND, fs, kit + LIVE_KIT_SOUNDS + LIVE_SOUND_SIZE * t);
+        }
+}
+
+/* the clipboard's record in slot (0 the copy, 1 undo), or 0 */
+static unsigned char *clip_record(int slot)
+{
+    unsigned char *c = CLIPBOARD;
+    return c ? *(unsigned char *volatile *)(c + 4 + 8 * slot) : 0;
+}
+
+/* the items a clipboard record holds, with their handle fields and scopes:
+ * a sound; a kit and its 4 sounds; a pattern (its handle names its tracks'
+ * records too). n of them, at most 5 */
+#define CLIP_ITEMS (1 + KIT_SOUNDS)
+struct clip_item {
+    unsigned char *item;
+    unsigned field, xs;
+};
+
+static int clip_items(unsigned char *rec, struct clip_item *it)
+{
+    unsigned vt;
+    int t, n = 0;
+    if (!rec)
+        return 0;
+    vt = *(volatile unsigned *)rec;
+    if (vt == VT_SOUND) {
+        it[n].item = rec + 4, it[n].field = (unsigned)core_xh_sound, it[n++].xs = XS_SOUND;
+    } else if (vt == VT_KIT) {
+        it[n].item = rec + 4, it[n].field = (unsigned)core_xh_kit, it[n++].xs = XS_KIT;
+        for (t = 0; t < KIT_SOUNDS; t++)
+            it[n].item = rec + 4 + LIVE_KIT_SOUNDS + LIVE_SOUND_SIZE * t, it[n].field = (unsigned)core_xh_sound,
+            it[n++].xs = XS_SOUND;
+    } else if (vt == VT_PATTERN)
+        it[n].item = rec + 4, it[n].field = (unsigned)core_xh_pattern, it[n++].xs = XS_PATTERN;
+    return n;
+}
+
+static void scan_rest(void)
+{
+    int k, s, n;
+    struct clip_item it[CLIP_ITEMS];
+    unsigned fs = ext_handles(&X, XS_SOUND) ? (unsigned)core_xh_sound : 0;
+    unsigned fp = ext_handles(&X, XS_PATTERN) ? (unsigned)core_xh_pattern : 0;
+    if (fs)
+        for (k = 0; k < 128; k++)
+            mark(XS_SOUND, fs, LIVE_POOL + LIVE_SOUND_SIZE * k);
+    if (fp) {
+        mark(XS_PATTERN, fp, LIVE_PATTERN0);
+        for (k = 0; k < 128; k++)
+            mark(XS_PATTERN, fp, LIVE_PATTERNS + LIVE_PATTERN_SIZE * k);
+    }
+    for (s = 0; s < 2; s++)                     /* the copy and undo records name records too */
+        for (k = 0, n = clip_items(clip_record(s), it); k < n; k++)
+            if (ext_handles(&X, it[k].xs))
+                mark(it[k].xs, it[k].field, it[k].item);
+}
+
+/* ---- the clipboard across projects: its copy's records come along ----
+ * Stock keeps the copy through LOAD PROJECT, CREATE NEW and a recall (undo
+ * it empties at each). Before the records are replaced, the copy's items'
+ * records are kept here; after the new project's are in, each gets a record
+ * of the new project with the same values, and its handle. A ProjectCopy
+ * needs none: its handles name its own slot's extension. */
+#define STASH 4096
+static unsigned char stash[STASH];
+static struct clip_item kept[CLIP_ITEMS];
+static unsigned short kept_n, kept_has;          /* items, and which of them had a record */
+
+/* the bytes item k's record holds (and a pattern's tracks'), into or out of p */
+static unsigned item_bytes(unsigned xs, unsigned h, unsigned char *p, int in)
+{
+    unsigned t, n = 0, len, i;
+    unsigned char *r;
+    for (t = 0; t <= (xs == XS_PATTERN ? EXT_TRACKS : 0); t++) {
+        r = t ? ext_track(&X, h, t - 1) : ext_rec(&X, xs, h);
+        len = X.g.rec[t ? XS_TRACK : xs];
+        if (r)
+            for (i = 0; i < len; i++) {
+                if (in)
+                    r[i] = p[n + i];
+                else
+                    p[n + i] = r[i];
+            }
+        if (r && in)
+            ext_touch(&X, r, len);
+        n += r ? len : 0;
+    }
+    return n;
+}
+
+static unsigned item_size(unsigned xs)
+{
+    return X.g.rec[xs] + (xs == XS_PATTERN ? EXT_TRACKS * X.g.rec[XS_TRACK] : 0);
+}
+
+static void clip_keep(void)
+{
+    unsigned k, h, at = 0;
+    kept_n = clip_items(clip_record(0), kept);
+    kept_has = 0;
+    for (k = 0; k < kept_n; k++) {
+        h = kept[k].field && ext_handles(&X, kept[k].xs) ? core_store_get(kept[k].field, kept[k].item, 0) : 0;
+        if (!h || at + item_size(kept[k].xs) > STASH)
+            continue;
+        at += item_bytes(kept[k].xs, h, stash + at, 0);
+        kept_has |= 1 << k;
+    }
+}
+
+/* after the scan and settle of the new project's records */
+static void clip_rehome(void)
+{
+    unsigned k, h, at = 0;
+    for (k = 0; k < kept_n; k++) {
+        if (!kept[k].field || !ext_handles(&X, kept[k].xs))
+            continue;
+        h = 0;
+        if (kept_has >> k & 1) {
+            h = ext_alloc(&X, kept[k].xs);
+            if (h)
+                item_bytes(kept[k].xs, h, stash + at, 1);
+            at += item_size(kept[k].xs);
+        }
+        core_store_set(kept[k].field, kept[k].item, 0, h);
+    }
+    kept_n = 0;
+}
+
+/* (store.c's loads) does src, an item being loaded, belong to the clipboard?
+ * Then its handle is this project's. */
+int core_ext_clip_item(const unsigned char *src)
+{
+    unsigned char *r;
+    int s;
+    for (s = 0; s < 2; s++)
+        if ((r = clip_record(s)) && src >= r && src < r + CLIP_RECORD_MAX)
+            return 1;
+    return 0;
+}
+
+static void scan_end(void)
+{
+    unsigned short sr = irq_mask();
+    ext_scan_end(&X);
+    irq_restore(sr);
+}
+
+/* a whole scan, from a job (under the mutex): the tick's starts again */
+static void scan_all(void)
+{
+    ext_scan_begin(&X);
+    scan_kits(0, 128);
+    scan_rest();
+    scan_end();
+    phase = 0;
+}
+
+/* ---- the stamp ---- */
+
+static unsigned mint(void)
+{
+    static unsigned seed;
+    unsigned v;
+    do {
+        seed = seed * 1664525u + 1013904223u + DTCN0 + cur_id;
+        v = seed ^ seed >> 15 ^ DTCN0 << 7;
+    } while (!v);
+    return v;
+}
+
+static void stamp(unsigned id, unsigned count)
+{
+    core_store_set((unsigned)core_x_id, 0, 0, id);
+    core_store_set((unsigned)core_x_count, 0, 0, count);
+}
+
+/* ---- the project's lifecycle ---- */
+
+/* CREATE NEW and the project reset (st_proj_init, after the stored project's
+ * store is cleared): a new project, a new ID, every record at defaults,
+ * written whole beside the state slot. */
+void core_ext_new(void)
+{
+    if (!ready)
+        return;
+    lock();
+    if (live)
+        clip_keep();
+    else
+        kept_n = 0;
+    cur_id = mint();
+    cur_count = 0;
+    stamp(cur_id, cur_count);
+    ext_clear(&X);
+    X.home = EXT_NOHOME;
+    phase = 0;
+    live = 1;
+    scan_all();
+    clip_rehome();
+    ext_write_all(&X, &io, work_sector(), cur_id, cur_count);
+    unlock();
+}
+
+/* After a project load that worked (st_proj_load, before ev_project; the
+ * stored project already holds the loaded image's stamp): boot, the boot's
+ * load (the working extension beside the state slot stock read, else the
+ * other one); slot, a LOAD PROJECT's slot (0..127, its extension), else -1:
+ * a load from another source (a recall, which leaves no active slot, a
+ * file), which keeps the records when the stamp is the one they are under
+ * and has none otherwise. A project with no stamp (saved before 0.14, or
+ * with no extension fields) gets a new ID now. A device failure leaves
+ * every record at defaults and writes no extension. */
+void core_ext_finish(int boot, int slot)
+{
+    unsigned id, count;
+    int r, b;
+    if (!ready)
+        return;
+    if (core_store_guarded()) {          /* (0.12) a layout this build can't read: no extension */
+        lock();
+        ext_clear(&X);
+        cur_id = cur_count = 0;
+        live = 0;
+        log_replay(0);
+        unlock();
+        return;
+    }
+    lock();
+    id = core_store_get((unsigned)core_x_id, 0, 0);
+    count = core_store_get((unsigned)core_x_count, 0, 0);
+    if (!boot && slot < 0 && live && id && id == cur_id && count == cur_count) {
+        log_replay(1);                   /* the same project's records: kept */
+        unlock();
+        return;
+    }
+    if (live)
+        clip_keep();
+    else
+        kept_n = 0;
+    if (!id) {
+        id = mint();
+        count = 0;
+        stamp(id, count);
+        ext_clear(&X);
+        X.home = EXT_NOHOME;
+        r = EXT_DEFAULTS;
+    } else if (boot) {
+        b = BOOT_STATE;
+        r = EXT_DEFAULTS;
+        if (b == 0 || b == 1)
+            r = ext_load(&X, &io, STATE_SECTOR(b), id, count);
+        if (r == EXT_DEFAULTS)           /* the other mirror: the same stamp, maybe older records of its own */
+            r = ext_load(&X, &io, work_sector(), id, count);
+    } else if (slot >= 0 && slot < 128)
+        r = ext_load(&X, &io, SLOT_SECTOR(slot), id, count);
+    else {
+        ext_clear(&X);
+        X.home = EXT_NOHOME;
+        r = EXT_DEFAULTS;
+    }
+    cur_id = id;
+    cur_count = count;
+    scan_all();
+    ext_settle(&X);
+    clip_rehome();
+    live = 1;
+    log_replay(1);                       /* fields the load wrote (ev_store_adopt), after its conversions */
+    if (r != EXT_FAILED)
+        ext_write_all(&X, &io, work_sector(), id, count);
+    unlock();
+}
+
+/* A project load that failed (st_proj_load's result byte 0): stock checked
+ * the image's header before it wrote anything, so the live project and its
+ * records are as they were; what the load logged or staged is dropped. */
+void core_ext_load_failed(void)
+{
+    if (!ready)
+        return;
+    lock();
+    log_replay(0);
+    unlock();
+}
+
+/* A whole save of the live project (st_proj_save, after ev_project_save's
+ * pre handlers, before stock serializes): records no item names back to
+ * defaults, the slot's extension written whole under the next count, the
+ * working one's changed sectors and then its header under it, and the
+ * project's stamp last, so stock writes it with the project. A save into a
+ * slot other than the records' home (SAVE PROJECT AS, the first save of a
+ * new, recalled or unmatched project) gives the project a new ID, count 1,
+ * as on the Rytm (decided 2026-12-08). */
+void core_ext_save(int slot)
+{
+    unsigned id, n, was;
+    if (!ready || !live || slot < 0 || slot >= 128 || core_store_guarded())
+        return;
+    lock();
+    scan_all();
+    ext_cleanup(&X);
+    was = X.home;
+    if ((unsigned)slot == was)
+        id = cur_id, n = cur_count + 1;
+    else
+        id = mint(), n = 1;
+    X.home = (unsigned)slot;
+    if (!ext_write_all(&X, &io, SLOT_SECTOR(slot), id, n) && !ext_flush(&X, &io, work_sector()) &&
+        !ext_write_header(&X, &io, work_sector(), id, n)) {
+        cur_id = id;
+        cur_count = n;
+        stamp(id, n);
+    } else
+        X.home = was;
+    unlock();
+}
+
+/* ev_tick (UI task): a step of the scan of the live items, and a changed
+ * sector to the working extension. A job holding the mutex: this tick does
+ * nothing, and the UI keeps running. */
+#define KITS_A_TICK 16
+
+void core_ext_tick(void *ctrl)
+{
+    (void)ctrl;
+    if (!ready || !live || !TRY_LOCK(mutex))
+        return;
+    if (phase == 0)
+        ext_scan_begin(&X);
+    if (phase < 128 / KITS_A_TICK)
+        scan_kits(phase * KITS_A_TICK, (phase + 1) * KITS_A_TICK);
+    else {
+        scan_rest();
+        scan_end();
+    }
+    phase = phase < 128 / KITS_A_TICK ? phase + 1 : 0;
+    ext_tick(&X, &io, work_sector());
+    core_ext_dropped = X.dropped + log_dropped + core_store_stage_dropped;
+    unlock();
+}
+
+/* ---- FORMAT +DRIVE (core_drive_format, 0x40074af6, after stock trimmed
+ * the project slots): every slot's extension goes with its project, one trim
+ * of 20000000..30000000. The working extension stays, as the working
+ * project does. Holding the store's mutex, which comes before the card's. */
+void core_ext_format(void)
+{
+    if (ready)
+        DRV_TRIM(SLOT_SECTOR(0), SLOT_SECTOR(128) - SLOT_SECTOR(0));
+}
+
+static unsigned char *record(unsigned scope, unsigned char *item, int index, int make);
+
+/* ---- track copy and paste: a track's record has no handle of its own ----
+ * The sequencer view's FUNC+REC and FUNC+STOP in grid record (0x40027e14
+ * and 0x40027e94, ui.s's CLIP stubs) copy the active track of the working
+ * pattern into the clipboard's TrackCopy (0x400b7cd6) and paste it back over
+ * the active track (0x400b9470), or, while the clipboard's undo holds a
+ * track's, undo the last paste (0x400b8656), which empties the undo. Neither
+ * carries the track's record, which is the pattern's. ui.c calls these with
+ * the active track's live bytes (the track object's virtual +0x28): core
+ * keeps the copied track's record bytes at the copy and writes them into the
+ * active track's record at a paste (a record of its own first if its
+ * pattern shares one), keeping what that record held for an undo. A paste
+ * is told from an undo by the clipboard's undo record: a paste leaves a new
+ * one, an undo none. */
+#define LIVE_TRACK 0x3b1                        /* a live track's bytes, 6 at the live pattern's start */
+static unsigned char track_kept[EXT_PAY], track_undo[EXT_PAY];
+static unsigned char track_has;
+static signed char undo_t = -1;
+static unsigned char *undo_was;
+
+static int track_of(const unsigned char *live)
+{
+    unsigned o = (unsigned)(live - LIVE_PATTERN0);
+    return live >= LIVE_PATTERN0 && o % LIVE_TRACK == 0 && o / LIVE_TRACK < EXT_TRACKS ? (int)(o / LIVE_TRACK) : -1;
+}
+
+/* the track's record bytes into p (zeros for none) */
+static void track_read(int t, unsigned char *p)
+{
+    unsigned char *rec = record(SC_XTRACK, LIVE_PATTERN0, t, 0);
+    unsigned i;
+    for (i = 0; i < X.g.rec[XS_TRACK]; i++)
+        p[i] = rec ? rec[i] : 0;
+}
+
+/* p into the track's record (none made for zeros) */
+static void track_write(int t, const unsigned char *p)
+{
+    unsigned char *rec;
+    unsigned i, n = X.g.rec[XS_TRACK];
+    int any = 0;
+    for (i = 0; i < n; i++)
+        any |= p[i];
+    rec = record(SC_XTRACK, LIVE_PATTERN0, t, any);
+    if (rec) {
+        for (i = 0; i < n; i++)
+            rec[i] = p[i];
+        ext_touch(&X, rec, n);
+    }
+}
+
+void core_ext_track_copy(const unsigned char *live)
+{
+    int t = track_of(live);
+    unsigned short sr;
+    if (!ready || !live || t < 0 || !X.g.rec[XS_TRACK])
+        return;
+    sr = irq_mask();
+    track_read(t, track_kept);
+    track_has = 1;
+    irq_restore(sr);
+}
+
+/* before the paste key's routine: which undo record the clipboard holds */
+void core_ext_track_pre(void)
+{
+    undo_was = clip_record(1);
+}
+
+void core_ext_track_paste(const unsigned char *live)
+{
+    int t = track_of(live);
+    unsigned char *now = clip_record(1);
+    unsigned short sr;
+    if (!ready || !live || t < 0 || !X.g.rec[XS_TRACK])
+        return;
+    sr = irq_mask();
+    if (now && now != undo_was && track_has) {          /* pasted */
+        track_read(t, track_undo);
+        undo_t = (signed char)t;
+        track_write(t, track_kept);
+    } else if (undo_was && !now && undo_t == t) {       /* the paste undone */
+        track_write(t, track_undo);
+        undo_t = -1;
+    }
+    irq_restore(sr);
+}
+
+/* ---- PASTE PROJECT (store.c's core_paste_write, at the paste's slot write
+ * 0x40020c34) ----
+ * The copied image is in slot to's cache, not yet written. Its extension
+ * comes along from the copied one's when that one's header carries the
+ * image's stamp: slot from's extension, or (from -1, a copy of the working
+ * project) the working one, its changed sectors written first. Then the
+ * image and the extension take a new ID, count 1, with slot to as home
+ * (decided 2026-12-08), so no two slots share a stamp. Otherwise slot to is
+ * left with no extension (its records load at defaults). Job task. The
+ * PROJECT list's clear (0x40020442) is not hooked: the cleared slot's
+ * extension stays, and no project's stamp matches it. */
+#define FROM_NONE (-2)
+
+void core_ext_paste(int from, int to, unsigned id, unsigned count, unsigned *nid)
+{
+    unsigned base = 0;
+    *nid = 0;
+    if (!ready || (unsigned)to >= 128)
+        return;
+    lock();
+    if ((unsigned)from < 128)
+        base = SLOT_SECTOR(from);
+    else if (from == -1 && live) {
+        ext_flush(&X, &io, work_sector());
+        base = work_sector();
+    } else
+        id = 0;                          /* the copy's source is unknown: no extension */
+    if (!id) {
+        ext_copy(&X, &io, SLOT_SECTOR(to), SLOT_SECTOR(to), 0, 0);   /* reads it, invalidates it */
+        unlock();
+        return;
+    }
+    if (!ext_copy(&X, &io, base, SLOT_SECTOR(to), id, count)) {
+        *nid = mint();
+        if (ext_restamp(&X, &io, SLOT_SECTOR(to), id, count, *nid, 1, (unsigned)to) != 1)
+            *nid = 0;                    /* no extension came: the image keeps its stamp, which none matches */
+    }
+    unlock();
+}
+
+/* ---- the fields: core_store_get and core_store_set for the x scopes ---- */
+
+/* the record a field of scope reaches for item (and index); with make, one
+ * the item may write: given if it has none, copied if another item shares
+ * it. Interrupts masked (core_store_set's). */
+static unsigned char *record(unsigned scope, unsigned char *item, int index, int make)
+{
+    unsigned hf, xs, h, n;
+    if (!ready || !live)
+        return 0;
+    switch (scope) {
+    case SC_XGLOBAL:
+        return (unsigned)index < 4 ? ext_rec(&X, XS_GLOBAL, index + 1) : 0;
+    case SC_XPROJECT:
+        return ext_rec(&X, XS_PROJECT, 1);
+    case SC_XSOUND:
+        hf = (unsigned)core_xh_sound, xs = XS_SOUND;
+        break;
+    case SC_XKIT:
+        hf = (unsigned)core_xh_kit, xs = XS_KIT;
+        break;
+    case SC_XTRACK:
+        if ((unsigned)index >= EXT_TRACKS)
+            return 0;
+        /* fall through */
+    case SC_XPATTERN:
+        hf = (unsigned)core_xh_pattern, xs = XS_PATTERN;
+        break;
+    default:
+        return 0;
+    }
+    if (!item || !hf)
+        return 0;
+    h = core_store_get(hf, item, 0);
+    if (make && (!h || ext_shared(&X, xs, h))) {
+        n = h ? ext_clone(&X, xs, h) : ext_alloc(&X, xs);
+        if (!n)
+            return 0;                    /* none left: the write is dropped (X.dropped) */
+        core_store_set(hf, item, 0, n);
+        h = n;
+    }
+    if (!h)
+        return 0;
+    return scope == SC_XTRACK ? ext_track(&X, h, index) : ext_rec(&X, xs, h);
+}
+
+/* ---- during a project load ----
+ * From st_proj_load's start to core_ext_finish the records in RAM are the
+ * previous project's, and the loaded items' handles name the next one's:
+ * a field written then (ev_store_adopt moving a field out of an item's
+ * spare bits into its record) is kept in this log, and core_ext_finish
+ * writes it once the loaded project's records are in, after the moved
+ * fields store.c staged (one entry an item, whatever the fields). A read
+ * then gets the value logged for it, else the staged conversion's, else
+ * the default. A full log drops the write and counts it in
+ * core_ext_dropped. */
+#define LOG_N 4096
+static unsigned log_field[LOG_N], log_value[LOG_N];
+static void *log_item[LOG_N];
+static unsigned char log_index[LOG_N];
+
+static void put_field(unsigned field, void *item, int index, unsigned value)
+{
+    unsigned o = field & 0xffff, w = field >> 22 & 63;
+    unsigned char *r = record(field >> 28, item, index, !!value);   /* a zero into no record: nothing to keep */
+    if (!r)
+        return;
+    ext_put(r, o, w, value);
+    ext_touch(&X, r + (o >> 3), ((o & 7) + w + 7) >> 3);
+}
+
+/* st_proj_load, before stock's load (any task; the boot's too) */
+int core_ext_loading(void)
+{
+    return loading;
+}
+
+void core_ext_load_begin(void)
+{
+    unsigned short sr;
+    if (!ready)
+        return;
+    sr = irq_mask();
+    log_n = 0;
+    loading = 1;
+    irq_restore(sr);
+}
+
+/* core_ext_finish, under the lock: the log into the loaded project's records */
+static void log_replay(int keep)
+{
+    unsigned i;
+    unsigned short sr;
+    loading = 0;                         /* the load job is done: nothing logs now */
+    core_store_stage_replay(keep);       /* the conversions first, so a handler's write wins */
+    for (i = 0; keep && i < log_n; i++) {
+        sr = irq_mask();
+        put_field(log_field[i], log_item[i], log_index[i], log_value[i]);
+        irq_restore(sr);
+    }
+    log_n = 0;
+}
+
+/* the log's entry for a field of an item, or -1 (interrupts masked). Only
+ * the run of entries at its end for this item is searched: a load adopts
+ * one item at a time, so its fields' entries follow each other */
+static int log_find(unsigned field, void *item, int index)
+{
+    unsigned i;
+    for (i = log_n; i-- && log_item[i] == item; )
+        if (log_field[i] == field && log_index[i] == (unsigned)index)
+            return (int)i;
+    return -1;
+}
+
+unsigned core_ext_get(unsigned field, void *item, int index)
+{
+    unsigned char *r;
+    unsigned i;
+    if (loading) {
+        if ((i = (unsigned)log_find(field, item, index)) != (unsigned)-1)
+            return log_value[i];
+        return core_store_stage_get(field, item, index, &i) ? i : 0;
+    }
+    r = record(field >> 28, item, index, 0);
+    return r ? ext_get(r, field & 0xffff, field >> 22 & 63) : 0;
+}
+
+void core_ext_set(unsigned field, void *item, int index, unsigned value)
+{
+    int k;
+    if (loading) {
+        if ((k = log_find(field, item, index)) >= 0)
+            log_value[k] = value;        /* the field's last write */
+        else if (!value)
+            ;                            /* a default into no entry: nothing to keep */
+        else if (log_n < LOG_N) {
+            log_field[log_n] = field;
+            log_item[log_n] = item;
+            log_index[log_n] = (unsigned char)index;
+            log_value[log_n++] = value;
+        } else
+            log_dropped++;
+        return;
+    }
+    put_field(field, item, index, value);
+}

@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Copyright (C) 2026 irpina, Iced-Cream and the elekloader contributors. */
 /* Part of elekloader, https://github.com/elekloader/elekloader (see NOTICE). */
-/* core-ar2 0.28: the project's extension (ext.c), with no firmware address:
+/* core-ar2 0.28 (and core-a4mk2 0.14, built from this source with its own
+ * EXT_ widths): the project's extension (ext.c), with no firmware address:
  * the records, their handles, and the sectors they go to the eMMC in. The
  * glue (extio.c) gives it the RAM, the block device and the items' handles. */
 #ifndef CORE_AR2_EXT_H
@@ -14,11 +15,37 @@ enum { XG_SOUND, XG_KIT, XG_GLOBAL, XG_TRACK, XG_PATTERN, XG_PROJECT, XG_N };   
 #define EXT_PAY 504                     /* each payload sector's bytes before its footer */
 #define EXT_MAXSEC 4096                 /* 2 MiB */
 #define EXT_MAPN 3296                   /* sectors the header's map covers (412 bytes); past it every one is written */
+/* the device's: a pattern's tracks and each scope's handle width (store.py's
+ * "ext" "tracks" and "handle_bits"); the Rytm's unless the core's cflags say
+ * others (core-a4mk2 0.14: 6 tracks, sound 11 bits) */
+#ifndef EXT_TRACKS
 #define EXT_TRACKS 13
+#endif
+#ifndef EXT_BITS_SOUND
+#define EXT_BITS_SOUND 12
+#endif
+#ifndef EXT_BITS_KIT
+#define EXT_BITS_KIT 9
+#endif
+#ifndef EXT_BITS_PATTERN
+#define EXT_BITS_PATTERN 8
+#endif
+/* the records each handle scope keeps (store.py's "records"): as many as a
+ * project's items name at once; the Rytm's 12 sounds a kit unless the core's
+ * cflags say others (core-a4mk2 0.14: 4) */
+#ifndef EXT_RECORDS_SOUND
+#define EXT_RECORDS_SOUND (2 * 128 * 12 + 128 + 2 * 12)
+#endif
+#ifndef EXT_RECORDS_KIT
+#define EXT_RECORDS_KIT (2 * 128 + 2)
+#endif
+#ifndef EXT_RECORDS_PATTERN
+#define EXT_RECORDS_PATTERN (1 + 128 + 2)
+#endif
 #define EXT_HSOUND 0                    /* bit of handle h in the handle maps: base + h */
-#define EXT_HKIT 4096
-#define EXT_HPATTERN 4608
-#define EXT_HMAX 4864
+#define EXT_HKIT (EXT_HSOUND + (1 << EXT_BITS_SOUND))
+#define EXT_HPATTERN (EXT_HKIT + (1 << EXT_BITS_KIT))
+#define EXT_HMAX (EXT_HPATTERN + (1 << EXT_BITS_PATTERN))
 #define EXT_MAXREC 4095                 /* records a scope may have in a header */
 #define EXT_NOHOME 0xffff               /* struct ext's home: records saved to no slot */
 
@@ -106,6 +133,10 @@ int ext_flush(struct ext *x, const struct ext_io *io, unsigned base);
 int ext_copy(struct ext *x, const struct ext_io *io, unsigned from, unsigned to, unsigned id, unsigned count);
 int ext_tick(struct ext *x, const struct ext_io *io, unsigned base);
 int ext_restage(struct ext *x, const struct ext_io *io, unsigned base, unsigned id, unsigned count);
+#ifdef EXT_RESTAMP
+int ext_restamp(struct ext *x, const struct ext_io *io, unsigned base, unsigned id, unsigned count, unsigned nid,
+                unsigned ncount, unsigned home);
+#endif
 unsigned ext_crc32(const unsigned char *p, unsigned n);
 
 #endif

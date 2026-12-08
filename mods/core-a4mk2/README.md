@@ -227,11 +227,8 @@ What differs from core-ar2 0.3:
   global slot sent and received as SysEx keeps its mod data in the same
   layout (the Rytm's slot has no room for one and drops it).
 - **The kit keeps 128 bits**, and a kit init site clears them.
-- **The current kit's write-through, and the copy into the stored project
-  after SAVE PROJECT AS** (above).
-- **Six tracks a pattern**: the pattern-track scope is 129 x 6 items, so a
-  track field of up to 2 bytes each fits the default split and 3 bytes fit
-  too (the Rytm's 13 tracks don't).
+- **Six tracks a pattern**: the pattern-track scope is 129 x 6 items, so 3
+  bytes a track fit (the Rytm's 13 tracks don't).
 
 What it does not do:
 
@@ -247,6 +244,11 @@ What it does not do:
   pushes, into the slot every unused parameter goes to; that nothing reads
   that slot is inferred from the code; on a unit (21 Oct 2026) a pattern
   sounded the same with store-check's markers in every sound.
+
+## Extension storage (0.14)
+
+core-ar2 0.28's (docs/ADAPTING.md, "Extension storage"), `ext.c` built
+for 6 tracks and an 11-bit sound handle; `extio.c` has the rest.
 
 ## Restarts
 

@@ -354,6 +354,12 @@ DEVICES = {
         'ccs': (12, 13, 14, 15, 28, 29, 30, 31, 35, 36, 37) + tuple(range(39, 48)) + (60, 61, 62, 63, 96, 97, 100, 101),
         # of the pool, the CCs the FX (12..14, 28..31) or CV (12..15) tables map: a kit field gets none of them
         'fx_ccs_taken': (12, 13, 14, 15, 28, 29, 30, 31),
+        # core-a4mk2 0.14: the extension, core-ar2's (ext.c built with 6 tracks a pattern and an 11-bit sound
+        # handle: the sound keeps 32 inline bits), each project slot's at 20000000 + n x 2 MiB
+        'ext': {'from': '0.14', 'tracks': 6,
+                'room': {'xsound': 126 * 8, 'xkit': 1008 * 8, 'xglobal': 64 * 8, 'xtrack': 100 * 8,
+                         'xpattern': 1008 * 8, 'xproject': 8064 * 8},
+                'handle_bits': {'sound': 11, 'kit': 9, 'pattern': 8}},
     },
 }
 
@@ -422,7 +428,8 @@ def _spec(dev_key):
 
 
 def ext_spec(dev_key, core=None):
-    """The device's extension (core-ar2 0.28) with a core of that version (None: the newest), or None."""
+    """The device's extension (core-ar2 0.28, core-a4mk2 0.14) with a core of that version (None: the newest),
+    or None."""
     x = _spec(dev_key).get('ext')
     if x is None or core is not None and version_key(core) < version_key(x['from']):
         return None
@@ -1837,8 +1844,8 @@ def ext_geometry(lock, dev_key):
     clipboard's records in across a load (its largest item: a sound, a kit and its 12 sounds, or a pattern and its
     tracks), 'ram': the sectors' bytes and then clip's, rounded to 16}. The payload runs
     over each sector's first EXT_PAYLOAD bytes from sector 1: the project's record, the 4 global slots', the
-    sounds', the kits', the patterns' and their tracks' (13 a pattern, under the pattern's handle), each scope
-    from a sector of its own. No record smaller than a sector's payload crosses one, and a larger one starts a
+    sounds', the kits', the patterns' and their tracks' (the device's tracks a pattern, under the pattern's
+    handle), each scope from a sector of its own. No record smaller than a sector's payload crosses one, and a larger one starts a
     sector, so no field crosses a sector (_page). Only what the fields need is kept: a scope with no field has
     no records. Raises ModError when it passes 2 MiB."""
     if 'xsound' not in lock.get('generation', {}):

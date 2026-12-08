@@ -277,7 +277,15 @@ def test_core_a4mk2_sites():
     assert 'jmp     0x400aa19e' in src and 'jmp     0x400205c6' in src
     for ev in ('ev_project_slot', 'ev_store_adopt'):
         assert mod['collections'].get(ev, {}).get('entry') == 4, ev
-    assert len(mod['sites']) == 117 + len(voice07) + 70 + len(track08) + len(drive) + len(seq_sites)         + len(moments_sites) + len(live_sites) + len(audio) + len(usb) + len(slot)
+    # and PASTE PROJECT's slot write (0.14, extio.s core_paste_site): a jmp over the clear and the call
+    # of 0x40020884 that writes the pasted image, store.c's core_paste_write calling it, resuming after
+    paste = [x for x in mod['sites'] if x.get('target') == 'core_paste_site']
+    assert [(x['addr'], x['op'], (sb(x, img), x['stock_sha256'])[1]) for x in paste] == [
+        ('0x40020c30', 'jmp', '97ba39b265c878dfd472a9096a0bbffd9581201511353454fbca8ae62e323ffa')]
+    with open(os.path.join(ROOT, 'mods', 'core-a4mk2', 'extio.s')) as fh:
+        assert 'jmp     0x40020c38' in fh.read()
+    assert mod['collections'].get('core_ext_moves') == 12
+    assert len(mod['sites']) == 117 + len(voice07) + 70 + len(track08) + len(drive) + len(seq_sites)         + len(moments_sites) + len(live_sites) + len(audio) + len(usb) + len(slot) + len(paste)
     midi = [x for x in mod['sites'] if x.get('target') in ('core_nrpn_site', 'core_cc_site')]
     assert [(x['addr'], x['op'], (sb(x, img), x['stock_sha256'])[1]) for x in midi] == \
         [('0x4009ff56', 'jmp', 'ba7573adceae0b4d98e7fca043628b41525f9bf3ec50663e051c89a57a79cb35'), ('0x400a0b62', 'jmp', '61767a52ec7cf722a3778309a6df16a655ee5b19ddbd6f1d0d24986a897cd064')]
@@ -311,7 +319,7 @@ def test_core_a4mk2_sites():
              and x not in new06 and x not in std07 and x not in voice07 and x not in ui
              and x not in track08 and x not in drive and x not in seq_sites
              and x not in moments_sites and x not in live_sites and x not in audio and x not in usb
-             and x not in slot]
+             and x not in slot and x not in paste]
     dests = [x for x in locks if x.get('target', '').startswith(('core_dst', 'core_id_index', 'core_index_id',
                                                                    'core_push_', 'core_set_'))]
     assert len(dests) == 21 and len([x for x in dests if x['op'] == 'ptr']) == 6

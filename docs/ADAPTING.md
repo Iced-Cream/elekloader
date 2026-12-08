@@ -2036,7 +2036,9 @@ an extension whose stamp differs from the project's (the project was saved
 by stock or by another unit, or the extension by another project) loads at
 defaults. A save into another slot than the records were last saved to
 (SAVE PROJECT AS, a pasted project's first save) gives the project a new
-ID, so two slots share a stamp only while they hold the same pasted copy.
+ID, so two slots share a stamp only while they hold the same pasted copy;
+on the Analog Four MKII a pasted project and its extension take a new ID at
+the paste, so no two slots share one.
 A field the build moves (into its extension, or to other bits when its
 scope is repacked, as the handle's pin at bit 0 does) keeps its value:
 the lockfile's `moves` list where it was, under which generation and
@@ -2072,8 +2074,8 @@ leaves each field with its new value, its old one or its default.
 The lockfile keeps these scopes as `xsound`, `xkit`, `xglobal`, `xtrack`,
 `xpattern` and `xproject` (format 3, all six from the first such field; the
 layout ID counts them only then). Core's own inline fields come with them:
-`core_xh_sound`, `core_xh_kit` and `core_xh_pattern` (12, 9 and 8 bits, at
-bit 0 of their scope) and `core_x_id` and `core_x_count` (the project's
+`core_xh_sound`, `core_xh_kit` and `core_xh_pattern` (12, 9 and 8 bits, the
+Analog Four MKII's sound handle 11, at bit 0 of their scope) and `core_x_id` and `core_x_count` (the project's
 bits 0..63), in every build whose core keeps extension storage. A
 repack of an item scope zeroes its handles with its fields, so its items'
 records load at defaults too. `moves` is not part of the layout: each

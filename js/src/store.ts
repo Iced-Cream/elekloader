@@ -160,6 +160,13 @@ const DEVICES: Record<string, Spec> = {
     ccs: [12, 13, 14, 15, 28, 29, 30, 31, 35, 36, 37, 39, 40, 41, 42, 43, 44, 45, 46, 47, 60, 61, 62, 63, 96, 97, 100, 101],
     // of the pool, the CCs the FX (12..14, 28..31) or CV (12..15) tables map: a kit field gets none of them
     fxCcsTaken: [12, 13, 14, 15, 28, 29, 30, 31],
+    // core-a4mk2 0.14: the extension, core-ar2's (ext.c built with 6 tracks a pattern and an 11-bit sound handle: the
+    // sound keeps 32 inline bits), each project slot's at 20000000 + n x 2 MiB
+    ext: {
+      from: '0.14', tracks: 6,
+      room: { xsound: 126 * 8, xkit: 1008 * 8, xglobal: 64 * 8, xtrack: 100 * 8, xpattern: 1008 * 8, xproject: 8064 * 8 },
+      handleBits: { sound: 11, kit: 9, pattern: 8 },
+    },
   },
 }
 
@@ -219,7 +226,7 @@ function spec(devKey: string): Spec {
   return DEVICES[devKey]
 }
 
-/** The device's extension (core-ar2 0.28) with a core of that version (null: the newest), or null. store.ext_spec. */
+/** The device's extension (core-ar2 0.28, core-a4mk2 0.14) with a core of that version (null: the newest), or null. store.ext_spec. */
 export function extSpec(devKey: string, core: string | null = null): Ext | null {
   const x = spec(devKey).ext
   if (!x || core !== null && cmpVersions(core, x.from) < 0) return null
@@ -1532,7 +1539,7 @@ function extSectors(rec: number, count: number): number {
 
 /** The extension a lockfile's fields need (core-ar2 0.28), or null where it has none. The payload runs over each
  * sector's first EXT_PAYLOAD bytes from sector 1: the project's record, the 4 global slots', the sounds', the kits',
- * the patterns' and their tracks' (13 a pattern, under the pattern's handle), each scope from a sector of its own; no
+ * the patterns' and their tracks' (the device's tracks a pattern, under the pattern's handle), each scope from a sector of its own; no
  * record smaller than a sector's payload crosses one, and a larger one starts a sector, so no field crosses a sector.
  * A scope with no field has no records. Throws when it passes 2 MiB. store.ext_geometry. */
 export function extGeometry(lock: { generation?: Record<string, number>; next: Record<string, number> }, devKey: string): ExtGeometry | null {
