@@ -2114,6 +2114,94 @@ pattern's own), `__xgen1` (the xsound, xkit, xglobal and xtrack
 generations), `__xgen2` (xpattern, xproject, then the sectors in the low 16
 bits) and `__ext_ram`; each is 0 without an extension field.
 
+**Scene and perf scopes (core-ar2 0.28).** A field with `"scope": "scene"`
+keeps one value per scene of a kit, and `"scope": "perf"` one per
+performance. The linker lays it out as the kit field it stands for, an
+array of 12 (`"count": 12`) in the kit's extension record: scene or
+performance n's element is n (0..11), read and written with
+`core_store_get_at` and `core_store_set_at` on the kit. This is the layout
+of such a field declared by hand, so a lockfile that has one keeps its
+place, and its data, when it is declared as a scene or perf field. It takes
+`bits` (1 to 32) and `init`, but no `count`, `bytes`, `offset`, lock, handle
+or inline. Its entry in `core_ext_fields` carries bit 22 (scene) or bit 21
+(perf), and its element width in bits 0..5. A build keeps at most 32 of
+each.
+
+Whole-kit moves (kit copy and paste, RELOAD KIT, LOAD KIT, SAVE KIT, project
+loads, SysEx) carry the kit's record, so these fields go with them as every
+kit field does. Core follows stock's own moves of one scene or performance
+(scenekeep.c): COPY copies the element into a shadow of core's own, PASTE
+writes it into the target (from another kit too, as stock's locks go), CLEAR
+and a clear inside a paste or an undo set it to its default, CLEAR ALL sets
+all 12, and UNDO CLEAR and UNDO PASTE give back what was there. A paste or an
+undo writes the element only while the clipboard still holds the record core
+saw: when another copy replaced it outside core's view, the element stays at
+its default. A host that writes a kit's whole scene or performance list
+(Overbridge's items 0x11 and 0x10) sends no mod data: core compares the
+received locks of each scene or performance (track, parameter and the
+value's high byte, which is all the list's transfer keeps; mod parameters'
+locks too) with the kit's, in any order, and sets only those that changed
+to their default. A performance field moves with a performance where stock's
+quick-performance bit does not, and a paste whose 48-lock pool is full
+drops some of stock's locks but moves the whole element. A mod with scene or
+perf fields is refused with a core that does not export `core_scene_moved`
+(the moves made, for stats), and by the +Drive storage (`drive_store.Want`):
+such a mod is for a flashed build.
+
+**Perf scope on the Analog Four MKII (core-a4mk2 0.15).** The A4 has no
+scenes, so core-a4mk2 refuses `"scope": "scene"` and keeps `"perf"` fields:
+element n is performance entry n of the kit, macros A..J (0..9) then
+CONTROL IN 1 and 2 MOD (10, 11). The A4 keeps them as a fixed array of the
+kit, and stock never moves an entry to another index. Core follows PERF
+SETUP's copy, paste and clear of all 12, and the PERF menu's copy, paste
+and clear of one entry, from another kit too (perfkeep.c); stock's two perf
+undo routines have no caller in OS 1.56, so there is no undo to follow. A
+host's write of one entry (Overbridge's item 0x10) sets the entry's
+elements to their defaults only when its targets or bipolar flag change: a
+new name or macro value keeps them. Such a core exports `core_perf_moved`,
+not `core_scene_moved`.
+
+**Step scope (core-a4mk2 0.15).** A field with `"scope": "step"` keeps one
+value per step of a pattern track. The linker lays it out as the track
+field it stands for, an array of 64 (`"count": 64`) in the track's
+extension record: step n's element is n, read and written with
+`core_store_get_at` and `core_store_set_at` on the pattern and track
+index. As with scene and perf fields, this is the hand-declared layout, it
+takes `bits` and `init` but no `count`, `bytes`, `offset`, lock, handle or
+inline, its `core_ext_fields` entry carries bit 20 and the element width,
+and a build keeps at most 32. Whole-pattern moves and the grid record's
+track copy and paste carry the track's record. Core follows stock's moves
+of steps inside and between tracks (stepkeep.c): track copy, paste, clear
+and undo; page copy, paste, clear and undo, and page to page (which the
+length change's page fill uses too); trig copy and paste, with stock's wrap
+at the target's length; SHIFT's rotation; and FREEZE TRACK, which takes
+each step from the euclid map. A paste or an undo writes the elements only
+while the clipboard still holds the record core saw. Live record, the
+arpeggiator and MIDI in write steps in place and move none. A core that
+keeps them exports `core_step_moved`; the +Drive storage refuses them.
+
+**The sound library (core-a4mk2 0.15).** A sound's inline fields go into
+the +Drive sound library with it, and so does its extension record: core
+keeps a copy for each of the library's 4,096 slots in a device store
+in raw eMMC 0fc00000..10000000, outside every project (libkeep.c): one
+512-byte sector a slot in each of two copies, the newer valid one used,
+each with a magic, its slot, the layout ID, a key and a CRC. The key is the
+slot plus a checksum of the stored sound without its name, tags and core's
+spare bytes: stock never moves a library sound, and a sound written into
+the slot any other way (Transfer, SysEx, a delete and another sound) no
+longer matches, so its record is not used. A library put keeps the record,
+a library get or copy gives the new sound a record holding it. A record
+from a layout the build does not read is not used, and the extension's
+moves table does not convert library records.
+
+**The A4's track home.** core-a4mk2 keeps a pattern track's inline fields
+at live track +0x371..+0x3b0, the one run of a track no stock code reads or
+writes by offset; before 0.15 they were at +0x2ea, which is stock's LOOP
+PAGES step list (+0x2e9 its count), whose bytes the sequencer plays as step
+numbers while a loop is on. The tagged store is unchanged, so saved track
+fields keep their values. The sites of perfkeep.c, stepkeep.c and libkeep.c
+are listed in each file's comments.
+
 **What is checked.** Sounds and kits carry the layout ID and their
 generation in their own spare bytes and are checked on every load. Pattern
 tracks, patterns, the project and globals are checked against the header of

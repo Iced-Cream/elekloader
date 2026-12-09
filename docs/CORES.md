@@ -288,7 +288,10 @@ the one a mod that uses it names in `resources.core`.
   looks and the screen calls (the core's README). Its render events
   cover the effects, not the analog voices. Fields past the spare bytes,
   in each item's extension record on the eMMC beside its project slot,
-  core-ar2 0.28's (0.14; ADAPTING.md, "Extension storage").
+  core-ar2 0.28's (0.14; ADAPTING.md, "Extension storage"); fields kept
+  per performance entry and per step that follow stock's copy, paste,
+  clear and moves, and library sounds that keep their extension record
+  (0.15; ADAPTING.md, "Extension storage").
 - **Octatrack** ([mods/core-ot](../mods/core-ot)): a source of its own. It
   takes the mods' RAM from the sample and recorder memory, only what they
   use and at most 10 MB, and has a hook bus of the Octatrack's own: the UI,
