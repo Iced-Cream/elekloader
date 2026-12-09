@@ -149,6 +149,8 @@ def test_core_ar2_sites():
             ptrs.update({0x401e84f8 + 0x30: 0x400e4db6, 0x401e71cc + 0x30: 0x400e4db6})
             # (0.15) the SAMPLE view's draw (vtable 0x401e3420 +0x10), for a page that went away
             ptrs[0x401e3420 + 0x10] = 0x400d2004
+            # and its knob draw (+0x94), for core_knob_draws (looks.s, core_knob_draw_site)
+            ptrs[0x401e3420 + 0x94] = 0x40037a56
             assert a in ptrs and want == ptrs[a].to_bytes(4, 'big'), s
             continue
         ok, note = elemod.insn_check(img, a, len(want), DEV)
