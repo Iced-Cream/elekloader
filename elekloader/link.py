@@ -350,6 +350,7 @@ class Mod2:
             self.handles = store.parse_handles(doc)
             self.inline = store.parse_inline(doc)
             self.counts = store.parse_counts(doc)
+            self.steps = store.parse_steps(doc)
             self.blobs = store.parse_blobs(doc)
         except ModError as e:
             raise ModError('%s: %s' % (name, e))
@@ -1141,6 +1142,11 @@ def link(mods, image, lock=None, *, sharc_stream=None, drive=None):
             users = sorted({k[0] for k in handles})
             raise ModError('%s mark%s storage fields as handles, which %s does not keep (no table %s)'
                            % (', '.join(users), 's' if len(users) == 1 else '', core.label(), store.HANDLES_TABLE))
+        steps = [(m.id, sym) for m in order for sym in (getattr(m, 'steps', None) or [])]
+        if steps and store.STEPX_SYM not in core.exports:
+            users = sorted({k[0] for k in steps})
+            raise ModError('%s declare%s per-step storage fields ("steps": true), which %s does not keep'
+                           % (', '.join(users), 's' if len(users) == 1 else '', core.label()))
         pins = {(m.id, sym): v for m in order for sym, v in m.offsets.items()}
         place_notes = []
         if ext:                                     # each field inline or in its extension record (store.place)
@@ -1167,7 +1173,8 @@ def link(mods, image, lock=None, *, sharc_stream=None, drive=None):
         for table, made in ((store.CODES_TABLE, lambda l: store.code_entries(l, lfos, rough, routes)),
                             (store.CCS_TABLE, store.cc_entries), (store.INITS_TABLE, store.init_entries),
                             (store.HANDLES_TABLE, lambda l: store.handle_entries(l, handles)),
-                            (store.MOVES_TABLE, store.move_entries), (store.FIELDS_TABLE, store.field_entries)):
+                            (store.MOVES_TABLE, store.move_entries),
+                            (store.FIELDS_TABLE, lambda l: store.field_entries(l, steps))):
             if table in tables:
                 for i, data in enumerate(made(new_lock)):
                     entries[table].append((-1, '', i, core, {'data': data, 'relocs': [], 'linker': True}))

@@ -434,11 +434,11 @@ lockable one or one with an `init` can take `"handle": true` (core-ar2
 0.11): it holds a mod's handle on something kept elsewhere, 0 for none;
 the mark is not in the lockfile or the layout ID, and it is refused with
 a core that has no table `core_handles`. Any field can take `"offset": N`,
-its first bit in the scope: the allocator places it there and nowhere else
-(below); `"inline"`, `"count"`, `"bytes"`: ADAPTING.md, "Extension storage". Only a core
+its first bit in the scope: the allocator places it there, nowhere else
+(below); `"inline"`, `"count"`, `"bytes"`, `"steps"`: ADAPTING.md, "Extension storage". Only a core
 that imports `__store_gen` takes them (core-ar2 from 0.2, core-a4mk2); with another
 core a mod that declares storage is refused. A scope's room can depend on
-the core's version (docs/ADAPTING.md has each core's). The
+the core's version (ADAPTING.md has each core's). The
 linker:
 
 - reads the build's lockfile, or starts one, and places every field
