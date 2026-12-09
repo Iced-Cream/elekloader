@@ -269,6 +269,7 @@ u32 dl_store_used[DS_SCOPES];            /* dstore.h: the flashed build's used b
 u32 dl_store_prev_n;
 struct ds_out dl_store_out;
 u32 dl_used_lo, dl_used_hi;
+u32 dl_ext_lo;
 u8 dl_stage_top;
 struct dl_site *dl_sites;
 u8 *dl_site_orig;
@@ -3995,8 +3996,10 @@ static void write_store(void)
         put_entries(L.t_fields, o->fents, 0, o->nfents);
         for (i = 0; i < 6; i++)
             dl_wr32(DL_MEM(L.xlayout_at + 4 * i), o->ext_layout[i]);
-        if (o->ext_ram > L.xbytes)       /* the grown part, zeroed: core_ext_relayout sets it up */
+        if (o->ext_ram > L.xbytes) {     /* the grown part, zeroed: core_ext_relayout sets it up */
             dl_memset(DL_MEM(L.xram + L.xbytes), 0, o->ext_ram - L.xbytes);
+            dl_ext_lo = L.xram + L.xbytes;
+        }
     }
 }
 
@@ -4172,10 +4175,9 @@ static void check_ext(void)
     L.xneed = 0;
     if (!L.store || !L.sb.has_ext)
         return;
-    if (!ds_allocate(&L.sb, dl_store_prev, dl_store_prev_n, L.want, wanted(), &o)) {
+    if (!ds_allocate(&L.sb, dl_store_prev, dl_store_prev_n, L.want, wanted(), &o))
         L.xneed = o.has_ext ? o.ext_ram : 0;
-        ds_out_free(&o);
-    }
+    ds_out_free(&o);
 }
 
 /* The check's last part, after pass 1: versions, check rounds, layout, verdicts. */
@@ -4475,14 +4477,17 @@ static int link_set(u32 desc, const struct dl_choice *choice, int n, u8 *buf, u3
         for (i = 0; i < L.nmods; i++)
             if (L.mods[i].alive)
                 refuse(&L.mods[i], DL_R_LIMIT, 0, 0);
-        if (dirty_hi > dl_used_lo)
-            dl_memset(DL_MEM(dl_used_lo), 0, dirty_hi - dl_used_lo);
-        dl_used_hi = dl_used_lo;
+        if (dirty_hi > L.area_lo)        /* from the area's start: the extension RAM grows there */
+            dl_memset(DL_MEM(L.area_lo), 0, dirty_hi - L.area_lo);
 #ifdef DL_KNOBS
         ds_knobs_in = 0;                 /* and the knob runs stay the old .store's */
 #endif
-        if (place_store())               /* nothing loads: every field parks */
+        L.xneed = 0;
+        if (place_store()) {             /* nothing loads: every field parks */
+            L.xneed = dl_store_out.has_ext ? dl_store_out.ext_ram : 0;
             write_store();
+        }
+        dl_used_lo = dl_used_hi = area_floor();   /* the parked fields' extension RAM, if it grew */
         return 0;
     }
 #ifdef DL_SITES
@@ -4491,9 +4496,9 @@ static int link_set(u32 desc, const struct dl_choice *choice, int n, u8 *buf, u3
         for (i = 0; i < L.nmods; i++)
             if (L.mods[i].alive)
                 refuse(&L.mods[i], DL_R_BUSY, 0, 0);
-        if (dirty_hi > dl_used_lo)
-            dl_memset(DL_MEM(dl_used_lo), 0, dirty_hi - dl_used_lo);
-        dl_used_hi = dl_used_lo;
+        if (dirty_hi > L.area_lo)        /* nothing written: the extension keeps the flashed layout */
+            dl_memset(DL_MEM(L.area_lo), 0, dirty_hi - L.area_lo);
+        dl_used_lo = dl_used_hi = L.area_lo;
         return 0;
     }
     bind(1);
@@ -4545,7 +4550,7 @@ int dl_link(u32 desc, const struct dl_choice *choice, int n, u8 *buf, u32 max)
 {
     int loaded;
     dl_inits_n = 0;
-    dl_used_lo = dl_used_hi = 0;
+    dl_used_lo = dl_used_hi = dl_ext_lo = 0;
     ds_out_free(&dl_store_out);
     if (n < 0 || n > DL_MAX_MODS) {
         records(0);

@@ -167,6 +167,8 @@ int main(int argc, char **argv)
         return 0;
     }
     dl_stage_top = getenv("DL_HOST_TOP") != 0;
+    snprintf(path, sizeof path, "%s/.store", dir);   /* the boot's, which the MODS page's check reads too */
+    dl_store_prev = slurp(path, &dl_store_prev_n);
     if (getenv("DL_HOST_CHECK")) {
         static struct dl_status st[DL_MAX_MODS];
         static char det[DL_MAX_MODS][32], ver[DL_MAX_MODS][DL_VER_MAX];
@@ -208,8 +210,6 @@ int main(int argc, char **argv)
         printf("], \"boot_status_n\": %u}\n", dl_status_n);
         return 0;
     }
-    snprintf(path, sizeof path, "%s/.store", dir);
-    dl_store_prev = slurp(path, &dl_store_prev_n);
     /* top-staging: the link reads into the area itself */
     loaded = dl_link(strtoul(argv[5], 0, 0), ch, k, dl_stage_top ? 0 : staging, dl_stage_top ? 0 : sizeof staging);
     f = fopen(argv[7], "wb");
