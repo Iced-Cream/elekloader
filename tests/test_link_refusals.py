@@ -1813,7 +1813,7 @@ def test_cold_blobs_go_to_their_cold_scopes_with_a_kind_3_entry_and_the_cold_lay
         m['storage'] = []
         plain = link.link([link.Mod2(d, d['id']) for d in (core, m)], B.img)
         (b0, b1), (p0, p1) = out.layout['bss'], plain.layout['bss']   # moved by the table's entry, no larger
-        assert b1 - b0 == p1 - p0
+        assert b1 == (p1 + 12 + 15) & ~15, (out.layout['bss'], plain.layout['bss'])   # (0.28) __ext_ram on 16
 
 
 def test_sample_scope_fields_are_the_project_arrays_they_lay_out_as_flagged_with_the_identities_blob():

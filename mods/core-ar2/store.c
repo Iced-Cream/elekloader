@@ -1390,8 +1390,8 @@ void core_boot_drive(void)
     for (f = ev_boot_drive; *f; f++)
         (*f)();
     machines = core_boot_drive_machines();
-    relaid = core_ext_cold_relayout();  /* (0.29) the +Drive mods' cold layout, then (0.28) their extension */
-    relaid |= core_ext_relayout();      /* layout, before the load reads either */
+    relaid = core_ext_relayout();       /* (0.28) the +Drive mods' extension layout, then (0.29) their cold */
+    relaid |= core_ext_cold_relayout(); /* layout, before the load reads either */
     boot_wait = 0;
     if (!boot_loaded) {
         if (relaid)                     /* the boot made a new project: its records under the new layout */
