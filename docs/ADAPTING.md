@@ -2159,9 +2159,10 @@ during SAVE PROJECT AS or such a rewrite it reads as zeros until a save
 completes, and a failed one leaves that slot with no cold blobs. The linker defines
 `__xcold1` (the project part's bytes) and `__xcold2` (the cproject and
 cglobal generations in bits 24..31 and 16..23, a global slot's bytes
-below). A mod with cold blobs is refused with a core older than 0.29. The
-+Drive storage refuses them (`drive_store.Want`): a mod with cold blobs is
-for a flashed build.
+below). A mod with cold blobs is refused with a core older than 0.29. On
+the +Drive a cold blob goes to the same parts as flashed, the Drive Loader
+writing the cold layout at boot (DRIVE.md, "Cold blobs on the +Drive"); a
+flashed build without cold blobs refuses it there (`store`).
 
 **Sample-scope fields (core-ar2 0.29).** A field with `"scope": "sample"`
 keeps one value per project sample slot (1 to 127). The linker lays it out
