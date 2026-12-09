@@ -13,7 +13,8 @@
  * slots and the project. Seven columns at the top left of the screen, left
  * to right: pattern tracks, patterns, kit sounds, pool sounds, kits, globals,
  * project; each grows a pixel for every marker core_store_get no longer
- * reads back, up to 16. A 3x3 square at the right end of the same edge blinks while it runs.
+ * reads back, up to 16. A 3x3 square at the right end of the same edge
+ * changes each time the columns have all been counted.
  *
  * It also hears ev_project: to the right of the columns, a bar as long as the
  * number of project events so far (mod 16, two pixels each), and beside it a
@@ -66,6 +67,7 @@ extern void core_additem(void *menu, const void *row);
 extern void sc_label(void);
 
 static volatile unsigned sc_ticks;
+static int walk(int col, int mode);
 /* (1.1) core-a4mk2 0.14's stats, weak imports: 0 on an older core */
 extern volatile unsigned core_ext_junk, core_ext_bad, core_ext_last, core_ext_hf[3], core_ext_hn[3];
 #define CURRENT_KIT (*(volatile unsigned *)(0x4045c974 + 0x199330))   /* the stored project's current kit */
@@ -78,11 +80,6 @@ void sc_project(int how, unsigned dropped)
     sc_proj_n++;
 }
 
-void sc_tick(void *ctrl)
-{
-    if ((++sc_ticks & 7) == 0)
-        *((volatile unsigned char *)ctrl + 0x20) = 1;
-}
 
 /* a marker for item n of a field, cut to the field's width, never 0 */
 static unsigned mark(unsigned field, unsigned n)
@@ -211,16 +208,54 @@ static unsigned handle(int k, void *item)
     return (h & 0xfff) | (h > core_ext_hn[k]) << 12;
 }
 
+/* (1.3) the columns' counts and the readout, from the last walk of each:
+ * the tick walks one column every fourth tick and the draw only shows what
+ * it found, as store-check-ar2 does (walking every column each frame held
+ * the CPU at 100% on a unit once its fields were in the extension) */
+static volatile unsigned char sc_bad[8];
+static volatile unsigned sc_rounds, sc_junk, sc_last, sc_bad_sectors, sc_hkit, sc_hpat;
+
+void sc_tick(void *ctrl)
+{
+    static int col, redraw;
+    int bad;
+    unsigned k;
+    if ((++sc_ticks & 3) != 0)
+        return;
+    /* a column every fourth tick: all eight in 32 ticks */
+    bad = walk(col, 1);
+    if (bad > 16)
+        bad = 16;
+    if (sc_bad[col] != bad) {
+        sc_bad[col] = bad;
+        redraw = 1;
+    }
+    if (col == 7) {
+        k = CURRENT_KIT;
+        sc_junk = core_ext_junk;
+        sc_last = core_ext_last;
+        sc_bad_sectors = core_ext_bad;
+        sc_hkit = handle(1, k < 128 ? LIVE_KIT(k) : 0);
+        sc_hpat = handle(2, LIVE_PAT(0));
+        sc_rounds++;
+        redraw = 1;
+    }
+    col = col == 7 ? 0 : col + 1;
+    /* the screen is redrawn only when something it shows has changed (and
+     * once a round, for the blinking square) */
+    if (redraw) {
+        *((volatile unsigned char *)ctrl + 0x20) = 1;
+        redraw = 0;
+    }
+}
+
 void sc_draw(void *bmp, void *ctrl)
 {
     int col, bad;
-    unsigned hk, hp, k = CURRENT_KIT;
     (void)ctrl;
     FILLRECT(bmp, 0, 47, 60, 63, 0);
     for (col = 0; col < 7; col++) {
-        bad = walk(col, 1);
-        if (bad > 16)
-            bad = 16;
+        bad = sc_bad[col];
         if (bad)
             FILLRECT(bmp, 8 * col, 64 - bad, 8 * col + 5, 63, 1);
     }
@@ -232,39 +267,34 @@ void sc_draw(void *bmp, void *ctrl)
     for (col = 0; col < 4; col++)
         if (sc_proj_dropped & STORE_DROPPED(col ? STORE_TRACK + col - 1 : STORE_GLOBAL))
             FILLRECT(bmp, 68 + 4 * col, 58, 69 + 4 * col, 59, 1);
-    FILLRECT(bmp, 125, 61, 127, 63, (sc_ticks >> 4) & 1);
-    /* (1.1) the extension readout; from 1.2 beside the project events (y
-     * counts up from the bottom row, as the columns' does): the junk bar (y
-     * 55..56), the current kit's handle (y 47..49) and the working
-     * pattern's (y 51..53), 12 bits each at 3 pixels a bit with a junk mark
-     * at x 102, at x 108..115 the last load (y 47..49) and a bad sector (y
-     * 51..53), and the extension column at x 118..123 */
+    FILLRECT(bmp, 125, 61, 127, 63, sc_rounds & 1);
+    /* the extension readout beside the project events (y counts up from
+     * the bottom row, as the columns' does): the junk bar (y 55..56), the
+     * current kit's handle (y 47..49) and the working pattern's (y 51..53),
+     * 12 bits each at 3 pixels a bit with a junk mark at x 102, at x
+     * 108..115 the last load (y 47..49) and a bad sector (y 51..53), and
+     * the extension column at x 118..123 */
     FILLRECT(bmp, 64, 47, 124, 57, 0);
     FILLRECT(bmp, 101, 58, 124, 63, 0);
-    bad = core_ext_junk > 26 ? 26 : (int)core_ext_junk;
+    bad = sc_junk > 26 ? 26 : (int)sc_junk;
     if (bad)
         FILLRECT(bmp, 64, 55, 63 + 2 * bad, 56, 1);
-    hk = handle(1, k < 128 ? LIVE_KIT(k) : 0);
-    hp = handle(2, LIVE_PAT(0));
     for (col = 0; col < 12; col++) {
-        if (hk >> (11 - col) & 1)
+        if (sc_hkit >> (11 - col) & 1)
             FILLRECT(bmp, 64 + 3 * col, 47, 65 + 3 * col, 49, 1);
-        if (hp >> (11 - col) & 1)
+        if (sc_hpat >> (11 - col) & 1)
             FILLRECT(bmp, 64 + 3 * col, 51, 65 + 3 * col, 53, 1);
     }
-    if (hk >> 12)
+    if (sc_hkit >> 12)
         FILLRECT(bmp, 102, 47, 103, 49, 1);
-    if (hp >> 12)
+    if (sc_hpat >> 12)
         FILLRECT(bmp, 102, 51, 103, 53, 1);
-    if (core_ext_last == 1 || core_ext_last == 3)
+    if (sc_last == 1 || sc_last == 3)
         FILLRECT(bmp, 108, 47, 110, 49, 1);
-    if (core_ext_last == 2 || core_ext_last == 3)
+    if (sc_last == 2 || sc_last == 3)
         FILLRECT(bmp, 113, 47, 115, 49, 1);
-    if (core_ext_bad)
+    if (sc_bad_sectors)
         FILLRECT(bmp, 108, 51, 110, 53, 1);
-    bad = walk(7, 1);
-    if (bad > 16)
-        bad = 16;
-    if (bad)
-        FILLRECT(bmp, 118, 64 - bad, 123, 63, 1);
+    if (sc_bad[7])
+        FILLRECT(bmp, 118, 64 - sc_bad[7], 123, 63, 1);
 }

@@ -30,7 +30,10 @@ patterns, kit sounds, pool sounds, kits, globals, project. Each grows a pixel
 per bad marker, up to 16; globals have 8 markers and the project 2. To their
 right, a bar two pixels longer for each `ev_project` event, a dot when the
 last one was a load, and one dot for each scope it dropped (global, track,
-pattern, project). A 3x3 square at the right end blinks while the mod runs.
+pattern, project). A 3x3 square at the right end changes each time all
+eight columns have been counted (every 32 UI ticks: one column every fourth
+tick, so a frame costs no more than stock's; the screen is redrawn only when
+something it shows changes) while the mod runs.
 
 Right of the project events, under the screen's top edge where it covers
 no stock prompt, it reads the extension as
@@ -58,7 +61,7 @@ core-a4mk2's README.
 python -m elekloader.sdk.build mods/core-a4mk2 --stock Analog-Four_MKII_OS1.56.syx
 python -m elekloader.sdk.build examples/store-check-a4mk2 --stock Analog-Four_MKII_OS1.56.syx
 python -m elekloader.patch --stock Analog-Four_MKII_OS1.56.syx \
-    --mod mods/core-a4mk2/out/core-0.3.elemod --mod examples/store-check-a4mk2/out/store-check-1.2.elemod \
+    --mod mods/core-a4mk2/out/core-0.3.elemod --mod examples/store-check-a4mk2/out/store-check-1.3.elemod \
     --out a4-store.syx --version SC56 --lockfile a4-store.lock.json
 ```
 
