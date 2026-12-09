@@ -328,6 +328,15 @@ def main():
         check('no cold storage: a cold blob is refused, the others load',
               sm['status'][0]['code'] == drive.CODE['store'] and sm['status'][0]['detail'].startswith('cglobal')
               and not compare(F, sm, ram, st, r), sm['status'])
+    # an array on a build without extension storage: refused for it (extension 1 0), the twin too
+    with Bench('analog-rytm-mk2') as B:
+        F = Built(B)
+        ar = storage_mod(B, {'id': 'ar', 'storage': [{'sym': 'ar_a', 'scope': 'kit', 'bits': 3, 'count': 4}]})
+        sm, ram, st = boot(exe, F, [ar, storage_mod(B, M['lfo'])], None, work)
+        r = twin(F, [ar, storage_mod(B, M['lfo'])], None)
+        check('no extension storage: an array is refused, the others load',
+              (sm['status'][0]['code'], sm['status'][0]['detail']) == (drive.CODE['store'], 'extension 1 0')
+              and not compare(F, sm, ram, st, r), sm['status'])
     # a build without +Drive storage still refuses it as a feature
     with Bench('analog-rytm-mk2') as B:
         out = link.link([link.Mod2(d, d['id']) for d in TD.flashed(B)], B.img)
