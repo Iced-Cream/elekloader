@@ -161,6 +161,7 @@ export class Mod2 implements AnyMod {
   handles: string[]
   inline = new Map<string, store.Where>()
   counts = new Map<string, number>()
+  steps: string[] = []
   blobs = new Map<string, number>()
   regions: Region[]
   names: string[]
@@ -336,6 +337,7 @@ export class Mod2 implements AnyMod {
       this.handles = store.parseHandles(doc)
       this.inline = store.parseInline(doc)
       this.counts = store.parseCounts(doc)
+      this.steps = store.parseSteps(doc)
       this.blobs = store.parseBlobs(doc)
     } catch (e) {
       if (e instanceof ModError) throw new ModError(`${name}: ${e.message}`)
@@ -1111,6 +1113,11 @@ export function link(mods: Mod2[], image: Uint8Array, lock: store.Lock | null = 
       const users = [...new Set(handles.map(k => k[0]))].sort(cmp)
       throw new ModError(`${users.join(', ')} mark${users.length === 1 ? 's' : ''} storage fields as handles, which ${core.label()} does not keep (no table ${store.HANDLES_TABLE})`)
     }
+    const steps = order.flatMap(m => m.steps.map(sym => [m.id, sym] as [string, string]))
+    if (steps.length && !core.exports.includes(store.STEPX_SYM)) {
+      const users = [...new Set(steps.map(k => k[0]))].sort(cmp)
+      throw new ModError(`${users.join(', ')} declare${users.length === 1 ? 's' : ''} per-step storage fields ("steps": true), which ${core.label()} does not keep`)
+    }
     let pins = order.flatMap(m => [...m.offsets].map(([sym, v]) => [m.id, sym, v] as [string, string, number]))
     let placeNotes: string[] = []
     if (ext) {                                   // each field inline or in its extension record (store.place)
@@ -1130,7 +1137,7 @@ export function link(mods: Mod2[], image: Uint8Array, lock: store.Lock | null = 
     if (ext)                                 // no extension field: no handle, no stamp, no RAM
       for (const nm of [...Object.values(store.EXT_HANDLES), ...store.EXT_STAMP.map(([n]) => n), ...store.EXT_GEO_SYMS])
         if (!storeSyms.has(nm)) storeSyms.set(nm, 0)
-    for (const [table, made] of [[store.CODES_TABLE, (l: store.Lock) => store.codeEntries(l, lfos, rough, routes)], [store.CCS_TABLE, store.ccEntries], [store.INITS_TABLE, store.initEntries], [store.HANDLES_TABLE, (l: store.Lock) => store.handleEntries(l, handles)], [store.MOVES_TABLE, store.moveEntries], [store.FIELDS_TABLE, store.fieldEntries]] as const)
+    for (const [table, made] of [[store.CODES_TABLE, (l: store.Lock) => store.codeEntries(l, lfos, rough, routes)], [store.CCS_TABLE, store.ccEntries], [store.INITS_TABLE, store.initEntries], [store.HANDLES_TABLE, (l: store.Lock) => store.handleEntries(l, handles)], [store.MOVES_TABLE, store.moveEntries], [store.FIELDS_TABLE, (l: store.Lock) => store.fieldEntries(l, steps)]] as const)
       if (tables.has(table))
         made(newLock).forEach((data, i) => entries.get(table)!.push([-1, '', i, core, { to: table, order: -1, data, relocs: [], claims: [], i, linker: true }]))
     const taken = new Set(order.flatMap(m => m.exports))

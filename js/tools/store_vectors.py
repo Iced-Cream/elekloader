@@ -377,6 +377,11 @@ DECLS = {
     'count range': {'storage': [{'sym': 'a', 'scope': 'track', 'bits': 7, 'count': 0}]},
     'count lockable': {'storage': [{'sym': 'a', 'scope': 'sound', 'bits': 7, 'count': 4, 'lock': True}]},
     'count inline': {'storage': [{'sym': 'a', 'scope': 'sound', 'bits': 7, 'count': 4, 'inline': True}]},
+    'steps': {'storage': [{'sym': 'a', 'scope': 'track', 'bits': 7, 'steps': True},
+                          {'sym': 'b', 'scope': 'track', 'bits': 3, 'steps': False}]},
+    'steps not a track field': {'storage': [{'sym': 'a', 'scope': 'pattern', 'bits': 7, 'steps': True}]},
+    'steps with a count': {'storage': [{'sym': 'a', 'scope': 'track', 'bits': 7, 'steps': True, 'count': 64}]},
+    'steps not a bool': {'storage': [{'sym': 'a', 'scope': 'track', 'bits': 7, 'steps': 1}]},
     'bytes': {'storage': [{'sym': 'a', 'scope': 'project', 'bytes': 300}, {'sym': 'b', 'scope': 'sound', 'bits': 3}]},
     'bytes and bits': {'storage': [{'sym': 'a', 'scope': 'project', 'bytes': 30, 'bits': 8}]},
     'bytes lockable': {'storage': [{'sym': 'a', 'scope': 'sound', 'bytes': 30, 'lock': True}]},
@@ -702,6 +707,7 @@ def main():
                                   'rough': store.parse_rough(doc), 'routes': store.parse_routes(doc),
                                   'cvs': store.parse_cvs(doc), 'inits': store.parse_inits(doc), 'handles': store.parse_handles(doc),
                                   'inline': store.parse_inline(doc), 'counts': store.parse_counts(doc),
+                                  'steps': store.parse_steps(doc),
                                   'blobs': store.parse_blobs(doc),
                                   'offsets': store.parse_offsets(doc)}
         except ModError as e:
