@@ -16,25 +16,27 @@
 core_memcpy:
         moveq   #88,%d0
         cmp.l   12(%sp),%d0
-        bhi.s   0f
+        bhi.w   0f
         tst.l   core_step_owners          | (0.17) step owners: always followed
-        bne.s   1f
+        bne.w   1f
+        tst.l   core_stepx_follow         | (0.28) and per-step fields
+        bne.w   1f
         tst.l   core_rows_ents            | no lock entries: nothing to follow,
-        beq.s   3f                        | stock's copy alone (or the extension's)
+        beq.w   3f                        | stock's copy alone (or the extension's)
         move.l  8(%sp),%d0                | (0.17) src and dst both outside
         cmp.l   core_rows_hi,%d0          | [core_rows_lo, core_rows_hi), the
-        bcc.s   2f                        | span every entry's address is in:
+        bcc.w   2f                        | span every entry's address is in:
         add.l   12(%sp),%d0               | the same
         cmp.l   core_rows_lo,%d0
-        bhi.s   1f
+        bhi.w   1f
 2:      move.l  4(%sp),%d0
         cmp.l   core_rows_hi,%d0
-        bcc.s   3f
+        bcc.w   3f
         add.l   12(%sp),%d0
         cmp.l   core_rows_lo,%d0
-        bhi.s   1f
+        bhi.w   1f
 3:      tst.b   core_ext_follow           | (0.28) an item's copy carries its
-        beq.s   0f                        | extension handle: core_ext_copied
+        beq.w   0f                        | extension handle: core_ext_copied
         move.l  12(%sp),-(%sp)
         move.l  12(%sp),-(%sp)
         move.l  12(%sp),-(%sp)
@@ -76,8 +78,10 @@ core_memset:
         cmp.l   12(%sp),%d0
         bhi.s   1f
         tst.l   core_step_owners          | (0.17) nothing to drop: no step
-        bne.s   0f                        | owners and the block outside the
-        tst.l   core_rows_ents            | entries' span (or none)
+        bne.s   0f                        | owners, no per-step fields (0.28)
+        tst.l   core_stepx_follow         | and the block outside the
+        bne.s   0f                        | entries' span (or none)
+        tst.l   core_rows_ents
         beq.s   1f
         move.l  4(%sp),%d0
         cmp.l   core_rows_hi,%d0
@@ -103,8 +107,10 @@ core_new_array:
         tst.l   %d0
         beq.s   1f
         tst.l   core_step_owners          | (0.17) nothing to drop: no step
-        bne.s   0f                        | owners and the block outside the
-        tst.l   core_rows_ents            | entries' span (or none)
+        bne.s   0f                        | owners, no per-step fields (0.28)
+        tst.l   core_stepx_follow         | and the block outside the
+        bne.s   0f                        | entries' span (or none)
+        tst.l   core_rows_ents
         beq.s   1f
         cmp.l   core_rows_hi,%d0
         bcc.s   1f
