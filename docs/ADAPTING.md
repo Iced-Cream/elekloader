@@ -2090,7 +2090,12 @@ no element crosses a sector's payload; an array longer than one payload
 starts at a payload's first bit. A mod reads and writes an element with
 `core_store_get_at(field, item, index, element)` and
 `core_store_set_at(field, item, index, element, value)`; an element past n
-reads the field's default and takes no write. The linker defines `__xsz1` (a
+reads the field's default and takes no write. A track field with
+`"steps": true` (no `"count"`) is an array of 64, one element a step, that
+core moves with its step when stock shifts, copies, pastes, converts or
+clears steps, and through their undo; clearing a held trig's locks keeps
+it. Its entry has bit 0 set and its `bits` in bits 8..13; a core that
+doesn't export `core_stepx_copy` refuses them. The linker defines `__xsz1` (a
 sound's and a kit's record bytes, 16 bits each, high to low), `__xszg` and
 `__xszp` (a global slot's and the project's, 32 bits), `__xsz3` (a pattern track's part, the
 pattern's own), `__xgen1` (the xsound, xkit, xglobal and xtrack

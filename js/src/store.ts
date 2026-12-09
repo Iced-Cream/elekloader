@@ -73,6 +73,7 @@ const FIRST_CODE = 42, LAST_CODE = 127         // a device's codes unless its sp
 export const INITS_TABLE = 'core_field_inits'  // core-ar2 0.10: the fields' inits, by slot
 export const HANDLES_TABLE = 'core_handles'    // core-ar2 0.11: the handle fields' descriptors
 export const MOVES_TABLE = 'core_ext_moves'    // core-ar2 0.28: where moved fields were (moveEntries)
+export const STEPX_SYM = 'core_stepx_copy'      // a core that moves per-step fields with their steps exports it
 export const FIELDS_TABLE = 'core_ext_fields'  // core-ar2 0.28: the fields a descriptor can't place (fieldEntries)
 export const SC_TABLE = 13                     // a descriptor's scope for them: bits 0..15 index FIELDS_TABLE
 export const WIDE = 1 << 16                    // an extension field's first bit from here on is wide
@@ -342,7 +343,14 @@ export function parseInline(m: Record<string, any>): Map<string, Where> {
 /** A mod document's "storage" -> {sym: elements} of its arrays ("count", core-ar2 0.28). store.parse_counts. */
 export function parseCounts(m: Record<string, any>): Map<string, number> {
   const st = Object.hasOwn(m, 'storage') && Array.isArray(m.storage) ? m.storage : []
-  return new Map(st.filter((f: unknown) => isDict(f) && Object.hasOwn(f, 'count')).map((f: Record<string, any>) => [f.sym, f.count] as [string, number]))
+  return new Map(st.filter((f: unknown) => isDict(f) && (Object.hasOwn(f, 'count') || (f as Record<string, any>).steps))
+    .map((f: Record<string, any>) => [f.sym, f.steps ? STEPS : f.count] as [string, number]))
+}
+
+/** A mod document's "storage" -> the syms of its per-step fields ("steps": true). store.parse_steps. */
+export function parseSteps(m: Record<string, any>): string[] {
+  const st = Object.hasOwn(m, 'storage') && Array.isArray(m.storage) ? m.storage : []
+  return st.filter((f: unknown) => isDict(f) && (f as Record<string, any>).steps === true).map((f: Record<string, any>) => f.sym)
 }
 
 /** A mod document's "storage" -> [sym, scope, bits][]. */
@@ -352,9 +360,9 @@ export function parseDecls(m: Record<string, any>): [string, string, number][] {
   const st = Object.hasOwn(m, 'storage') ? m.storage : []
   if (!Array.isArray(st)) throw new ModError('"storage" is a list of fields')
   for (const f of st) {
-    if (!isDict(f) || Object.keys(f).some(k => !['sym', 'scope', 'bits', 'lock', 'cc', 'lfo', 'smooth', 'mod', 'track', 'init', 'handle', 'offset', 'inline', 'count'].includes(k)))
+    if (!isDict(f) || Object.keys(f).some(k => !['sym', 'scope', 'bits', 'lock', 'cc', 'lfo', 'smooth', 'mod', 'track', 'init', 'handle', 'offset', 'inline', 'count', 'steps'].includes(k)))
       throw new ModError('a storage field is {"sym", "scope", "bits"}, and "lock" for a lockable one')
-    for (const k of ['lock', 'cc', 'lfo', 'smooth', 'mod', 'handle', 'inline'])
+    for (const k of ['lock', 'cc', 'lfo', 'smooth', 'mod', 'handle', 'inline', 'steps'])
       if (Object.hasOwn(f, k) && typeof f[k] !== 'boolean' && !(k === 'inline' && f[k] === PREFER))
         throw new ModError(`storage field ${repr(Object.hasOwn(f, 'sym') ? f.sym : null)}: "${k}" is true or false${k === 'inline' ? ', or "prefer"' : ''}`)
     if (f.cc && !f.lock)
@@ -388,6 +396,8 @@ export function parseDecls(m: Record<string, any>): [string, string, number][] {
       throw new ModError(`storage field ${sym}: count ${repr(f.count)} (the elements of an array, 1 to ${MAX_COUNT})`)
     if (Object.hasOwn(f, 'count') && (f.lock || f.handle || f.inline === true))
       throw new ModError(`storage field ${sym}: an array ("count") is kept in the extension record of its item, and is not lockable or a handle`)
+    if (f.steps && (Object.hasOwn(f, 'count') || scope !== 'track' || f.lock || f.handle || f.inline === true))
+      throw new ModError(`storage field ${sym}: a per-step field ("steps": true) is a track field of ${STEPS} elements, one a step, in the extension record (no "count"; not lockable, a handle or inline)`)
     if (Object.hasOwn(f, 'offset') && (!whole(f.offset) || f.offset < 0))
       throw new ModError(`storage field ${sym}: offset ${repr(f.offset)} (its first bit in the scope, 0 or more)`)
     if (seen.has(sym)) throw new ModError(`storage field ${sym} is declared twice`)
@@ -1435,11 +1445,14 @@ export function descriptors(lock: Lock): Map<string, number> {
 /** -> the table FIELDS_TABLE's entries (core-ar2 0.28), 12 bytes each, by index: the field's scope in bits 28..31 and
  * its kind (0, a field) in 24..27; its first bit; 0. store.field_entries. */
 export const KIND_FIELD = 0, KIND_ARRAY = 1, KIND_BLOB = 2   // FIELDS_TABLE's kinds
+export const STEPS = 64                          // a per-step field's elements ("steps": true): a pattern track's steps
 
-export function fieldEntries(lock: Lock): Uint8Array[] {
+export function fieldEntries(lock: Lock, steps: readonly (readonly [string, string])[] = []): Uint8Array[] {
+  const st = new Set(steps.map(([m, s]) => m + '\0' + s))
   return wideFields(lock).map(f => {
     const e = new Uint8Array(12), v = new DataView(e.buffer)
-    v.setUint32(0, ((SCOPE_NUM[f.scope] << 28) | ((f.count ? KIND_ARRAY : KIND_FIELD) << 24)) >>> 0)
+    v.setUint32(0, ((SCOPE_NUM[f.scope] << 28) | ((f.count ? KIND_ARRAY : KIND_FIELD) << 24)
+      | (st.has(f.mod + '\0' + f.sym) ? (f.bits << 8) | 1 : 0)) >>> 0)
     v.setUint32(4, f.offset)
     v.setUint32(8, f.count ?? 0)
     return e

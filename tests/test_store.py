@@ -586,6 +586,27 @@ def test_array_elements_never_cross_a_sector_payload():
     assert 'past its' not in str(lock) and store.field_entries(lock)[0][:1] == bytes([0xa1])
 
 
+def test_per_step_fields_are_track_arrays_of_64_marked_in_their_table_entry():
+    # a "steps": true field is a track array of STEPS (one element a step) that core-ar2's stepx moves with its
+    # step; its core_ext_fields entry has bit 0 and its width in bits 8..13
+    doc = {'storage': [{'sym': 'sx', 'scope': 'track', 'bits': 7, 'steps': True},
+                       {'sym': 'ar', 'scope': 'track', 'bits': 7, 'count': 64}]}
+    assert store.parse_counts(doc) == {'sx': 64, 'ar': 64} and store.parse_steps(doc) == ['sx']
+    assert store.parse_decls(doc) == [('sx', 'track', 7), ('ar', 'track', 7)]
+    for bad in ({'scope': 'pattern'}, {'count': 64}, {'inline': True}, {'steps': 1}):
+        f = dict({'sym': 'sx', 'scope': 'track', 'bits': 7, 'steps': True}, **bad)
+        assert 'per-step' in refused(store.parse_decls, {'storage': [f]}) or bad == {'steps': 1}, bad
+        refused(store.parse_decls, {'storage': [f]})
+    lock, _ = store.allocate(None, [('a', 'sx', 'xtrack', 7), ('a', 'ar', 'xtrack', 7)], DEV, '0.28',
+                             counts={('a', 'sx'): 64, ('a', 'ar'): 64})
+    marked = {e[4:8]: e[:4] for e in store.field_entries(lock, [('a', 'sx')])}
+    f = {g['sym']: g['offset'] for g in lock['fields']}
+    assert marked[f['sx'].to_bytes(4, 'big')] == bytes([0xa1, 0, 7, 1])
+    assert marked[f['ar'].to_bytes(4, 'big')] == bytes([0xa1, 0, 0, 0])
+    assert store.field_entries(lock) == [e[:2] + bytes([0, 0]) + e[4:] if e[3] == 1 else e
+                                         for e in store.field_entries(lock, [('a', 'sx')])]
+
+
 def test_prefer_fields_go_inline_while_there_is_room():
     # core-ar2 0.28 (decided 2026-12-09): a field with no "inline" key prefers the item's spare bits (56 a sound
     # here), then its extension record; true needs the spare bits, false takes the extension

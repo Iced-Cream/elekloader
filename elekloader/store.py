@@ -296,6 +296,7 @@ FIRST_CODE, LAST_CODE = 42, 127                 # a device's codes unless its sp
 INITS_TABLE = 'core_field_inits'                # core-ar2 0.10: the fields' inits, by slot
 HANDLES_TABLE = 'core_handles'                  # core-ar2 0.11: the handle fields' descriptors
 MOVES_TABLE = 'core_ext_moves'                  # core-ar2 0.28: where moved fields were (move_entries)
+STEPX_SYM = 'core_stepx_copy'                   # a core that moves per-step fields with their steps exports it
 FIELDS_TABLE = 'core_ext_fields'                # core-ar2 0.28: the fields a descriptor can't place (field_entries)
 SC_TABLE = 13                                   # a descriptor's scope for them: bits 0..15 index FIELDS_TABLE
 WIDE = 1 << 16                                  # an extension field's first bit from here on is wide
@@ -543,8 +544,15 @@ def parse_inline(m):
 
 
 def parse_counts(m):
-    """A mod document's "storage" -> {sym: elements} of its arrays ("count", core-ar2 0.28)."""
-    return {f['sym']: f['count'] for f in m.get('storage', []) if isinstance(f, dict) and 'count' in f}
+    """A mod document's "storage" -> {sym: elements} of its arrays ("count", core-ar2 0.28); a per-step field
+    ("steps": true) is an array of STEPS."""
+    return {f['sym']: STEPS if f.get('steps') else f['count'] for f in m.get('storage', [])
+            if isinstance(f, dict) and ('count' in f or f.get('steps'))}
+
+
+def parse_steps(m):
+    """A mod document's "storage" -> the syms of its per-step fields ("steps": true)."""
+    return [f['sym'] for f in m.get('storage', []) if isinstance(f, dict) and f.get('steps') is True]
 
 
 def parse_decls(m):
@@ -555,9 +563,9 @@ def parse_decls(m):
         raise ModError('"storage" is a list of fields')
     for f in st:
         if not isinstance(f, dict) or set(f) - {'sym', 'scope', 'bits', 'lock', 'cc', 'lfo', 'smooth', 'mod', 'track', 'init',
-                                                'handle', 'offset', 'inline', 'count'}:
+                                                'handle', 'offset', 'inline', 'count', 'steps'}:
             raise ModError('a storage field is {"sym", "scope", "bits"}, and "lock" for a lockable one')
-        for k in ('lock', 'cc', 'lfo', 'smooth', 'mod', 'handle', 'inline'):
+        for k in ('lock', 'cc', 'lfo', 'smooth', 'mod', 'handle', 'inline', 'steps'):
             if k in f and not isinstance(f[k], bool) and not (k == 'inline' and f[k] == PREFER):
                 raise ModError('storage field %r: "%s" is true or false%s'
                                % (f.get('sym'), k, ', or "prefer"' if k == 'inline' else ''))
@@ -600,6 +608,11 @@ def parse_decls(m):
         if 'count' in f and (f.get('lock') or f.get('handle') or f.get('inline') is True):
             raise ModError('storage field %s: an array ("count") is kept in the extension record of its item, and is '
                            'not lockable or a handle' % sym)
+        if f.get('steps') and ('count' in f or scope != 'track' or f.get('lock') or f.get('handle')
+                               or f.get('inline') is True):
+            raise ModError('storage field %s: a per-step field ("steps": true) is a track field of %d elements, one '
+                           'a step, in the extension record (no "count"; not lockable, a handle or inline)'
+                           % (sym, STEPS))
         if 'offset' in f and (not _whole(f['offset']) or f['offset'] < 0):
             raise ModError('storage field %s: offset %r (its first bit in the scope, 0 or more)'
                            % (sym, f['offset']))
@@ -1725,12 +1738,16 @@ def descriptors(lock):
 
 
 KIND_FIELD, KIND_ARRAY, KIND_BLOB = 0, 1, 2      # FIELDS_TABLE's kinds
+STEPS = 64                                      # a per-step field's elements ("steps": true): a pattern track's steps
 
 
-def field_entries(lock):
+def field_entries(lock, steps=()):
     """-> the table FIELDS_TABLE's entries (core-ar2 0.28), 12 bytes each, by index: the field's scope in
-    bits 28..31 and its kind in 24..27 (KIND_FIELD, KIND_ARRAY); its first bit; an array's elements, else 0."""
-    return [(SCOPE_NUM[f['scope']] << 28 | (KIND_ARRAY if f.get('count') else KIND_FIELD) << 24).to_bytes(4, 'big')
+    bits 28..31 and its kind in 24..27 (KIND_FIELD, KIND_ARRAY); its first bit; an array's elements, else 0.
+    A per-step field (steps: (mod, sym)) has bit 0 set and its width in bits 8..13."""
+    steps = set(steps)
+    return [(SCOPE_NUM[f['scope']] << 28 | (KIND_ARRAY if f.get('count') else KIND_FIELD) << 24
+             | ((f['bits'] << 8 | 1) if (f['mod'], f['sym']) in steps else 0)).to_bytes(4, 'big')
             + f['offset'].to_bytes(4, 'big') + f.get('count', 0).to_bytes(4, 'big') for f in _wide(lock)]
 
 

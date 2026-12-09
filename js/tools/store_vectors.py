@@ -377,6 +377,11 @@ DECLS = {
     'count range': {'storage': [{'sym': 'a', 'scope': 'track', 'bits': 7, 'count': 0}]},
     'count lockable': {'storage': [{'sym': 'a', 'scope': 'sound', 'bits': 7, 'count': 4, 'lock': True}]},
     'count inline': {'storage': [{'sym': 'a', 'scope': 'sound', 'bits': 7, 'count': 4, 'inline': True}]},
+    'steps': {'storage': [{'sym': 'a', 'scope': 'track', 'bits': 7, 'steps': True},
+                          {'sym': 'b', 'scope': 'track', 'bits': 3, 'steps': False}]},
+    'steps not a track field': {'storage': [{'sym': 'a', 'scope': 'pattern', 'bits': 7, 'steps': True}]},
+    'steps with a count': {'storage': [{'sym': 'a', 'scope': 'track', 'bits': 7, 'steps': True, 'count': 64}]},
+    'steps not a bool': {'storage': [{'sym': 'a', 'scope': 'track', 'bits': 7, 'steps': 1}]},
 }
 
 # pinned fields ("offset"): each run is steps of [decls, pins ([mod, sym, offset]), core]
@@ -690,6 +695,7 @@ def main():
                                   'rough': store.parse_rough(doc), 'routes': store.parse_routes(doc),
                                   'cvs': store.parse_cvs(doc), 'inits': store.parse_inits(doc), 'handles': store.parse_handles(doc),
                                   'inline': store.parse_inline(doc), 'counts': store.parse_counts(doc),
+                                  'steps': store.parse_steps(doc),
                                   'offsets': store.parse_offsets(doc)}
         except ModError as e:
             out['decls'][name] = {'doc': doc, 'error': str(e)}

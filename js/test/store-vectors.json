@@ -53654,6 +53654,7 @@
     "a_b1": "prefer"
    },
    "counts": {},
+   "steps": [],
    "offsets": {}
   },
   "not a list": {
@@ -53775,6 +53776,7 @@
     "a": "prefer"
    },
    "counts": {},
+   "steps": [],
    "offsets": {}
   },
   "lock kit": {
@@ -53815,6 +53817,7 @@
     "a": "prefer"
    },
    "counts": {},
+   "steps": [],
    "offsets": {}
   },
   "lock global": {
@@ -53865,6 +53868,7 @@
     "a": "prefer"
    },
    "counts": {},
+   "steps": [],
    "offsets": {}
   },
   "track cv": {
@@ -53918,6 +53922,7 @@
     "b": "prefer"
    },
    "counts": {},
+   "steps": [],
    "offsets": {}
   },
   "track fx": {
@@ -54023,6 +54028,7 @@
     "b": "prefer"
    },
    "counts": {},
+   "steps": [],
    "offsets": {}
   },
   "cc without lock": {
@@ -54101,6 +54107,7 @@
     "b": "prefer"
    },
    "counts": {},
+   "steps": [],
    "offsets": {}
   },
   "lfo without lock": {
@@ -54192,6 +54199,7 @@
     "c": "prefer"
    },
    "counts": {},
+   "steps": [],
    "offsets": {}
   },
   "mod": {
@@ -54261,6 +54269,7 @@
     "c": "prefer"
    },
    "counts": {},
+   "steps": [],
    "offsets": {}
   },
   "mod without lock": {
@@ -54387,6 +54396,7 @@
     "c": "prefer"
    },
    "counts": {},
+   "steps": [],
    "offsets": {
     "a": 30,
     "b": 0
@@ -54484,6 +54494,7 @@
     "c": "prefer"
    },
    "counts": {},
+   "steps": [],
    "offsets": {}
   },
   "inline type": {
@@ -54542,6 +54553,7 @@
    "counts": {
     "a": 64
    },
+   "steps": [],
    "offsets": {}
   },
   "count range": {
@@ -54584,6 +54596,95 @@
     ]
    },
    "error": "storage field a: an array (\"count\") is kept in the extension record of its item, and is not lockable or a handle"
+  },
+  "steps": {
+   "doc": {
+    "storage": [
+     {
+      "sym": "a",
+      "scope": "track",
+      "bits": 7,
+      "steps": true
+     },
+     {
+      "sym": "b",
+      "scope": "track",
+      "bits": 3,
+      "steps": false
+     }
+    ]
+   },
+   "ok": [
+    [
+     "a",
+     "track",
+     7
+    ],
+    [
+     "b",
+     "track",
+     3
+    ]
+   ],
+   "locks": [],
+   "ccs": [],
+   "lfos": [],
+   "rough": [],
+   "routes": [],
+   "cvs": [],
+   "inits": {},
+   "handles": [],
+   "inline": {
+    "a": "prefer",
+    "b": "prefer"
+   },
+   "counts": {
+    "a": 64
+   },
+   "steps": [
+    "a"
+   ],
+   "offsets": {}
+  },
+  "steps not a track field": {
+   "doc": {
+    "storage": [
+     {
+      "sym": "a",
+      "scope": "pattern",
+      "bits": 7,
+      "steps": true
+     }
+    ]
+   },
+   "error": "storage field a: a per-step field (\"steps\": true) is a track field of 64 elements, one a step, in the extension record (no \"count\"; not lockable, a handle or inline)"
+  },
+  "steps with a count": {
+   "doc": {
+    "storage": [
+     {
+      "sym": "a",
+      "scope": "track",
+      "bits": 7,
+      "steps": true,
+      "count": 64
+     }
+    ]
+   },
+   "error": "storage field a: a per-step field (\"steps\": true) is a track field of 64 elements, one a step, in the extension record (no \"count\"; not lockable, a handle or inline)"
+  },
+  "steps not a bool": {
+   "doc": {
+    "storage": [
+     {
+      "sym": "a",
+      "scope": "track",
+      "bits": 7,
+      "steps": 1
+     }
+    ]
+   },
+   "error": "storage field 'a': \"steps\" is true or false"
   }
  },
  "knob_runs": {
