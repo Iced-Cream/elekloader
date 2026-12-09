@@ -1309,11 +1309,14 @@ export function link(mods: Mod2[], image: Uint8Array, lock: store.Lock | null = 
   // core-ar2 0.28: the descriptor's extension record (ABI 1.4): where the extension's RAM is, what the flashed layout takes
   // there, and each extension scope's used bits and generation, for the Drive Loader to grow it
   const extCore = core.imports.includes(store.EXT_SYM) && store.extSpec(dev.key, core.version) !== null
+  const coldCore = extCore && core.imports.includes(store.COLD_GEO_SYMS[0]) && store.coldSpec(dev.key, core.version) !== null
   const geoX = extCore && newLock ? store.extGeometry(newLock, dev.key) : null
   const extBytes = geoX ? geoX.ram : 0          // the layout's geo.ram (below)
   const extRecord = (w: Where): desc.DescFields['ext'] => !extCore ? null : {
     ram: w('glob', store.EXT_SYM), bytes: extBytes, sectors: store.EXT_SECTORS,
-    scopes: store.XSCOPES.map(x => [x, newLock?.next[x] ?? 0, newLock?.generation[x] ?? 0] as [string, number, number]) }
+    // (0.29) a core that keeps cold blobs adds the two cold scopes' rows (link.py's ext_record)
+    scopes: [...store.XSCOPES, ...(coldCore ? store.CSCOPES : [])]
+      .map(x => [x, newLock?.next[x] ?? 0, newLock?.generation[x] ?? 0] as [string, number, number]) }
   const descFields = (where: Where | null): desc.DescFields => {
     const w: Where = where ?? (() => 0)
     const modules = order.map(m => ({

@@ -1878,6 +1878,14 @@ def test_the_descriptor_names_the_extension_for_the_drive_loader():
         assert x['bytes'] == out.layout['bss'][1] - x['ram'] > 0
         assert dict((nm, (used, gen)) for nm, used, gen in x['scopes'])['xsound'][0] == 4
         assert [nm for nm, _u, _g in x['scopes']] == list(store.XSCOPES)
+        core, m, n = descriptor_mods(B)             # core-ar2 0.29: a core with cold blobs, two more rows
+        core['imports'] = core['imports'] + ['__ext_ram', '__xcold1', '__xcold2']
+        core['collections']['core_ext_fields'] = {'entry': 12}
+        m['storage'] = m['storage'] + [{'sym': 'st_c', 'scope': 'global', 'bytes': 100, 'cold': True}]
+        out = link.link([link.Mod2(x, x['id']) for x in (core, m, n)], B.img)
+        sc = desc.decode(out.image, desc.find(out.image)[0])['ext']['scopes']
+        assert [nm for nm, _u, _g in sc] == list(store.XSCOPES + store.CSCOPES)
+        assert dict((nm, used) for nm, used, _g in sc)['cglobal'] == 800, sc
         out, d = build(False)
         assert d['ext']['bytes'] == 0 and d['ext']['ram'] == out.layout['bss'][1]
         assert all(used == 0 for _nm, used, _g in d['ext']['scopes'])
