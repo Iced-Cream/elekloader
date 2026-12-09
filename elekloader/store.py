@@ -279,6 +279,12 @@ EXT_STAMP = (('core_x_id', 32), ('core_x_count', 32))
 EXT_PINS = {'core_xh_sound': 0, 'core_xh_kit': 0, 'core_xh_pattern': 0, 'core_x_id': 0, 'core_x_count': 32}
 EXT_PAYLOAD = 504                                # each 512 B sector's bytes before its 8 B footer
 EXT_SECTORS = 4096                               # 2 MiB a project's extension
+SCENE_ELEMS = 12                                 # (0.28) a scene- or perf-scope field's elements: one a scene or performance
+SCENE_FLAG = 1 << 22                             # (0.28) in a FIELDS_TABLE entry: an array of a kit keyed by scene,
+PERF_FLAG = 1 << 21                              # or by performance; the element width in bits 0..5
+SCENE_SCOPES = {'scene': SCENE_FLAG, 'perf': PERF_FLAG}
+MAX_SCENE_FIELDS = 32                            # (0.28) scene- and perf-scope fields a build keeps, each (scenekeep.c SK_MAX)
+SCENE_SYM = 'core_scene_moved'                   # (0.28) a core that keeps scene- and perf-scope fields exports it
 MAX_ANCESTORS = 15
 MAX_BITS = 32
 MAX_COUNT = 1 << 16                             # an array's elements at most (core-ar2 0.28)
@@ -556,6 +562,27 @@ def parse_inline(m):
 def parse_blobs(m):
     """A mod document's "storage" -> {sym: bytes} of its byte blobs ("bytes", core-ar2 0.28)."""
     return {f['sym']: f['bytes'] for f in m.get('storage', []) if isinstance(f, dict) and 'bytes' in f}
+
+
+def expand_scenes(m):
+    """A mod document -> (a copy whose "storage" has each scene- or perf-scope field ("scope": "scene" or
+    "perf", core-ar2 0.28) as the kit array of 12 it is laid out as, scene or performance n's element at n;
+    {sym: 'scene' or 'perf'} of those fields). The document itself when it has none. Raises ModError."""
+    st = m.get('storage') if isinstance(m, dict) else None
+    if not isinstance(st, list) or not any(isinstance(f, dict) and f.get('scope') in SCENE_SCOPES for f in st):
+        return m, {}
+    out, syms = [], {}
+    for f in st:
+        if not isinstance(f, dict) or f.get('scope') not in SCENE_SCOPES:
+            out.append(f)
+            continue
+        if any(k in f for k in ('count', 'bytes', 'lock', 'handle', 'offset')) or f.get('inline') is True:
+            raise ModError('storage field %r: a %s-scope field ("scope": "%s") has one element a %s: no "count", '
+                           '"bytes" or "offset", not lockable, a handle or inline'
+                           % (f.get('sym'), f['scope'], f['scope'], 'scene' if f['scope'] == 'scene' else 'performance'))
+        out.append(dict(f, scope='kit', count=SCENE_ELEMS))
+        syms[f.get('sym')] = f['scope']
+    return dict(m, storage=out), syms
 
 
 def parse_counts(m):
@@ -1781,13 +1808,20 @@ def descriptors(lock):
 KIND_FIELD, KIND_ARRAY, KIND_BLOB = 0, 1, 2      # FIELDS_TABLE's kinds
 
 
-def field_entries(lock):
+def field_entries(lock, scenes=None):
     """-> the table FIELDS_TABLE's entries (core-ar2 0.28), 12 bytes each, by index: the field's scope in
-    bits 28..31 and its kind in 24..27 (KIND_FIELD, KIND_ARRAY, KIND_BLOB); its first bit; an array's elements,
-    a blob's bytes, else 0."""
+    bits 28..31 and its kind in 24..27 (KIND_FIELD, KIND_ARRAY, KIND_BLOB), and SCENE_FLAG or PERF_FLAG for a
+    scene- or perf-scope field (scenes: {(mod, sym): 'scene' or 'perf'}) with its element width in bits 0..5;
+    its first bit; an array's elements, a blob's bytes, else 0."""
+    scenes = scenes or {}
+
     def kind(f):
         return KIND_BLOB if f.get('bytes') else KIND_ARRAY if f.get('count') else KIND_FIELD
-    return [(SCOPE_NUM[f['scope']] << 28 | kind(f) << 24).to_bytes(4, 'big') + f['offset'].to_bytes(4, 'big')
+
+    def per(f):
+        k = (f['mod'], f['sym'])
+        return SCENE_SCOPES[scenes[k]] | f['bits'] if k in scenes and f.get('count') else 0
+    return [(SCOPE_NUM[f['scope']] << 28 | kind(f) << 24 | per(f)).to_bytes(4, 'big') + f['offset'].to_bytes(4, 'big')
             + (f.get('bytes') or f.get('count', 0)).to_bytes(4, 'big') for f in _wide(lock)]
 
 
