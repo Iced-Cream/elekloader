@@ -285,7 +285,15 @@ def test_core_a4mk2_sites():
     with open(os.path.join(ROOT, 'mods', 'core-a4mk2', 'extio.s')) as fh:
         assert 'jmp     0x40020c38' in fh.read()
     assert mod['collections'].get('core_ext_moves') == 12
-    assert len(mod['sites']) == 117 + len(voice07) + 70 + len(track08) + len(drive) + len(seq_sites)         + len(moments_sites) + len(live_sites) + len(audio) + len(usb) + len(slot) + len(paste)
+    # (0.15) perfkeep.s, stepkeep.s and libkeep.s: a jmp at each routine's entry, the stock bytes as the site
+    # gives them; page copy and trig copy (0x400b933c, 0x400b8e66) keep their ev_clip sites, retargeted
+    keep = [x for x in mod['sites'] if x.get('target', '').startswith(('core_pk_', 'core_st_', 'core_lib_'))
+            and x['addr'] not in ('0x400b933c', '0x400b8e66')]
+    assert len(keep) == 21 and all(x['op'] == 'jmp' for x in keep)
+    for x in keep:
+        sb(x, img)                      # asserts the stock bytes' SHA-256
+    assert len(mod['sites']) == 117 + len(voice07) + 70 + len(track08) + len(drive) + len(seq_sites) \
+        + len(moments_sites) + len(live_sites) + len(audio) + len(usb) + len(slot) + len(paste) + len(keep)
     midi = [x for x in mod['sites'] if x.get('target') in ('core_nrpn_site', 'core_cc_site')]
     assert [(x['addr'], x['op'], (sb(x, img), x['stock_sha256'])[1]) for x in midi] == \
         [('0x4009ff56', 'jmp', 'ba7573adceae0b4d98e7fca043628b41525f9bf3ec50663e051c89a57a79cb35'), ('0x400a0b62', 'jmp', '61767a52ec7cf722a3778309a6df16a655ee5b19ddbd6f1d0d24986a897cd064')]
