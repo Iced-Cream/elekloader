@@ -26,15 +26,6 @@
 #endif
 
 /* ekFS's Directory (0x130 bytes) */
-#define DIR_NEW ((void (*)(void *, const char *, int))0x4007ed48)
-#define DIR_DEL ((void (*)(void *))0x4007ee02)
-#define DIR_COUNT ((int (*)(void *))0x4007e1bc)
-#define DIR_CHILD 0x4007e794                   /* (dir, i) -> %a0: shared_ptr {node, ctrl} */
-#define SP_RELEASE ((void (*)(void *))0x40170bd8)     /* (&ctrl) */
-#define NODE_KIND 4                            /* u16, 1: a folder */
-#define NODE_NAME 0x14
-#define NODE_INODE 0                               /* u32: the inode, as a file's +8 holds it */
-#define INODE_SIZE ((int (*)(unsigned))0x4007d9ec)   /* (inode) -> its length less 16, as dl_fs_size */
 
 /* the resolver's route tables and their vector calls (move-construct, realloc-insert) */
 #define PATTERN ((int (*)(void *, void *))0x4002f1d0)     /* (&pattern, &segments) */
@@ -123,13 +114,11 @@ void dl_stage_tail(unsigned lo, unsigned hi)
 
 static char dl_note[64];
 static unsigned dl_upload_epoch;               /* dl_staging_epoch when the upload's header came */
-int dl_last_io[4];                             /* the last commit's raw results, for .status */                       /* the route's last commit or delete */
 static char *dl_status_text;                  /* from the heap, sized to the boot's records */
 static unsigned dl_status_cap;
-#define STATUS_HEAD 768                        /* the lines before the records */
+#define STATUS_HEAD 1024                       /* the lines before the records */
 #define STATUS_LINE 84                         /* id 28, state, code, arg, detail 32, at most */
 #define STATUS_SITE 56                         /* "site ", id 28, " 0x", 8 digits, " ", len */
-static unsigned dl_dir_obj[0x130 / 4];         /* under dl_lock */
 
 /* ---- small helpers (no libc) ---- */
 
@@ -623,10 +612,27 @@ static int status_text(void)
     at = dl_status_text;
     at = cat(at, end, "drive-loader route\nfolder " DL_DIR "\nlast: ");
     at = cat(at, end, dl_note[0] ? dl_note : "-");
-    at = cat(at, end, "\nio:");
-    for (i = 0; i < 4; i++) {
-        at = cat(at, end, " ");
-        at = num(at, end, (unsigned)dl_last_io[i]);
+    {                                    /* the store (store.c) and the boot's move off ekFS (migrate.c) */
+        static const char *const mig[] = {"none", "done", "failed at ", "done, ekFS " DL_DIR " partly left"};
+        unsigned largest, total;
+        ds_room(&largest, &total);
+        at = cat(at, end, "\nfiles: store gen ");
+        at = num(at, end, ds_gen);
+        at = cat(at, end, ", ");
+        at = num(at, end, total >> 10);
+        at = cat(at, end, " KB free, largest ");
+        at = num(at, end, largest >> 10);
+        at = cat(at, end, " KB\nmoved from ekFS: ");
+        at = cat(at, end, mig[dl_mig_result < 4 ? dl_mig_result : 0]);
+        if (dl_mig_result == DL_MIG_FAILED)
+            at = cat(at, end, dl_mig_fail);
+        if (dl_mig_result) {
+            at = cat(at, end, " (");
+            at = num(at, end, dl_mig_files);
+            at = cat(at, end, " files, ");
+            at = num(at, end, dl_mig_skipped);
+            at = cat(at, end, " not the loader's left)");
+        }
     }
     at = cat(at, end, "\ncheck: ");     /* the MODS page's background check (page.c, decided 2026-11-09) */
     if (&dl_check_n && dl_check_n >= 0) {
@@ -771,11 +777,7 @@ static int make_folder(const char *rel)
 {
     char sub[DL_NAME_MAX + 1], path[DL_PATH_MAX];
     unsigned i, k = len(rel);
-    if (dl_list_dir("", 0, 0) <= 2)      /* DL_DIR empty (the count has "." and ".."), or not there yet
-                                          * on a fresh card (the DLX2 emulator run, 2026-11-09: a mkdir
-                                          * before any upload failed); stock's mkdir refuses a folder
-                                          * already there */
-        dl_fs_mkdir(DL_DIR);
+    dl_fs_mkdir(DL_DIR);                 /* the store's DL_DIR is always there (store.c) */
     for (i = 1; i <= k; i++) {
         if (i < k && rel[i] != '/')
             continue;
@@ -1227,43 +1229,6 @@ static void folder_item(unsigned char *it, int index, const char *name)
     it[0x10] = 1;
 }
 
-/* The entries of DL_DIR "/" rel (route.c's one Directory object, under dl_lock). */
-#ifndef DL_HOST_FS
-int dl_list_dir(const char *rel, struct dl_ent *out, int max)
-{
-    int i, n, k = 0;
-    char path[DL_PATH_MAX];
-    path_of(path, rel, "");
-    if (!rel[0])
-        path[len(path) - 1] = 0;          /* DL_DIR itself, without the "/" */
-    DIR_NEW(dl_dir_obj, path, 0);
-    n = DIR_COUNT(dl_dir_obj);
-    if (!out) {
-        DIR_DEL(dl_dir_obj);
-        return n;
-    }
-    for (i = 0; i < n && k < max; i++) {
-        unsigned sp[2] = {0, 0};
-        const unsigned char *node;
-        dl_call_a0(DIR_CHILD, sp, dl_dir_obj, i);
-        node = (const unsigned char *)sp[0];
-        if (node) {
-            const char *nm = (const char *)node + NODE_NAME;
-            unsigned q = len(nm);
-            if (q && q <= DL_SEG_MAX && !same(nm, ".") && !same(nm, "..")) {
-                copy(out[k].name, nm, q + 1);
-                out[k].dir = *(const unsigned short *)(node + NODE_KIND) == 1;
-                out[k].size = out[k].dir ? 0 : INODE_SIZE(*(const unsigned *)(node + NODE_INODE));
-                k++;
-            }
-        }
-        if (sp[1])
-            SP_RELEASE(&sp[1]);
-    }
-    DIR_DEL(dl_dir_obj);
-    return k;
-}
-#endif
 
 /* DL_DIR "/" rel's folders (above DL_DEPTH only) and files as items from `at` (0: count only),
  * under dl_lock; `folders` is rel's depth. -> how many */

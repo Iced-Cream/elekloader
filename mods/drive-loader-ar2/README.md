@@ -23,7 +23,7 @@ a third `RouteTypeHandler`, so the unit's Data root listing shows `mods`:
 
 | path | what |
 |---|---|
-| `/mods` | the folders and files in the +Drive's `/mods` folder (`DL_DIR` in `fs.h`), then `.build`, `.status`, `.store` and `.units` |
+| `/mods` | the folders and files in the store's `/mods` (`DL_DIR` in `fs.h`; STORE.md), then `.build`, `.status`, `.store` and `.units` |
 | `/mods/<folder>`... | one folder's folders and files, to 3 folders below `/mods` (`DL_DEPTH`). A folder inside a third-level one (made over USB) is left out of its listing and off the MODS page, and no route reaches it or its files |
 | `/mods/<name>`, `/mods/<folder>/.../<name>` | read, upload or Clear one file, in `/mods` or a folder up to 3 deep. Uploads take `*.elemod` (at any depth) and `active` (in `/mods` only); an upload makes the folders it needs. An `.elemod` is a pointer (LIBRARY.md, "Who changes what"). A Clear of a folder removes it when it is empty, as SAMPLES' DELETE DIR |
 | `/mods/<folder>/.../.dir` | upload only: an upload (of nothing, `elekloader mods mkdir`) makes the folder and its parents, empty, up to 3 deep. No file is written, and a folder already there is kept |
@@ -40,20 +40,12 @@ nothing is written. The router checks the CRC at the footer, and only a transfer
 every check reaches the commit: the body goes to `<name>.tmp`, the old file is deleted, and the
 tmp file is renamed over it (over a file in use, `<name>.new`: docs/DRIVE.md, "Payloads on the +Drive").
 
-### Files on the +Drive
+### Files
 
-The files live on the +Drive's sample file system (ekFS), and stock's SAMPLES browser lists
-every folder there, `/mods` too: its root is ekFS's `/`, and its directory scan
-(`Directory`, vtable `0x401d7cbc`, filled by `0x4007e950` through readdir `0x4007c0b4`) keeps
-every entry, so no name hides a folder. LOAD TO
-PROJECT reads a file's first 16 bytes as FsSample's own header. A raw `.elemod` there hangs
-stock, and a project that holds one stalls the next OS upgrade in PREPARING until a CREATE NEW.
-So every file the loader writes starts with 16 zero bytes, an empty sample to stock.
-`fs.c` writes the
-header at each open for writing and skips it at each open for reading; stock's node size
-(`0x4007d9ec`, the length less 16) is then the data's size. A file without it doesn't
-open. The header is the loader's storage only: the route, the
-`.elemod` files on the computer and `/mods/active`'s CRCs are of the data after it.
+From 0.17 the files live in the loader's own store in raw eMMC sectors beside the +Drive
+(`store.c`), not on the +Drive's ekFS, so SAMPLES, Transfer and FORMAT +DRIVE never reach them and
+they carry no header; the first boot moves an older loader's ekFS `/mods` in (`migrate.c`). Layout,
+safety and the move: [STORE.md](STORE.md).
 
 A build for a unit test run sets `-DDL_TEST_DIR` (mod.json `cflags`), which makes the folder
 `/~T MODS`. The test rules allow only `~T` items.
@@ -98,10 +90,10 @@ refused like any other dot file. Neither flag is set by default.
   does it (route.c's `move`). It checks the names (names.inc's `move_why`: plain names, a file
   stays a `.elemod` in a folder up to 3 deep; a folder with its deepest folder within 3 and its
   longest path within 127 bytes, never into itself), that FROM is there, TO isn't (no overwrite)
-  and TO's folder is (none is made), and that folder's entry count (stock's rename skips ekFS's
-  2000). Stock's rename moves a folder only within its parent, so a folder going to another
-  parent is made there, its contents moved in one by one and the emptied folder removed, as
-  SAMPLES' MOVE (`0x400ea92a`); a failure part way leaves what moved where it went. Then `/mods/active`'s lines
+  and TO's folder is (none is made), and that folder's entry count (2000 at most, ekFS's limit
+  kept). A folder going to another parent is made there, its contents moved in one by one and
+  the emptied folder removed, as SAMPLES' MOVE (`0x400ea92a`), which ekFS's rename needed and
+  the store's still takes; a failure part way leaves what moved where it went. Then `/mods/active`'s lines
   follow (`keep_active`, written as an upload's commit is), and the MODS page renames its own
   files and open folder at its next tick (`dl_move_from`, `dl_move_to`); a next move waits for it
   (`Busy: the MODS page`). The page also reads its folder again after any change the route makes
@@ -112,7 +104,7 @@ refused like any other dot file. Neither flag is set by default.
 - One transfer at a time per Data handler: stock drops an open transfer when the next one
   opens, and a dropped upload never commits.
 - Calls come from the SysEx receive tasks. The loader's mutex (`dl_lock`) covers the staging
-  buffer and each commit, delete and fill. ekFS takes its own mutex inside each call.
+  buffer and each commit, delete and fill. The store takes its own mutex inside each call.
 
 ### Firmware calls
 
@@ -125,9 +117,10 @@ All addresses are OS 1.74's. They were read in Ghidra.
 | pattern compile (a route's entry is 0x1c bytes: the pattern's segments, a std::function; the route grows a table itself) | `0x4002f1d0` |
 | std::string ctor, dtor, the empty string | `0x401bcff0`, `0x401bb540`, `0x419f2a0c` |
 | operator new, delete | `0x40082a40`, `0x40082a4c` |
-| ekFS file ctor (0x2c bytes; 0 read, 1 write), dtor, read, write, node, node size (less 16, for FsSample's own header) | `0x4007dcfa`, `0x4007d956`, `0x4007d822`, `0x4007d860`, `0x4007d9d2`, `0x4007d9ec` |
-| ekFS delete (files only), rename (the bool wrapper of `0x4007bcd2`: a file to any folder, a folder within its parent; never over a name there), rmdir (an empty folder only; `0x4007daa4` is its bool wrapper), mkdir (one folder, its parent there; called by SAMPLES' CREATE DIR, `0x400ea5b6`) | `0x4007da78`, `0x4007da8c`, `0x4007bef8`, `0x4007c1dc` |
-| Directory ctor (0x130 bytes), dtor, count, child (+0 its node, +0x14 its name), shared_ptr release | `0x4007ed48`, `0x4007ee02`, `0x4007e1bc`, `0x4007e794`, `0x40170bd8` |
+| block driver read, write (sector, bytes, buffer; 0 done; each takes the card mutex `0x42f92118`) | `0x40092436`, `0x40092606` |
+| ekFS file ctor (0x2c bytes; 0 read), dtor, read, node, node size (less 16, for FsSample's own header): the move off ekFS only | `0x4007dcfa`, `0x4007d956`, `0x4007d822`, `0x4007d9d2`, `0x4007d9ec` |
+| ekFS delete (files only), rmdir (an empty folder only; `0x4007daa4` is its bool wrapper): the move off ekFS only | `0x4007da78`, `0x4007bef8` |
+| Directory ctor (0x130 bytes), dtor, count, child (+0 its node, +0x14 its name), shared_ptr release: the move off ekFS only | `0x4007ed48`, `0x4007ee02`, `0x4007e1bc`, `0x4007e794`, `0x40170bd8` |
 | mutex lock, unlock | `0x400010bc`, `0x400011ee` |
 
 ## Linking at boot
@@ -190,9 +183,12 @@ background checks and firmware calls are in [PAGE.md](PAGE.md).
 ## Files and tests
 
 - `lib.c`, `lib.h`: the library; tests in LIBRARY.md.
-- `route.c`, `route.s`, `names.inc` (the name rules), `fs.c` (ekFS calls and the mutex): the
+- `store.c`, `fs.h` (the store, the mutex, the stage's owner), `migrate.c`, `ekfs.c`, `ekfs.h` (the
+  move off ekFS): tests `tests/drive_store_ar2_host.c`, `tests/test_drive_store_ar2.py` (over a
+  card in RAM and a made-up ekFS).
+- `route.c`, `route.s`, `names.inc` (the name rules): the
   route. Tests: `tests/drive_route_names_host.c`, `tests/drive_depth_host.c` (the 3-deep
-  limit), `tests/drive_move_host.c` (moves on a made-up ekFS, the stage in a guarded arena),
+  limit), `tests/drive_move_host.c` (moves on a made-up file store, the stage in a guarded arena),
   `tests/test_drive_route.py`.
 - `flush.s`, `boot.c`, `dlink.c`, `json.c`, `sha256.c`: the boot link. Tests: `tests/drive_link_host.c`,
   `tests/test_drive_link.py`, `tests/test_drive_top_stage.py`.
@@ -210,5 +206,5 @@ background checks and firmware calls are in [PAGE.md](PAGE.md).
 ```bash
 python -m elekloader.sdk.build mods/core-ar2 --stock Analog-Rytm_MKII_OS1.74.syx
 python -m elekloader.sdk.build mods/drive-loader-ar2 --stock Analog-Rytm_MKII_OS1.74.syx
-python -m elekloader.patch --stock Analog-Rytm_MKII_OS1.74.syx --mod core-0.24.elemod --mod drive-loader-0.16.elemod --out dl.syx --version 1.74
+python -m elekloader.patch --stock Analog-Rytm_MKII_OS1.74.syx --mod core-0.24.elemod --mod drive-loader-0.17.elemod --out dl.syx --version 1.74
 ```

@@ -42,6 +42,13 @@ static void host_str_new(void *slot, const char *s, void *a) { (void)slot, (void
 #define STR_NEW host_str_new
 #include "../mods/drive-loader-ar2/route.c"
 
+/* the store's room and the move off ekFS, as .status reads them (store.c, migrate.c) */
+unsigned ds_gen;
+unsigned char dl_mig_result;
+unsigned dl_mig_files, dl_mig_skipped;
+char dl_mig_fail[DL_PATH_MAX];
+void ds_room(unsigned *largest, unsigned *total) { *largest = *total = 0; }
+
 /* the arena the stage command puts the stage in, with GUARD bytes of 0xa5 around it */
 #define GUARD 4096
 #define ARENA_MAX (1u << 21)
@@ -221,7 +228,7 @@ int dl_fs_file_size(const char *p)
 int dl_fs_open(dl_file *f, const char *p, int write)
 {
     int i = find(p);
-    int *s = (int *)f->raw;
+    int *s = (int *)(void *)f;
     s[0] = -1;
     s[1] = 0;
     if (write) {
@@ -243,7 +250,7 @@ int dl_fs_open(dl_file *f, const char *p, int write)
 
 int dl_fs_read(dl_file *f, void *buf, unsigned n)
 {
-    int *s = (int *)f->raw;
+    int *s = (int *)(void *)f;
     unsigned left;
     if (s[0] < 0)
         return -1;
@@ -257,7 +264,7 @@ int dl_fs_read(dl_file *f, void *buf, unsigned n)
 
 int dl_fs_write(dl_file *f, const void *buf, unsigned n)
 {
-    int *s = (int *)f->raw;
+    int *s = (int *)(void *)f;
     if (s[0] < 0)
         return -1;
     fsn[s[0]].data = realloc(fsn[s[0]].data, fsn[s[0]].n + n + 1);
@@ -288,7 +295,7 @@ int dl_list_dir(const char *rel, struct dl_ent *out, int max)
         }
         k++;
     }
-    return out ? (k < max ? k : max) : k + 2;   /* the count: an upper bound, with . and .. */
+    return out ? (k < max ? k : max) : k;       /* the count, without . and .. (the store, 0.17) */
 }
 
 /* what lib.c (the library, lib.h) takes from the boot side */
