@@ -122,9 +122,12 @@ static int still(const unsigned char *rec, unsigned vt)
         && ((unsigned)rec[0] << 24 | rec[1] << 16 | rec[2] << 8 | rec[3]) == vt;
 }
 
+/* a virtual of obj with no argument: stock returns in %d0 only, so it is
+ * called as returning an integer, never a pointer, which GCC would take
+ * from %a0 (as moments.c) */
 static void *call(void *obj, unsigned vt)
 {
-    return obj ? ((void *(*)(void *))(*(void ***)obj)[vt / 4])(obj) : 0;
+    return obj ? (void *)((unsigned (*)(void *))(*(void ***)obj)[vt / 4])(obj) : 0;
 }
 
 /* a PerfParam object's live kit and index, or 0 */
