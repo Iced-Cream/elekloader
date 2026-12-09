@@ -41,8 +41,9 @@ The loader keeps its own store there (`store.c`, layout in `fs.h`):
   and a rename that moves a file or a folder with everything below it anywhere (paths to 127 bytes).
 - **A card with no store** (new, or never used by the loader) reads as an empty store; the first
   change writes it.
-- **FORMAT +DRIVE** empties the store, both copies, through core's `ev_drive_format` (`dl_format`): `/mods/active` and every mod go with the projects and sounds. It also covers
-  stock's format of a card with no header at UI start, which comes after the boot link.
+- **FORMAT +DRIVE** leaves the store alone, as the Rytm loader's store:
+  `/mods/active` and every mod stay while the projects and sounds go. TELOS's FORMAT empties it
+  ([TELOS.md](TELOS.md)).
 
 The store's calls are the Rytm loader's ekFS calls by name and meaning (`dl_fs_open`, `read`,
 `write`, `close`, `delete`, `rename`, `mkdir`, `rmdir`, `file_size`, `dl_list_dir`), so the route,
@@ -183,7 +184,7 @@ kind 4. `F_KNOBS` (`drive_knobs` in `route.s`) tells host tools (tests/test_driv
 |---|---|---|
 | `store.c`, `fs.h` | new (replaces `fs.c`) | the store, the loader's mutex and the staging floor |
 | `route.c`, `route.s` | logic kept, glue retraced | the /mods route (tests/test_drive_a4_route.py) |
-| `boot.c` | logic kept, glue retraced | the boot, the crash guard, `dl_format` |
+| `boot.c` | logic kept, glue retraced | the boot, the crash guard |
 | `json.c`, `json.h`, `sha256.c` | unchanged (tests/test_drive_a4_store.py checks) | JSON, hashes |
 | `names.inc` | `.units` (drive-loader-ar2 0.15's) | the route's names |
 | `park.c`, `park.h` | `.store` formats 2 and 3 (tests/test_drive_a4_park.py) | parked mods, the build list's saved data `*` |
@@ -200,7 +201,7 @@ kind 4. `F_KNOBS` (`drive_knobs` in `route.s`) tells host tools (tests/test_driv
 
 In the emulator (elkbench on the PC), before any unit run: the route's list item layout (0x14 bytes
 on the Rytm) and a whole upload, read, Clear, mkdir and move through kind-2 entries; the boot link
-of a test set; the crash guard; FORMAT +DRIVE emptying the store; a set with a payload mod (the
+of a test set; the crash guard; FORMAT +DRIVE keeping the store; a set with a payload mod (the
 table filled, `dl_payload_read` against the file's bytes; an upload over a file in use kept as
 `.new` and swapped in at the next boot); the library's migration at boot, a read of a pointer
 streaming its entry (LIBRARY.md, "A pointer on the route"), and the page's MOVE. On a unit: the `60 00` mode
