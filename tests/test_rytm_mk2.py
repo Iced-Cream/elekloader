@@ -149,6 +149,8 @@ def test_core_ar2_sites():
             ptrs.update({0x401e84f8 + 0x30: 0x400e4db6, 0x401e71cc + 0x30: 0x400e4db6})
             # (0.15) the SAMPLE view's draw (vtable 0x401e3420 +0x10), for a page that went away
             ptrs[0x401e3420 + 0x10] = 0x400d2004
+            # and its knob draw (+0x94), for core_knob_draws (looks.s, core_knob_draw_site)
+            ptrs[0x401e3420 + 0x94] = 0x40037a56
             assert a in ptrs and want == ptrs[a].to_bytes(4, 'big'), s
             continue
         ok, note = elemod.insn_check(img, a, len(want), DEV)
@@ -227,8 +229,11 @@ def test_core_ar2_sites():
     # (0.19, usbring.s), and the sample intake's call (0.23, intake.s: ev_sample_intake), and the
     # project manager's COPY and LOAD PROJECT's slot load (0.24), and the track copy's and
     # paste's entries (0.28, extio.s), and the sample services' three (samples.s: the span
-    # routine's entry, the slot clear's entry and the sound setup menu's row 1 add)
-    assert len(mod['sites']) == 202
+    # routine's entry, the slot clear's entry and the sound setup menu's row 1 add), and the
+    # TempoSlice work's eight (unreleased: the sample rate set's call, page 2's playhead, the SAMPLE
+    # view's knob draw, the knob name popup, FREEZE TRACK's bake, a faced knob's label, the trig's
+    # step and the knob key)
+    assert len(mod['sites']) == 210
     # (0.17) the UI, MIDI and voice events' sites give "len" and "stock_sha256", no stock bytes,
     # the knob flags' and the sender's entry's too, and the sample services'
     ui = [x for x in mod['sites'] if 'stock_sha256' in x]
