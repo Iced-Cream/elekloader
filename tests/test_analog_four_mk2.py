@@ -314,8 +314,8 @@ def test_core_a4mk2_sites():
         'core_boot_done_site', 'core_idle_start', 'core_crash_install', 'core_usb_site', 'core_key_leds_site',
         'core_pset', 'core_pattern_', 'core_mute_site', 'core_knob_site', 'core_clip_', 'core_view_push_site',
         'core_view_sweep_site', 'core_view_remove_site', 'core_view_replace_', 'core_level_site', 'core_mixer_site',
-        'core_analog_frame_site', 'core_modset_'))]
-    assert len(ui) == 70                # 0.7's UI and system sites (ui.s, ui.c)
+        'core_analog_frame_site', 'core_modset_', 'core_st_page_copy', 'core_st_trig_copy'))]
+    assert len(ui) == 70                # 0.7's UI and system sites (ui.s, ui.c); two reach ui.s through stepkeep.c (0.15)
     modset = [x for x in ui if x['target'].startswith('core_modset_')]
     assert len(modset) == 6 and all(x['op'] == 'jmp' and sb(x, img).startswith('4e56') for x in modset)
     for x in ui:
@@ -327,7 +327,7 @@ def test_core_a4mk2_sites():
              and x not in new06 and x not in std07 and x not in voice07 and x not in ui
              and x not in track08 and x not in drive and x not in seq_sites
              and x not in moments_sites and x not in live_sites and x not in audio and x not in usb
-             and x not in slot and x not in paste]
+             and x not in slot and x not in paste and x not in keep]
     dests = [x for x in locks if x.get('target', '').startswith(('core_dst', 'core_id_index', 'core_index_id',
                                                                    'core_push_', 'core_set_'))]
     assert len(dests) == 21 and len([x for x in dests if x['op'] == 'ptr']) == 6
