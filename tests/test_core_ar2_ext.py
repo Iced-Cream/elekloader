@@ -3,7 +3,9 @@
 fields back after ticks, a save and a power cycle; a power cut at any write of a save, torn or not, reading
 the new values, the old ones or defaults and never a mix; a torn tick write costing its own sector; a field
 set while its sector is written; records grown or a scope added between builds; a generation's repack; stamps;
-handles shared, held and foreign; and ext_geo_from's layout against store.ext_geometry.
+handles shared, held and foreign; and ext_geo_from's layout against store.ext_geometry. And the cold blobs
+(mods/core-ar2/cold.c, 0.29) with tests/core_ar2_cold_host.c: the overlay, saves, SAVE AS, pastes, the boot's
+carry, and a power cut at any write of each, torn or not.
 
     python tests/test_core_ar2_ext.py
 
@@ -29,6 +31,13 @@ def build(work):
     return exe
 
 
+def build_cold(work):
+    exe = os.path.join(work, 'core_ar2_cold_host')
+    subprocess.run(['cc', '-O1', '-Wall', '-Werror', '-o', exe, os.path.join(HERE, 'core_ar2_cold_host.c'),
+                    os.path.join(ROOT, 'mods', 'core-ar2', 'cold.c'), SRC], check=True)
+    return exe
+
+
 def geometry_cases():
     """lockfiles with extension fields of several widths: ext_geo_from must give store.ext_geometry's layout"""
     F = lambda m, s, sc, b: (m, s, sc, b)   # noqa: E731
@@ -45,7 +54,7 @@ def check_geometry(exe):
         lock, _ = store.allocate(None, decls, DEV, '0.28')
         syms, _ = store.symbols(lock, DEV)
         geo = store.ext_geometry(lock, DEV)
-        args = [str(syms[k]) for k in ('__xsz1', '__xsz2', '__xsz3', '__xgen1', '__xgen2')]
+        args = [str(syms[k]) for k in store.EXT_GEO_SYMS]
         out = subprocess.run([exe, 'geo'] + args, capture_output=True, text=True, check=True).stdout.split('\n')
         got = [tuple(int(v) for v in ln.split()) for ln in out[:6]]
         want = [(geo['record'][s], geo['count'][s], geo['at'][s]) for s in store.EXT_ORDER]
@@ -64,6 +73,9 @@ def main():
         print(r.stdout, end='')
         bad = r.stdout.count('FAIL') + (r.returncode != 0 and 'FAIL' not in r.stdout)
         bad += check_geometry(exe)
+        r = subprocess.run([build_cold(work)], capture_output=True, text=True)
+        print(r.stdout, end='')
+        bad += r.stdout.count('FAIL') + (r.returncode != 0 and 'FAIL' not in r.stdout)
         print('%s' % ('all passed' if not bad else '%d failed' % bad))
         return 1 if bad else 0
 

@@ -48,6 +48,7 @@ struct ext {
     unsigned dropped;                   /* writes a full scope dropped */
     unsigned reused;                    /* held records a full scope gave again before a save */
     unsigned bad;                       /* sectors the last load found bad */
+    unsigned junk, sjunk;               /* items the last scan saw naming no record of this layout; a scan's count */
     unsigned home;                      /* the slot the records were saved to (the header's), EXT_NOHOME none */
     unsigned char dirty[EXT_MAXSEC / 8];
     unsigned char used[EXT_HMAX / 8];   /* named by an item (the last scan, and records given since) */
@@ -55,8 +56,12 @@ struct ext {
     unsigned char held[EXT_HMAX / 8];   /* not to be given before the next save */
     unsigned char sused[EXT_HMAX / 8];  /* a scan's marks until ext_scan_end */
     unsigned char sshared[EXT_HMAX / 8];
+    unsigned char keep[EXT_HMAX / 8];   /* named by a stored copy the scan does not see (named) */
     unsigned char scanning;             /* a scan is between its begin and its end */
     unsigned char stage[EXT_SECTOR];
+    /* a full scope's retry: marks with ext_keep each record a copy outside the
+     * scan names (the stored project a recall restores), or 0 */
+    void (*named)(struct ext *x);
 };
 
 /* ext_load's answers */
@@ -64,7 +69,8 @@ struct ext {
 #define EXT_DEFAULTS 1                  /* no extension, or another project's: every record at defaults */
 #define EXT_FAILED 2                    /* the device failed: every record at defaults */
 
-void ext_geo_from(struct ext_geo *g, unsigned xsz1, unsigned xsz2, unsigned xsz3, unsigned xgen1, unsigned xgen2);
+void ext_geo_from(struct ext_geo *g, unsigned xsz1, unsigned xszg, unsigned xszp, unsigned xsz3, unsigned xgen1,
+                  unsigned xgen2);
 void ext_setup(struct ext *x, unsigned char *ram, const struct ext_geo *g);
 unsigned char *ext_rec(struct ext *x, unsigned scope, unsigned h);
 unsigned char *ext_track(struct ext *x, unsigned h, unsigned t);
@@ -78,6 +84,8 @@ void ext_scan_begin(struct ext *x);
 void ext_scan_mark(struct ext *x, unsigned scope, unsigned h);
 void ext_scan_end(struct ext *x);
 int ext_shared(const struct ext *x, unsigned scope, unsigned h);
+void ext_mark_shared(struct ext *x, unsigned scope, unsigned h);
+void ext_keep(struct ext *x, unsigned scope, unsigned h);
 unsigned ext_alloc(struct ext *x, unsigned scope);
 unsigned ext_clone(struct ext *x, unsigned scope, unsigned h);
 void ext_settle(struct ext *x);

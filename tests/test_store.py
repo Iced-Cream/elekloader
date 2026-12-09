@@ -19,9 +19,9 @@ def where(lock):
     return {f['sym']: (f['scope'], f['offset'], f['bits']) for f in lock['fields']}
 
 
-def refused(fn, *args):
+def refused(fn, *args, **kw):
     try:
-        fn(*args)
+        fn(*args, **kw)
     except ModError as e:
         return str(e)
     raise AssertionError('not refused')
@@ -211,9 +211,36 @@ def test_a_mods_storage_declarations():
 
 def test_lockfiles_it_refuses():
     good, _ = store.allocate(None, [], DEV)
-    for k, v in (('elekloader_store', 4), ('device', 'digitakt'), ('id', '0x0'), ('fields', {})):
+    for k, v in (('elekloader_store', store.FORMAT + 1), ('device', 'digitakt'), ('id', '0x0'), ('fields', {})):
         bad = dict(good, **{k: v})
         refused(store.allocate, bad, [], DEV)
+
+
+def test_cold_blobs_take_the_cold_scopes():
+    """core-ar2 0.29: "cold": true on a project or global byte blob; the cold scopes start at the first one, the
+    lockfile turns format 4, an area's room is the limit, and a cold scope in an older lockfile is refused."""
+    R = 'analog-rytm-mk2'
+    assert store.parse_decls({'storage': [{'sym': 'c', 'scope': 'global', 'bytes': 9, 'cold': True}]}) ==         [('c', 'global', 8)]
+    for bad in ({'sym': 'c', 'scope': 'sound', 'bytes': 9, 'cold': True},
+                {'sym': 'c', 'scope': 'project', 'bits': 8, 'cold': True},
+                {'sym': 'c', 'scope': 'project', 'bytes': 9, 'cold': 1}):
+        refused(store.parse_decls, {'storage': [bad]})
+    lock, notes = store.allocate(None, [('m', 'c', 'cproject', 8), ('m', 'g', 'cglobal', 8)], R, '0.29',
+                                 blobs={('m', 'c'): 1000, ('m', 'g'): 3})
+    assert lock['elekloader_store'] == 4 and 'xsound' not in lock['generation']
+    assert store.cold_geometry(lock) == {'cproject': 1000, 'cglobal': 3}
+    store.check_lock(lock, R)
+    refused(store.check_lock, dict(lock, elekloader_store=3), R)
+    refused(store.allocate, None, [('m', 'c', 'cproject', 8)], R, '0.29')            # not a blob
+    refused(store.allocate, None, [('m', 'c', 'cproject', 8)], R, '0.29', blobs={('m', 'c'): 3490 * 500 + 1})
+    store.allocate(None, [('m', 'c', 'cproject', 8)], R, '0.29', blobs={('m', 'c'): 3490 * 500})
+    refused(store.allocate, None, [('m', 'g', 'cglobal', 8)], R, '0.29', blobs={('m', 'g'): 64 * 500 + 1})
+    refused(store.allocate, None, [('m', 'c', 'cproject', 8)], 'analog-four-mk2', blobs={('m', 'c'): 4})
+    # a second cold blob is added after the first, which keeps its place
+    two, _ = store.allocate(lock, [('m', 'c', 'cproject', 8), ('m', 'g', 'cglobal', 8), ('m', 'd', 'cproject', 8)],
+                            R, '0.29', blobs={('m', 'c'): 1000, ('m', 'g'): 3, ('m', 'd'): 5})
+    at = {f['sym']: (f['scope'], f['offset']) for f in two['fields']}
+    assert at['c'] == ('cproject', 0) and at['d'] == ('cproject', 8000) and two['generation']['cproject'] == 1
 
 
 def test_the_build_carries_the_lockfile():
@@ -562,8 +589,57 @@ def test_extension_fields_get_their_own_scopes_and_a_format_3_lockfile():
     assert 'no extension' in refused(store.allocate, None, [('a', 'big', 'xsound', 8)], 'analog-four-mk2')
     assert store.ext_spec(DEV, '0.26') is None and store.ext_spec(DEV, '0.28') is not None
     assert store.parse_inline({'storage': [{'sym': 'a', 'scope': 'sound', 'bits': 3, 'inline': True},
-                                           {'sym': 'b', 'scope': 'sound', 'bits': 3}]}) == ['a']
-    assert store.ext_scope('kit', False) == 'xkit' and store.ext_scope('kit', True) == 'kit'
+                                           {'sym': 'b', 'scope': 'sound', 'bits': 3},
+                                           {'sym': 'c', 'scope': 'sound', 'bits': 3, 'inline': False},
+                                           {'sym': 'd', 'scope': 'sound', 'bits': 3, 'inline': 'prefer'}]})         == {'a': True, 'b': 'prefer', 'c': False, 'd': 'prefer'}
+    assert 'or "prefer"' in refused(store.parse_decls, {'storage': [{'sym': 'a', 'scope': 'sound', 'bits': 3,
+                                                                      'inline': 'yes'}]})
+
+
+def test_array_elements_never_cross_a_sector_payload():
+    # core-ar2 0.28: element e of an array at first + e // per * 4032 + e % per * bits (mods/core-ar2/extio.c's
+    # where), per = 4032 // bits; the span the allocator gives it ends at its last element
+    page = 8 * store.EXT_PAYLOAD
+    for bits in (1, 7, 20, 31, 32, 63):
+        for count in (1, 2, page // bits, page // bits + 1, 3 * (page // bits) + 5):
+            per = page // bits
+            at = [e // per * page + e % per * bits for e in range(count)]
+            assert all(a // page == (a + bits - 1) // page for a in at), (bits, count)
+            assert store._span_of(bits, count) == at[-1] + bits, (bits, count)
+    lock, _ = store.allocate(None, [('a', 'x', 'xtrack', 8), ('a', 'arr', 'xtrack', 20)], DEV, '0.28',
+                             counts={('a', 'arr'): 300})
+    f = {g['sym']: g for g in lock['fields']}
+    assert f['arr']['offset'] % page == 0 and f['arr']['count'] == 300     # past a payload: from a payload's start
+    assert 'past its' not in str(lock) and store.field_entries(lock)[0][:1] == bytes([0xa1])
+
+
+def test_prefer_fields_go_inline_while_there_is_room():
+    # core-ar2 0.28 (decided 2026-12-09): a field with no "inline" key prefers the item's spare bits (56 a sound
+    # here), then its extension record; true needs the spare bits, false takes the extension
+    P = store.PREFER
+    decls = [('a', 's1', 'sound', 20), ('a', 's2', 'sound', 20), ('a', 's3', 'sound', 20), ('a', 'k', 'kit', 8),
+             ('a', 'x', 'kit', 4)]
+    where = {('a', 'x'): False}
+    got, notes = store.place(None, decls, where, DEV, 'core', '0.28')
+    sc = {d[1]: d[2] for d in got}
+    assert sc['s1'] == sc['s2'] == 'sound' and sc['s3'] == 'xsound', sc
+    assert sc['k'] == 'kit' and sc['x'] == 'xkit' and sc['core_xh_sound'] == 'sound' and sc['core_xh_kit'] == 'kit'
+    assert sc['core_x_id'] == 'project'
+    assert any('s3' in n and 'extension record' in n for n in notes)
+    # 12 bits of handle + 20 + 20 = 52 of 56
+    lock, _ = store.allocate(None, got, DEV, '0.28', pins=store.ext_pins(got, {}, 'core'))
+    # the next build keeps each where it is, even with room freed: s1 gone, s3 stays in the extension
+    got2, _ = store.place(lock, [d for d in decls if d[1] != 's1'], where, DEV, 'core', '0.28')
+    assert {d[1]: d[2] for d in got2}['s3'] == 'xsound'
+    # an "inline": true field that needs a prefer field's bits moves it to the extension (converted at load)
+    got3, notes3 = store.place(lock, decls + [('b', 't', 'sound', 20)], {**where, ('b', 't'): True}, DEV,
+                               'core', '0.28')
+    sc3 = {d[1]: d[2] for d in got3}
+    assert sc3['t'] == 'sound' and [sc3['s1'], sc3['s2']].count('xsound') == 1 and sc3['s3'] == 'xsound'
+    assert any('"inline": true' in n for n in notes3)
+    # one that can't fit even so is refused
+    assert 'bits of sound storage' in refused(store.place, lock, decls + [('b', 't', 'sound', 60)],
+                                              {**where, ('b', 't'): True}, DEV, 'core', '0.28')
 
 
 def test_moved_fields_keep_where_they_were():

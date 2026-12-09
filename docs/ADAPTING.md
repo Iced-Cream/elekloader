@@ -1998,10 +1998,10 @@ moves there, and its data is dropped. +Drive mods can't pin fields: the
 Drive Loader places them itself, and refuses `offset` as a format error.
 
 **Extension storage (core-ar2 0.28).** With core-ar2 0.28 a field goes in its
-item's record in the project's extension, raw eMMC beside the project's
-slot that the stock OS never touches. The scopes share its 2 MiB: each
-scope's record is as long as its fields (up to 8064 bytes, the 16 sector
-payloads a field's offset reaches), a scope with no extension fields takes
+item's spare bits while they have room, else in its item's record in the
+project's extension, raw eMMC beside the project's slot that the stock OS
+never touches. The scopes share its 2 MiB: each
+scope's record is as long as its fields, a scope with no extension fields takes
 nothing, and the build refuses a layout past 2 MiB. A scope keeps as many
 records as a project's items can name at once, so a field costs its bytes
 times the scope's records:
@@ -2017,12 +2017,20 @@ times the scope's records:
 
 No field crosses a sector's 504-byte payload.
 
-A field the stock bytes must carry (one an item takes with it into the
-+Drive library, a SysEx dump or another project) says so with
-`"inline": true` and stays in the item's own bytes, with the item's room
-less its handle. The mod reads and writes a field through `core_store_get` and
-`core_store_set` either way. Each sound, kit and pattern with extension
-fields holds a handle to its record (a field of core's own, inline), and
+A field's `"inline"` says where it goes:
+
+| `"inline"` | where |
+|---|---|
+| absent, or `"prefer"` | the item's spare bits while they have room after the handle and the `true` fields, else the extension |
+| `true` | the item's spare bits, which the stock bytes carry (into the +Drive library, a SysEx dump or another project); the build is refused when they have no room |
+| `false` | the extension |
+
+A field stays where the lockfile has it. A `"prefer"` field that is
+inline moves to the extension when a `true` field needs its bits, and the
+build's notes say so; the core converts older items at load. The mod reads
+and writes a field through `core_store_get` and `core_store_set` either
+way. Each sound, kit and pattern holds a handle to its record (a field of
+core's own, inline, in every build whose core keeps extension storage), and
 the project holds a random ID and a save counter that its extension repeats:
 an extension whose stamp differs from the project's (the project was saved
 by stock or by another unit, or the extension by another project) loads at
@@ -2043,11 +2051,14 @@ of a project, whatever its fields), an `ev_store_adopt` handler's write as
 one entry for the field (4096 a load), and the handlers' writes go in last.
 A read meanwhile gives the handler's value, else the conversion's, else the
 default. A record that no item names is given to another item after the
-next save; before it only when its scope has no other free record (after a
-power cut that stock's power-fail write missed, the working state it
-boots may still name it). A write with no room is dropped and counted in
+next save; before it only when its scope has no other free record, and
+never while the stored project (which a recall restores) names it. After
+a power cut that stock's power-fail write missed, the working state it
+boots may still name one given again. A write with no room is dropped and counted in
 `core_ext_dropped`. Records follow their items through copy and paste of tracks and
-projects. The extension's sectors (as many as the build's fields need, at
+projects. An item whose handle stock copies with its memcpy (a pattern to
+the copy or undo) shares its record until the next write to either copy,
+which gives that one a record of its own. The extension's sectors (as many as the build's fields need, at
 most 2 MiB) are held in RAM after the mods' `.bss`, and a changed sector is
 written back on a UI tick. No field crosses a sector, so a power cut leaves
 each field with its new value, its old one or its default.
@@ -2056,20 +2067,85 @@ The lockfile keeps these scopes as `xsound`, `xkit`, `xglobal`, `xtrack`,
 `xpattern` and `xproject` (format 3, all six from the first such field; the
 layout ID counts them only then). Core's own inline fields come with them:
 `core_xh_sound`, `core_xh_kit` and `core_xh_pattern` (12, 9 and 8 bits, at
-bit 0 of their scope) where their scope has extension fields, and
-`core_x_id` and `core_x_count` (the project's bits 0..63) once any does. A
+bit 0 of their scope) and `core_x_id` and `core_x_count` (the project's
+bits 0..63), in every build whose core keeps extension storage. A
 repack of an item scope zeroes its handles with its fields, so its items'
 records load at defaults too. `moves` is not part of the layout: each
 entry gives `mod`, `sym`, the old `scope`, `offset` and `bits`, the
 scope's `generation` then and the `split` then; an entry goes when its
 field's width changes or its scope's generation comes round again, and
 the newest 256 are kept. A move from a layout older than the lockfile's
-last one is kept only if that build's lockfile recorded it. The linker defines `__xsz1` (a
-sound's and a kit's record bytes, 16 bits each, high to low), `__xsz2` (a
-global slot's, the project's), `__xsz3` (a pattern track's part, the
+last one is kept only if that build's lockfile recorded it. A field from
+bit 65536 of its record, past a descriptor's 16-bit offset, is wide: its
+descriptor's scope is 13 and its low 16 bits index the core's table
+`core_ext_fields`, whose 12-byte entries give the field's scope and kind
+(bits 28..31, 24..27), its first bit and 0; a core without the table
+refuses it.
+
+An array is a field with `"count": n`: n elements of its `bits` each, in
+its item's extension record (never inline, not lockable, not a handle).
+Its entry in `core_ext_fields` has kind 1 and n. Element e sits at
+`first + e / per * 4032 + e % per * bits`, `per` being `4032 / bits`, so
+no element crosses a sector's payload; an array longer than one payload
+starts at a payload's first bit. A mod reads and writes an element with
+`core_store_get_at(field, item, index, element)` and
+`core_store_set_at(field, item, index, element, value)`; an element past n
+reads the field's default and takes no write.
+
+A byte blob is a field with `"bytes": n` and no `bits`: n bytes in its
+item's extension record, from a byte boundary, across sector payloads
+(never inline, no init, not lockable, not a handle). Its entry has kind 2
+and n. `core_store_read(field, item, index, buf, at, len)` and
+`core_store_write(field, item, index, buf, at, len)` copy len bytes from
+byte `at`, 64 bytes at a time with interrupts kept out, and return the
+bytes copied: 0 past the blob's end or while a project loads. A read of an
+item that keeps no record gives zeros. The linker defines `__xsz1` (a
+sound's and a kit's record bytes, 16 bits each, high to low), `__xszg` and
+`__xszp` (a global slot's and the project's, 32 bits), `__xsz3` (a pattern track's part, the
 pattern's own), `__xgen1` (the xsound, xkit, xglobal and xtrack
 generations), `__xgen2` (xpattern, xproject, then the sectors in the low 16
 bits) and `__ext_ram`; each is 0 without an extension field.
+
+**Cold blobs (core-ar2 0.29).** A byte blob with `"cold": true`, in
+project or global scope, is kept only on the eMMC, outside the 2 MiB
+extension and outside RAM: in an area of its own per project slot, after
+the stock OS's sound-upload buffer (00608000) and below the working states
+(0f400000). There are 130 areas of 3,748 sectors: the 128 slots', then one
+beside each working-state slot. Each area has two header sectors and 3,746
+data sectors of 500 bytes; the project's blobs share the first 3,490 data
+sectors (1,745,000 bytes), and each of the 4 global slots has 64 of the
+rest (32,000 bytes). The build refuses a layout past either.
+`core_store_read` and `core_store_write` copy a cold blob as they do any
+blob, `index` naming the global slot, and return 0 past its end, while a
+project loads, and when the core keeps no cold blobs; a cold blob is never
+inline, and its entry in `core_ext_fields` has kind 3, its x scope's
+number, its first bit in the area's part of that scope, and its bytes.
+The copy goes to the eMMC and waits for it, under the extension's mutex:
+call them only from a task (`ev_tick`, a mod's own), never from an
+interrupt, the audio path or a handler that must stay short.
+
+The live project's blobs are an overlay. A load copies nothing: reads come
+from the loaded slot's area, and each written sector goes to the working
+area, a bit in the working header's map recording it. A save into the slot
+the project was loaded from copies only the mapped sectors; SAVE PROJECT AS
+and the first save of a new project write every sector, and PASTE PROJECT
+copies the source's sectors to the target. At boot the working area of the
+last power-on is copied into this one's (each power-on alternates, with
+the stock working state), so blobs written and not saved come back as the
+rest of the working project does. Each area carries the project's stamp;
+an area whose stamp differs from the project's, or written under another
+layout of that scope (its cold generation), reads as zeros, and so does a
+sector whose footer fails (counted in `core_ext_cold_bad`;
+`core_ext_cold_last` is 1 + the last load's result, as `core_ext_last`).
+A power cut during a write loses at most the sector being written. During
+a save into the same slot the slot keeps each sector's old or new bytes;
+during SAVE PROJECT AS it reads as zeros until a save completes, and a
+failed cold save leaves that slot with no cold blobs. The linker defines
+`__xcold1` (the project part's bytes) and `__xcold2` (the cproject and
+cglobal generations in bits 24..31 and 16..23, a global slot's bytes
+below). A mod with cold blobs is refused with a core older than 0.29. The
++Drive storage refuses them (`drive_store.Want`): a mod with cold blobs is
+for a flashed build.
 
 **What is checked.** Sounds and kits carry the layout ID and their
 generation in their own spare bytes and are checked on every load. Pattern

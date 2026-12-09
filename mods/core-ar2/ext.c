@@ -36,7 +36,7 @@
 
 #define MAGIC 0x58543237u               /* "XT27" */
 #define FOOT 0x5853u                    /* "XS" */
-#define FORMAT 1
+#define FORMAT 2                        /* 2: a record's bytes in 32 bits (1: 16, still read) */
 
 static const unsigned bits_of[XS_N] = {0, 0, 12, 9, 8, 0};   /* store.py's handle_bits; none for the fixed scopes */
 /* store.py's records: as many as the live items name at once (extio.c's scan): the 2 kit sets' 3072
@@ -113,12 +113,13 @@ unsigned ext_handles(const struct ext *x, unsigned k)
     return k < XS_N ? handles_of(&x->g, k) : 0;
 }
 
-/* the linker's __xsz1..3 and __xgen1..2 -> the layout (store.ext_geometry's) */
-void ext_geo_from(struct ext_geo *g, unsigned xsz1, unsigned xsz2, unsigned xsz3, unsigned xgen1, unsigned xgen2)
+/* the linker's __xsz1, __xszg, __xszp, __xsz3, __xgen1 and __xgen2 -> the layout (store.ext_geometry's) */
+void ext_geo_from(struct ext_geo *g, unsigned xsz1, unsigned xszg, unsigned xszp, unsigned xsz3, unsigned xgen1,
+                  unsigned xgen2)
 {
     unsigned k, p = 0;
-    g->rec[XS_PROJECT] = xsz2 & 0xffff;
-    g->rec[XS_GLOBAL] = xsz2 >> 16;
+    g->rec[XS_PROJECT] = xszp;
+    g->rec[XS_GLOBAL] = xszg;
     g->rec[XS_SOUND] = xsz1 >> 16;
     g->rec[XS_KIT] = xsz1 & 0xffff;
     g->rec[XS_PATTERN] = xsz3 & 0xffff;
@@ -151,6 +152,7 @@ void ext_setup(struct ext *x, unsigned char *ram, const struct ext_geo *g)
     x->cursor = 1;
     x->dropped = 0;
     x->reused = 0;
+    x->named = 0;
     x->bad = 0;
     x->home = EXT_NOHOME;
     ext_clear(x);
@@ -229,6 +231,7 @@ void ext_scan_begin(struct ext *x)
 {
     zero(x->sused, sizeof x->sused);
     zero(x->sshared, sizeof x->sshared);
+    x->sjunk = 0;
     x->scanning = 1;
 }
 
@@ -238,19 +241,45 @@ void ext_scan_end(struct ext *x)
         return;
     copy(x->used, x->sused, sizeof x->used);
     copy(x->shared, x->sshared, sizeof x->shared);
+    x->junk = x->sjunk;
     x->scanning = 0;
 }
 
 void ext_scan_mark(struct ext *x, unsigned scope, unsigned h)
 {
     unsigned b;
-    if (scope >= XS_N || !h || h > handles_of(&x->g, scope))
+    if (scope >= XS_N || !h)
         return;
+    if (h > handles_of(&x->g, scope)) {  /* junk: garbage, or a handle from another layout or project */
+        x->sjunk++;
+        return;
+    }
     b = hbase[scope] + h;
     if (bit(x->sused, b))
         set(x->sshared, b);
     set(x->sused, b);
     set(x->held, b);
+}
+
+/* (from x->named) a record a copy outside the scan names: not given again before a save */
+void ext_keep(struct ext *x, unsigned scope, unsigned h)
+{
+    if (scope < XS_N && h && h <= handles_of(&x->g, scope))
+        set(x->keep, hbase[scope] + h);
+}
+
+/* handle h of scope was just copied (stock's memcpy of an item): named
+ * twice until a scan says otherwise, so the next write to either copy
+ * makes a record of its own; a scan under way counts it too */
+void ext_mark_shared(struct ext *x, unsigned scope, unsigned h)
+{
+    unsigned b;
+    if (scope >= XS_N || !h || h > handles_of(&x->g, scope))
+        return;
+    b = hbase[scope] + h;
+    set(x->shared, b);
+    if (x->scanning)
+        set(x->sshared, b);
 }
 
 int ext_shared(const struct ext *x, unsigned scope, unsigned h)
@@ -308,13 +337,17 @@ unsigned ext_alloc(struct ext *x, unsigned scope)
     h = free_one(x, scope, n);
     if (!h) {
         /* none free (decided 2026-12-09): the records held since the last save
-         * that no item named at the last scan, nor since, are given again
-         * (x->reused counts them). Only a project the working state slot holds
-         * from before the edits (a power cut stock's own power-fail write
-         * missed) can still name one, and reads its new values */
+         * that no item named at the last scan, nor since, and no stored copy
+         * names (x->named: the stored project a recall restores), are given
+         * again (x->reused counts them). Only a project the working state slot
+         * holds from before the edits (a power cut stock's own power-fail
+         * write missed) can still name one, and reads its new values */
+        zero(x->keep, sizeof x->keep);
+        if (x->named)
+            x->named(x);
         for (h = 1; h <= n; h++) {
             b = hbase[scope] + h;
-            if (bit(x->held, b) && !bit(x->used, b) && !(x->scanning && bit(x->sused, b))) {
+            if (bit(x->held, b) && !bit(x->used, b) && !bit(x->keep, b) && !(x->scanning && bit(x->sused, b))) {
                 clr(x->held, b);
                 x->reused++;
             }
@@ -407,26 +440,32 @@ static void header(const struct ext *x, unsigned char *p, unsigned id, unsigned 
         p[16 + k] = x->g.gen[k];
     put16(p + 22, x->home);
     for (k = 0; k < XS_N; k++) {
-        put16(p + 24 + 8 * k, x->g.rec[k]);
-        put16(p + 26 + 8 * k, x->g.count[k]);
-        put32(p + 28 + 8 * k, x->g.at[k]);
+        put32(p + 24 + 12 * k, x->g.rec[k]);
+        put16(p + 28 + 12 * k, x->g.count[k]);
+        put32(p + 32 + 12 * k, x->g.at[k]);
     }
     put32(p + 508, ext_crc32(p, 508));
 }
 
 static int header_read(const unsigned char *p, struct ext_geo *g, unsigned id, unsigned count)
 {
-    unsigned k, end = 0;
-    if (get32(p) != MAGIC || get16(p + 4) != FORMAT || get32(p + 508) != ext_crc32(p, 508) ||
+    unsigned k, end = 0, f = get16(p + 4);
+    if (get32(p) != MAGIC || (f != FORMAT && f != 1) || get32(p + 508) != ext_crc32(p, 508) ||
         get32(p + 8) != id || get32(p + 12) != count)
         return 0;
     g->sectors = get16(p + 6);
     for (k = 0; k < XG_N; k++)
         g->gen[k] = p[16 + k];
     for (k = 0; k < XS_N; k++) {
-        g->rec[k] = get16(p + 24 + 8 * k);
-        g->count[k] = get16(p + 26 + 8 * k);
-        g->at[k] = get32(p + 28 + 8 * k);
+        if (f == 1) {
+            g->rec[k] = get16(p + 24 + 8 * k);
+            g->count[k] = get16(p + 26 + 8 * k);
+            g->at[k] = get32(p + 28 + 8 * k);
+        } else {
+            g->rec[k] = get32(p + 24 + 12 * k);
+            g->count[k] = get16(p + 28 + 12 * k);
+            g->at[k] = get32(p + 32 + 12 * k);
+        }
         shape(g, k);
         if (g->count[k] > EXT_MAXREC || g->at[k] < end || g->at[k] % EXT_PAY ||
             g->rec[k] > EXT_MAXSEC * EXT_PAY)

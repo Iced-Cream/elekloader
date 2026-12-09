@@ -27,14 +27,18 @@
  * (load, save, CREATE NEW) from working on the extension at once; the audio
  * interrupt only sets fields, with interrupts masked. */
 #include "ext.h"
+#include "cold.h"
 
 extern unsigned char __ext_ram[];
-extern char __xsz1[], __xsz2[], __xsz3[], __xgen1[], __xgen2[];
+extern char __xsz1[], __xszg[], __xszp[], __xsz3[], __xgen1[], __xgen2[];
+extern char __xcold1[], __xcold2[];             /* (0.29) the cold layout (cold.c's cold_layout_from) */
+extern const unsigned core_ext_fields[];        /* (wide fields) by index: scope and kind, first bit, count */
 extern char core_xh_sound[], core_xh_kit[], core_xh_pattern[], core_x_id[], core_x_count[];
 
 unsigned core_store_get(unsigned field, void *item, int index);
 void core_store_set(unsigned field, void *item, int index, unsigned value);
 int core_store_guarded(void);
+int core_store_field_in(unsigned field, void *item, unsigned a, unsigned n);
 
 #define DRV_READ ((int (*)(unsigned, int, void *))0x40092436)
 #define DRV_WRITE ((int (*)(unsigned, int, const void *))0x40092606)
@@ -46,6 +50,10 @@ int core_store_guarded(void);
 
 #define SLOT_SECTOR(n) (0x100000u + 0x1000u * (n))  /* 20000000 + n x 2 MiB */
 #define STATE_SECTOR(i) (0x7b000u + 0x2000u * (i))  /* 0f600000, 0fa00000 */
+/* (0.29) cold blobs: 130 areas of COLD_AREA sectors from 00608000 (past a
+ * refused sound upload's worst overrun, 00607a00), the 128 slots' and then
+ * one beside each working-state slot; the last ends below 0f400000 */
+#define COLD_FIRST 0x3040u
 
 /* the live project (store.c's addresses) */
 #define LIVE_PROJECT ((unsigned char *)0x407c89cb)
@@ -75,19 +83,40 @@ int core_store_guarded(void);
 #define SC_XTRACK 10
 #define SC_XPATTERN 11
 #define SC_XPROJECT 12
+#define SC_TABLE 13                             /* (wide fields) bits 0..15 index core_ext_fields */
 
 static struct ext X;
+static struct cold C;
+static unsigned char cold_ready;                /* (0.29) the layout keeps cold fields */
+unsigned core_ext_cold[2];                      /* (0.29) __xcold1, __xcold2 from .boot; a Drive Loader may
+                                                   raise them in ev_boot_drive (core_ext_cold_relayout) */
+static unsigned built_cold[2];
+unsigned core_ext_cold_bad;                     /* (0.29, stats) cold sectors that failed their footer */
+unsigned core_ext_cold_last;                    /* (0.29, stats) 1 + the last load's cold result, as core_ext_last */
 static unsigned mutex[3];
 static unsigned char ready;                     /* set up, with an extension */
 static unsigned char live;                      /* the RAM holds the live project's records */
+unsigned char core_ext_follow;                  /* ready, live and no load: rows.s calls core_ext_copied */
 static unsigned cur_id, cur_count;              /* the stamp those records are under */
 static unsigned phase;                          /* the UI tick's scan: the step it is at */
 unsigned core_ext_dropped;                      /* writes a full scope dropped (stats) */
+unsigned core_ext_junk;                         /* items the last scan saw naming no record (stats) */
+unsigned core_ext_bad;                          /* sectors the last load found bad (stats) */
+unsigned core_ext_hf[3], core_ext_hn[3];       /* (stats) the handle fields of a sound, kit, pattern, and the
+                                                   records each scope has: an item's handle past its n is junk */
+unsigned core_ext_last;                         /* 1 + the last load's ext_load result (EXT_LOADED, EXT_DEFAULTS:
+                                                   no extension or another stamp, EXT_FAILED); 0 none yet */
 static unsigned log_n, loading, log_dropped;   /* a project load's write log (S5, below) */
 static void log_replay(int keep);
 void core_store_stage_replay(int keep);                       /* store.c: a load's staged conversions */
 int core_store_stage_get(unsigned field, void *item, int index, unsigned *raw);
 extern unsigned core_store_stage_dropped;
+
+/* core_ext_follow from ready, live and loading, after each changes */
+static void follow(void)
+{
+    core_ext_follow = ready && live && !loading;
+}
 
 static unsigned short irq_mask(void)
 {
@@ -127,6 +156,21 @@ static void io_unmask(void *c, unsigned was)
 
 static const struct ext_io io = {io_read, io_write, io_mask, io_unmask, 0};
 
+/* (0.29) the cold working area of this power-on: beside the state slot
+ * stock writes, as work_sector */
+static unsigned cold_work(void)
+{
+    int b = BOOT_STATE;
+    return COLD_SLOTS + (b < 0 || b > 1 ? 0 : (b + 1) & 1);
+}
+
+static void cold_init(void)
+{
+    struct cold_layout l;
+    cold_ready = (unsigned char)cold_layout_from(&l, core_ext_cold[0], core_ext_cold[1]);
+    cold_setup(&C, &l, COLD_FIRST);
+}
+
 /* where the working extension goes this power-on: beside the state slot
  * stock writes, the one its boot did not load (A when it loaded none) */
 static unsigned work_sector(void)
@@ -138,15 +182,37 @@ static unsigned work_sector(void)
 static unsigned char *stash;                     /* after the sectors' RAM: the linker's ext_geometry 'clip' */
 static unsigned stash_n;
 
+/* the full-scope retry's: the records the stored project's copies name */
+void core_store_stored_handles(unsigned fs, unsigned fk, unsigned fp, void (*f)(int what, unsigned h));
+
+static void keep_one(int what, unsigned h)
+{
+    static const unsigned char xs[3] = {XS_SOUND, XS_KIT, XS_PATTERN};
+    ext_keep(&X, xs[what], h);
+}
+
+static void stored_named(struct ext *x)
+{
+    (void)x;
+    core_store_stored_handles(ext_handles(&X, XS_SOUND) ? (unsigned)core_xh_sound : 0,
+                              ext_handles(&X, XS_KIT) ? (unsigned)core_xh_kit : 0,
+                              ext_handles(&X, XS_PATTERN) ? (unsigned)core_xh_pattern : 0, keep_one);
+}
+
 /* .boot (core_store_boot_init): the layout the linker gave, every record at
  * defaults */
 void core_ext_boot_init(void)
 {
     struct ext_geo g;
-    ext_geo_from(&g, (unsigned)__xsz1, (unsigned)__xsz2, (unsigned)__xsz3, (unsigned)__xgen1, (unsigned)__xgen2);
-    ready = g.sectors != 0;
+    ext_geo_from(&g, (unsigned)__xsz1, (unsigned)__xszg, (unsigned)__xszp, (unsigned)__xsz3, (unsigned)__xgen1,
+                 (unsigned)__xgen2);
+    core_ext_cold[0] = built_cold[0] = (unsigned)__xcold1;
+    core_ext_cold[1] = built_cold[1] = (unsigned)__xcold2;
+    cold_init();
+    ready = g.sectors != 0 || cold_ready;       /* (0.29) cold fields alone keep the stamp and the hooks too */
     if (ready) {
         ext_setup(&X, __ext_ram, &g);
+        X.named = stored_named;
         /* the clipboard's stash: the linker's 'clip' bytes after the sectors (store.ext_geometry) */
         stash = __ext_ram + EXT_SECTOR * g.sectors;
         stash_n = g.rec[XS_SOUND];
@@ -155,6 +221,26 @@ void core_ext_boot_init(void)
         if (g.rec[XS_PATTERN] + EXT_TRACKS * g.rec[XS_TRACK] > stash_n)
             stash_n = g.rec[XS_PATTERN] + EXT_TRACKS * g.rec[XS_TRACK];
     }
+}
+
+/* (0.29) core_boot_drive, after ev_boot_drive: 1 when a Drive Loader changed
+ * core_ext_cold, whose layout then holds. Nothing has read or written a
+ * cold area since .boot: the boot's load waits for ev_boot_drive */
+int core_ext_cold_relayout(void)
+{
+    if (core_ext_cold[0] == built_cold[0] && core_ext_cold[1] == built_cold[1])
+        return 0;
+    built_cold[0] = core_ext_cold[0];
+    built_cold[1] = core_ext_cold[1];
+    cold_init();
+    if (cold_ready && !ready) {          /* the stamp and the hooks, with no hot records */
+        struct ext_geo g;
+        ext_geo_from(&g, 0, 0, 0, 0, 0, 0);
+        ext_setup(&X, __ext_ram, &g);
+        X.named = stored_named;
+        ready = 1;
+    }
+    return 1;
 }
 
 static void lock(void)
@@ -247,6 +333,60 @@ static void scan_rest(void)
         for (k = 0, n = clip_items(clip_record(s), it); k < n; k++)
             if (ext_handles(&X, it[k].xs))
                 mark(it[k].xs, it[k].field, it[k].item);
+}
+
+/* ---- copies: an item's bytes copied carry its handle ----
+ * Stock copies a sound, kit or pattern whole with memcpy: to the clipboard's
+ * copy or undo record, back at a paste, or from one live item to another.
+ * The handle is then named twice, but the scan learns that only when it
+ * next passes; a write before then would land in the record the other copy
+ * names too (UNDO bringing back the new value). So core_rows_memcpy calls
+ * this after each copy of 88 bytes or more: each live item whose handle's
+ * bytes the source or destination covers has its handle marked shared at
+ * once (a step record's move, which leaves the handle, marks nothing). Copies longer
+ * than a pattern (a project's image at save, which the stored image's keep
+ * covers) are left out. */
+static void copied_in(unsigned a, unsigned n, unsigned char *base, unsigned size, unsigned count,
+                      unsigned field, unsigned xs, int kit)
+{
+    unsigned b = (unsigned)base, first, last, i;
+    int t;
+    if (!field || !ext_handles(&X, xs) || a + n <= b || a >= b + size * count)
+        return;
+    first = a > b ? (a - b) / size : 0;
+    last = (a + n - 1 - b) / size;
+    if (last >= count)
+        last = count - 1;
+    for (i = first; i <= last; i++) {
+        unsigned char *it = base + size * i, *s;
+        if (core_store_field_in(field, it, a, n))
+            ext_mark_shared(&X, xs, core_store_get(field, it, 0));
+        if (kit && ext_handles(&X, XS_SOUND))
+            for (t = 0; t < 12; t++)
+                if (core_store_field_in((unsigned)core_xh_sound, s = it + LIVE_KIT_SOUNDS + LIVE_SOUND_SIZE * t, a, n))
+                    ext_mark_shared(&X, XS_SOUND, core_store_get((unsigned)core_xh_sound, s, 0));
+    }
+}
+
+static void copied_at(unsigned a, unsigned n)
+{
+    unsigned fk = (unsigned)core_xh_kit, fs = (unsigned)core_xh_sound, fp = (unsigned)core_xh_pattern;
+    copied_in(a, n, LIVE_KITS, LIVE_KIT_SIZE, 256, fk, XS_KIT, 1);   /* the kits, then their saved copies */
+    copied_in(a, n, LIVE_POOL, LIVE_SOUND_SIZE, 128, fs, XS_SOUND, 0);
+    copied_in(a, n, LIVE_PATTERN0, LIVE_PATTERN_SIZE, 1, fp, XS_PATTERN, 0);
+    copied_in(a, n, LIVE_PATTERNS, LIVE_PATTERN_SIZE, 128, fp, XS_PATTERN, 0);
+}
+
+/* (rows.c's memcpy hook, after the copy) */
+void core_ext_copied(unsigned dst, unsigned src, unsigned n)
+{
+    unsigned short sr;
+    if (!core_ext_follow || dst == src || n > LIVE_PATTERN_SIZE)
+        return;
+    sr = irq_mask();
+    copied_at(src, n);
+    copied_at(dst, n);
+    irq_restore(sr);
 }
 
 /* ---- the clipboard across projects: its copy's records come along ----
@@ -388,11 +528,39 @@ void core_ext_new(int boot_wait)
     phase = 0;
     if (!boot_wait) {
         live = 1;
+        follow();
         scan_all();
         clip_rehome();
         ext_write_all(&X, &io, work_sector(), cur_id, cur_count);
+        if (cold_ready)
+            core_ext_cold_last = 1 + (cold_new(&C, &io, cold_work(), cur_id, cur_count, mint()) ? EXT_FAILED
+                                                                                                 : EXT_DEFAULTS);
     }
     unlock();
+}
+
+/* (0.29) the cold side of core_ext_finish, once its stamp is known: the
+ * boot's working area beside the state slot stock loaded, else this
+ * power-on's, else the slot the hot records name as their home (a guess the
+ * slot's stamp confirms); a LOAD PROJECT's slot; a load from elsewhere has
+ * no base. A build with cold fields alone takes the base as the home */
+static void cold_finish(int boot, int slot, unsigned id, unsigned count)
+{
+    int r = EXT_DEFAULTS, b = BOOT_STATE;
+    unsigned w = cold_work();
+    if (boot) {
+        if (b == 0 || b == 1)
+            r = cold_boot(&C, &io, COLD_SLOTS + (unsigned)b, w, id, count);
+        if (r == EXT_DEFAULTS)
+            r = cold_boot(&C, &io, w, w, id, count);
+        if (r == EXT_DEFAULTS)
+            r = cold_load(&C, &io, w, X.home < COLD_SLOTS ? X.home : COLD_NOBASE, id, count, mint());
+    } else
+        r = cold_load(&C, &io, w, slot >= 0 && slot < COLD_SLOTS ? (unsigned)slot : COLD_NOBASE, id, count, mint());
+    if (!X.g.sectors)
+        X.home = C.base < COLD_SLOTS ? C.base : EXT_NOHOME;
+    core_ext_cold_last = (unsigned)r + 1;
+    core_ext_cold_bad = C.bad;
 }
 
 /* After any project load (proj_finish, before ev_project; the stored
@@ -413,8 +581,10 @@ void core_ext_finish(int boot, int slot)
     if (core_store_guarded()) {          /* (0.24) a layout this build can't read: no extension */
         lock();
         ext_clear(&X);
+        C.live = 0;                      /* (0.29) no cold reads or writes either */
         cur_id = cur_count = 0;
         live = 0;
+        follow();
         log_replay(0);
         unlock();
         return;
@@ -452,12 +622,21 @@ void core_ext_finish(int boot, int slot)
         X.home = EXT_NOHOME;
         r = EXT_DEFAULTS;
     }
+    if (cold_ready)
+        cold_finish(boot, slot, id, count);
     cur_id = id;
     cur_count = count;
+    core_ext_last = r + 1;
+    core_ext_bad = X.bad;
+    core_ext_hf[0] = (unsigned)core_xh_sound, core_ext_hn[0] = ext_handles(&X, XS_SOUND);
+    core_ext_hf[1] = (unsigned)core_xh_kit, core_ext_hn[1] = ext_handles(&X, XS_KIT);
+    core_ext_hf[2] = (unsigned)core_xh_pattern, core_ext_hn[2] = ext_handles(&X, XS_PATTERN);
     scan_all();
+    core_ext_junk = X.junk;
     ext_settle(&X);
     clip_rehome();
     live = 1;
+    follow();
     log_replay(1);                       /* fields the load wrote (ev_store_adopt) */
     if (r != EXT_FAILED)
         ext_write_all(&X, &io, work_sector(), id, count);
@@ -489,6 +668,8 @@ void core_ext_save(int slot)
     X.home = (unsigned)slot;
     if (!ext_write_all(&X, &io, SLOT_SECTOR(slot), id, n) && !ext_flush(&X, &io, work_sector()) &&
         !ext_write_header(&X, &io, work_sector(), id, n)) {
+        if (cold_ready)                  /* (0.29) a failed cold save leaves that slot no cold data */
+            cold_save(&C, &io, (unsigned)slot, id, n, mint());
         cur_id = id;
         cur_count = n;
         stamp(id, n);
@@ -525,6 +706,7 @@ void core_ext_tick(void *ctrl)
     phase = phase < 128 / KITS_A_TICK ? phase + 1 : 0;
     ext_tick(&X, &io, work_sector());
     core_ext_dropped = X.dropped + log_dropped + core_store_stage_dropped;
+    core_ext_junk = X.junk;
     unlock();
 }
 
@@ -617,6 +799,8 @@ void core_ext_paste(int from, int to, int file)
     }
     lock();
     ext_copy(&X, &io, SLOT_SECTOR((unsigned)from < 128 ? from : 0), SLOT_SECTOR(to), id, count);
+    if (cold_ready)                      /* (0.29) the cold area alike, the live project's base kept readable */
+        cold_paste(&C, &io, (unsigned)from < 128 ? (unsigned)from : COLD_NOBASE, (unsigned)to, id, count);
     unlock();
 }
 
@@ -654,6 +838,8 @@ static unsigned char *record(unsigned scope, unsigned char *item, int index, int
     if (!item || !hf)
         return 0;
     h = core_store_get(hf, item, 0);
+    if (h > ext_handles(&X, xs))         /* past this build's records (an older 0.28 build's handle): none */
+        h = 0;
     if (make && (!h || ext_shared(&X, xs, h))) {
         n = h ? ext_clone(&X, xs, h) : ext_alloc(&X, xs);
         if (!n)
@@ -682,11 +868,41 @@ static unsigned char *record(unsigned scope, unsigned char *item, int index, int
 static unsigned log_field[LOG_N], log_value[LOG_N];
 static void *log_item[LOG_N];
 static unsigned char log_index[LOG_N];
+static unsigned short log_elem[LOG_N];   /* an array's element; 0 for a field */
 
-static void put_field(unsigned field, void *item, int index, unsigned value)
+#define PAGE_BITS (8 * EXT_PAY)          /* an array's elements run inside a payload, each from its first bit */
+
+/* a field's extension scope and first bit: from its descriptor, or for one
+ * in core_ext_fields (scope SC_TABLE: bits 0..15 its index; entries read by
+ * index only, the +Drive's after the flashed) from its entry: a wide field,
+ * or element elem of an array (0 for anything else; past its count none) */
+static unsigned where(unsigned field, unsigned elem, unsigned *o)
 {
-    unsigned o = field & 0xffff, w = field >> 22 & 63;
-    unsigned char *r = record(field >> 28, item, index, !!value);   /* a zero into no record: nothing to keep */
+    const unsigned *e;
+    unsigned w = field >> 22 & 63, per;
+    if (field >> 28 != SC_TABLE) {
+        *o = field & 0xffff;
+        return elem ? 0 : field >> 28;
+    }
+    e = core_ext_fields + 3 * (field & 0xffff);
+    switch (e[0] >> 24 & 15) {
+    case 0:                              /* a wide field */
+        *o = e[1];
+        return elem ? 0 : e[0] >> 28;
+    case 1:                              /* an array: element elem */
+        if (elem >= e[2] || !w)
+            return 0;
+        per = PAGE_BITS / w;
+        *o = e[1] + elem / per * PAGE_BITS + elem % per * w;
+        return e[0] >> 28;
+    }
+    return 0;
+}
+
+static void put_field(unsigned field, void *item, int index, unsigned elem, unsigned value)
+{
+    unsigned o, w = field >> 22 & 63;
+    unsigned char *r = record(where(field, elem, &o), item, index, !!value);   /* a zero into no record: nothing to keep */
     if (!r)
         return;
     ext_put(r, o, w, value);
@@ -707,6 +923,7 @@ void core_ext_load_begin(void)
     sr = irq_mask();
     log_n = 0;
     loading = 1;
+    follow();
     irq_restore(sr);
 }
 
@@ -716,10 +933,11 @@ static void log_replay(int keep)
     unsigned i;
     unsigned short sr;
     loading = 0;                         /* the load job is done: nothing logs now */
+    follow();
     core_store_stage_replay(keep);       /* the conversions first, so a handler's write wins */
     for (i = 0; keep && i < log_n; i++) {
         sr = irq_mask();
-        put_field(log_field[i], log_item[i], log_index[i], log_value[i]);
+        put_field(log_field[i], log_item[i], log_index[i], log_elem[i], log_value[i]);
         irq_restore(sr);
     }
     log_n = 0;
@@ -728,44 +946,127 @@ static void log_replay(int keep)
 /* the log's entry for a field of an item, or -1 (interrupts masked). Only
  * the run of entries at its end for this item is searched: a load adopts
  * one item at a time, so its fields' entries follow each other */
-static int log_find(unsigned field, void *item, int index)
+static int log_find(unsigned field, void *item, int index, unsigned elem)
 {
     unsigned i;
     for (i = log_n; i-- && log_item[i] == item; )
-        if (log_field[i] == field && log_index[i] == (unsigned)index)
+        if (log_field[i] == field && log_index[i] == (unsigned)index && log_elem[i] == elem)
             return (int)i;
     return -1;
 }
 
-unsigned core_ext_get(unsigned field, void *item, int index)
+/* field (element elem of an array, 0 otherwise) of item, interrupts masked */
+unsigned core_ext_get_at(unsigned field, void *item, int index, unsigned elem)
 {
     unsigned char *r;
-    unsigned i;
+    unsigned i, o;
     if (loading) {
-        if ((i = (unsigned)log_find(field, item, index)) != (unsigned)-1)
+        if ((i = (unsigned)log_find(field, item, index, elem)) != (unsigned)-1)
             return log_value[i];
-        return core_store_stage_get(field, item, index, &i) ? i : 0;
+        return !elem && core_store_stage_get(field, item, index, &i) ? i : 0;
     }
-    r = record(field >> 28, item, index, 0);
-    return r ? ext_get(r, field & 0xffff, field >> 22 & 63) : 0;
+    r = record(where(field, elem, &o), item, index, 0);
+    return r ? ext_get(r, o, field >> 22 & 63) : 0;
 }
 
-void core_ext_set(unsigned field, void *item, int index, unsigned value)
+void core_ext_set_at(unsigned field, void *item, int index, unsigned elem, unsigned value)
 {
     int k;
     if (loading) {
-        if ((k = log_find(field, item, index)) >= 0)
+        if ((k = log_find(field, item, index, elem)) >= 0)
             log_value[k] = value;        /* the field's last write */
         else if (!value)
             ;                            /* a default into no entry: nothing to keep */
-        else if (log_n < LOG_N) {
+        else if (log_n < LOG_N && elem <= 0xffff) {
             log_field[log_n] = field;
             log_item[log_n] = item;
             log_index[log_n] = (unsigned char)index;
+            log_elem[log_n] = (unsigned short)elem;
             log_value[log_n++] = value;
         } else
             log_dropped++;
         return;
     }
-    put_field(field, item, index, value);
+    put_field(field, item, index, elem, value);
+}
+
+unsigned core_ext_get(unsigned field, void *item, int index)
+{
+    return core_ext_get_at(field, item, index, 0);
+}
+
+/* a byte blob ("bytes", kind 2): n of its bytes from byte at, into buf
+ * (write 0) or from it (write 1), a 64-byte run at a time with the audio
+ * interrupt kept out. -> the bytes copied: none past the blob, during a
+ * project load or without a record (a read gives zeros then, its default);
+ * fewer when a load begins part way */
+#define BLOB_RUN 64
+
+static void copy_bytes(unsigned char *d, const unsigned char *s, unsigned n)
+{
+    while (n--)
+        *d++ = *s++;
+}
+
+/* (0.29) a cold blob (kind 3: project or global scope, its first bit on a
+ * byte, its bytes): n bytes from byte at, out of the card or into it, under
+ * core's mutex (a load or save in another task is waited for). -> the bytes
+ * copied: none past the blob, during a project load or with no live
+ * project; fewer when the card fails part way */
+static int cold_blob(const unsigned *e, int index, unsigned char *buf, unsigned at, unsigned n, int write)
+{
+    unsigned sc = e[0] >> 28, off;
+    int r = 0;
+    if (!cold_ready || (sc != SC_XPROJECT && sc != SC_XGLOBAL) || e[1] & 7 || at >= e[2] || n > e[2] - at ||
+        loading)
+        return 0;
+    lock();
+    off = cold_where(&C, sc == SC_XPROJECT ? CS_PROJECT : CS_GLOBAL, (unsigned)index, (e[1] >> 3) + at, n);
+    if (live && C.live && !loading && off != ~0u)
+        r = write ? cold_write(&C, &io, off, buf, n) : cold_read(&C, &io, off, buf, n);
+    core_ext_cold_bad = C.bad;
+    unlock();
+    return r;
+}
+
+int core_ext_blob(unsigned field, void *item, int index, unsigned char *buf, unsigned at, unsigned n, int write)
+{
+    const unsigned *e;
+    unsigned char *r, *p;
+    unsigned i, k;
+    unsigned short sr;
+    if (field >> 28 != SC_TABLE || !n)
+        return 0;
+    e = core_ext_fields + 3 * (field & 0xffff);
+    if ((e[0] >> 24 & 15) == 3)
+        return cold_blob(e, index, buf, at, n, write);
+    if ((e[0] >> 24 & 15) != 2 || at >= e[2] || n > e[2] - at)
+        return 0;
+    for (i = 0; i < n; i += k) {
+        k = n - i < BLOB_RUN ? n - i : BLOB_RUN;
+        sr = irq_mask();
+        /* the record again each run: a copy between runs may have shared it */
+        r = loading ? 0 : record(e[0] >> 28, item, index, write);
+        if (!r) {
+            irq_restore(sr);
+            if (loading || write)
+                return (int)i;
+            for (; i < n; i++)           /* no record: the blob reads its default */
+                buf[i] = 0;
+            return (int)n;
+        }
+        p = r + (e[1] >> 3) + at + i;
+        if (write) {
+            copy_bytes(p, buf + i, k);
+            ext_touch(&X, p, k);
+        } else
+            copy_bytes(buf + i, p, k);
+        irq_restore(sr);
+    }
+    return (int)n;
+}
+
+void core_ext_set(unsigned field, void *item, int index, unsigned value)
+{
+    core_ext_set_at(field, item, index, 0, value);
 }

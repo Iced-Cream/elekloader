@@ -125,6 +125,42 @@ extern void core_store_guard_auto(int on);
 unsigned core_store_get(unsigned field, void *item, int index);
 void core_store_set(unsigned field, void *item, int index, unsigned value);
 
+/* core-ar2 0.28: an array field ("count": n in the mod's "storage"; n
+ * elements of "bits" each, kept in the item's extension record) is read and
+ * written an element at a time, index as for core_store_get. An element
+ * past n reads the field's default and takes no write. */
+unsigned core_store_get_at(unsigned field, void *item, int index, unsigned element);
+void core_store_set_at(unsigned field, void *item, int index, unsigned element, unsigned value);
+
+/* core-ar2 0.28: a byte blob ("bytes": n in the mod's "storage", no "bits")
+ * is copied out of its item's extension record or into it, n bytes from
+ * byte at. Returns the bytes copied: 0 past the blob's end or while a
+ * project loads; a read of an item that keeps no record gives zeros. Not
+ * for an interrupt or the audio path. */
+int core_store_read(unsigned field, void *item, int index, void *buf, unsigned at, unsigned n);
+
+/* core-ar2 0.28 stats, for checks such as store-check (weak imports read 0
+ * on an older core): core_ext_junk, the items the last scan saw naming no
+ * extension record of this layout (garbage, or a paste from another
+ * project); core_ext_bad, the sectors the last load found bad;
+ * core_ext_last, the last load's result (1 records loaded; 2 none: no
+ * extension or another project's stamp; 3 failed; 0 no load yet);
+ * core_ext_hf[3], the handle fields of a sound, a kit and a pattern
+ * (core_store_get(core_ext_hf[k], item, 0) is the record an item names, 0
+ * none), and core_ext_hn[3], the records of each: a handle past it is
+ * junk. All set from the first project load. */
+extern volatile unsigned core_ext_junk, core_ext_bad, core_ext_last, core_ext_hf[3], core_ext_hn[3];
+int core_store_write(unsigned field, void *item, int index, const void *buf, unsigned at, unsigned n);
+
+/* core-ar2 0.29: a cold blob ("cold": true on a project or global byte blob)
+ * goes through core_store_read and core_store_write too, index naming the
+ * global slot; the copy goes to the eMMC and waits for it: call them for a
+ * cold blob only from a task (ev_tick, a mod's own). Stats (weak imports read
+ * 0 on an older core): core_ext_cold_bad, the cold sectors whose footer
+ * failed; core_ext_cold_last, 1 + the last load's cold result, as
+ * core_ext_last. */
+extern volatile unsigned core_ext_cold_bad, core_ext_cold_last;
+
 /* core-ar2 0.8: after a mod's own keys, encoders or settings change a field
  * of the live project, so that a project load asks first (ANY CHANGES WILL
  * BE LOST), as after a stock edit. Any context; the mark is made on the next

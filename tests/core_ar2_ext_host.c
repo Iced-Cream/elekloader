@@ -3,7 +3,7 @@
  * card that starts full of factory bytes and can lose power after any write
  * or tear the write it dies in. tests/test_core_ar2_ext.py builds and runs
  * it: with no argument every scenario, "ok NAME" or "FAIL NAME: why" each;
- * with "geo XSZ1 XSZ2 XSZ3 XGEN1 XGEN2" the layout ext_geo_from gives. */
+ * with "geo XSZ1 XSZG XSZP XSZ3 XGEN1 XGEN2" the layout ext_geo_from gives. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -72,11 +72,11 @@ static void geo(struct ext_geo *g, unsigned snd, unsigned kit, unsigned gsound, 
 {
     unsigned pay, sectors;
     struct ext_geo t;
-    ext_geo_from(&t, snd << 16 | kit, 2 << 16 | 5, 1 << 16 | 2, gsound << 24 | gkit << 16 | 1 << 8 | 1,
+    ext_geo_from(&t, snd << 16 | kit, 2, 5, 1 << 16 | 2, gsound << 24 | gkit << 16 | 1 << 8 | 1,
                  1 << 24 | 1 << 16 | EXT_MAXSEC);
     pay = t.at[XS_TRACK] + EXT_PAY * ((t.count[XS_TRACK] + t.per[XS_TRACK] - 1) / t.per[XS_TRACK]);
     sectors = 1 + pay / EXT_PAY;
-    ext_geo_from(g, snd << 16 | kit, 2 << 16 | 5, 1 << 16 | 2, gsound << 24 | gkit << 16 | 1 << 8 | 1,
+    ext_geo_from(g, snd << 16 | kit, 2, 5, 1 << 16 | 2, gsound << 24 | gkit << 16 | 1 << 8 | 1,
                  1 << 24 | 1 << 16 | sectors);
 }
 
@@ -443,10 +443,16 @@ static void t_copy(void)
     printf("ok %s\n", name);
 }
 
+/* the stored project's copies (a recall restores them) name sound 8 */
+static void stored_8(struct ext *x)
+{
+    ext_keep(x, XS_SOUND, 8);
+}
+
 static void t_handles(void)
 {
     const char *name = "handles: shared ones cloned, held ones given before a save only when none is free, "
-                       "named and foreign ones never";
+                       "named, stored and foreign ones never";
     struct ext_geo g;
     struct ext *x, *y;
     unsigned h, n;
@@ -466,17 +472,38 @@ static void t_handles(void)
     ext_scan_mark(y, XS_SOUND, 7);
     ext_scan_end(y);
     ext_settle(y);
+    y->named = stored_8;
     CHECK(ext_shared(y, XS_SOUND, 5) && !ext_shared(y, XS_SOUND, 4), "shared");
+    /* a copy marks its handle shared at once, and a scan under way keeps the mark; the next scan that sees
+     * it named once clears it */
+    ext_mark_shared(y, XS_SOUND, 4);
+    CHECK(ext_shared(y, XS_SOUND, 4), "marked at the copy");
+    ext_scan_begin(y);
+    ext_mark_shared(y, XS_SOUND, 3);
+    for (h = 1; h <= 5; h++)
+        ext_scan_mark(y, XS_SOUND, h);
+    ext_scan_mark(y, XS_SOUND, 5);
+    ext_scan_mark(y, XS_SOUND, 7);
+    ext_scan_end(y);
+    CHECK(ext_shared(y, XS_SOUND, 3) && !ext_shared(y, XS_SOUND, 4), "a scan keeps a mark made during it");
+    ext_scan_begin(y);
+    for (h = 1; h <= 5; h++)
+        ext_scan_mark(y, XS_SOUND, h);
+    ext_scan_mark(y, XS_SOUND, 5);
+    ext_scan_mark(y, XS_SOUND, 7);
+    ext_scan_end(y);
+    CHECK(!ext_shared(y, XS_SOUND, 3) && ext_shared(y, XS_SOUND, 5), "the next scan clears it");
     CHECK(blank(y, 0) && sget(y, XS_SOUND, 6, 0, 32) == 0 && sget(y, XS_SOUND, 7, 0, 32) == 1007, "settle zeroes what nobody names");
     n = ext_clone(y, XS_SOUND, 5);
     CHECK(n > 10 && sget(y, XS_SOUND, n, 0, 32) == 1005 && sget(y, XS_SOUND, n, 32, 16) == 5, "clone %u", n);
     CHECK(ext_handles(y, XS_SOUND) == 2 * 128 * 12 + 128 + 2 * 12, "sound records %u", ext_handles(y, XS_SOUND));
     while ((h = ext_alloc(y, XS_SOUND)) > 10)
         ;
-    /* the scope is full: the held records nobody names (6, 8, 9, 10) are given again, at defaults */
-    CHECK(h == 6 && y->reused == 4 && sget(y, XS_SOUND, 6, 0, 32) == 0, "first held one given: %u, reused %u", h,
+    /* the scope is full: the held records no live item and no stored copy names (6, 9, 10) are given
+     * again, at defaults; 8, which the stored project names, is not */
+    CHECK(h == 6 && y->reused == 3 && sget(y, XS_SOUND, 6, 0, 32) == 0, "first held one given: %u, reused %u", h,
           y->reused);
-    CHECK(ext_alloc(y, XS_SOUND) == 8 && ext_alloc(y, XS_SOUND) == 9 && ext_alloc(y, XS_SOUND) == 10, "the others");
+    CHECK(ext_alloc(y, XS_SOUND) == 9 && ext_alloc(y, XS_SOUND) == 10, "the others");
     CHECK(ext_alloc(y, XS_SOUND) == 0 && y->dropped == 1, "then none: dropped %u", y->dropped);
     CHECK(sget(y, XS_SOUND, 7, 0, 32) == 1007 && sget(y, XS_SOUND, 5, 0, 32) == 1005, "named ones untouched");
     /* at a save only what the items name stays */
@@ -524,6 +551,122 @@ static void t_fewer_records(void)
     CHECK(sget(y, XS_SOUND, 3, 0, 32) == 333 && sget(y, XS_SOUND, 3224, 0, 32) == 3224 &&
           sget(y, XS_KIT, 258, 0, 16) == 258, "the records the build keeps came along");
     CHECK(ext_rec(y, XS_SOUND, 4000) == 0, "one past them has none");
+    gone(x);
+    gone(y);
+    printf("ok %s\n", name);
+}
+
+static unsigned be(const unsigned char *p, int n)
+{
+    unsigned v = 0;
+    while (n--)
+        v = v << 8 | *p++;
+    return v;
+}
+
+static void tobe(unsigned char *p, unsigned v, int n)
+{
+    while (n--)
+        p[n] = v, v >>= 8;
+}
+
+/* a byte blob (core-ar2 0.28) across a sector's payload: extio.c's
+ * core_ext_blob copies into the record and touches the bytes in runs */
+static void t_blob(void)
+{
+    const char *name = "a byte blob across sector payloads comes back whole";
+    struct ext_geo g;
+    struct ext *x, *y;
+    unsigned char *r;
+    unsigned i, at = EXT_PAY - 100, n = 1000, ok = 1;
+    factory();
+    ext_geo_from(&g, 6 << 16 | 3, 2, 4000, 1 << 16 | 2, 1 << 24 | 1 << 16 | 1 << 8 | 1, 1 << 24 | 1 << 16 | EXT_MAXSEC);
+    x = fresh(&g);
+    r = ext_rec(x, XS_PROJECT, 1);
+    for (i = 0; i < n; i += 64) {
+        unsigned k = n - i < 64 ? n - i : 64, j;
+        for (j = 0; j < k; j++)
+            r[at + i + j] = (unsigned char)(i + j) * 7 + 1;
+        ext_touch(x, r + at + i, k);
+    }
+    CHECK(ext_write_all(x, &io, SLOT, 9, 1) == 0, "written");
+    y = fresh(&g);
+    CHECK(ext_load(y, &io, SLOT, 9, 1) == EXT_LOADED, "loaded");
+    r = ext_rec(y, XS_PROJECT, 1);
+    for (i = 0; i < n; i++)
+        ok &= r[at + i] == (unsigned char)((unsigned char)i * 7 + 1);
+    CHECK(ok, "the blob's bytes come back");
+    gone(y);
+    gone(x);
+    printf("ok %s\n", name);
+}
+
+/* store-check 1.4's junk count: a scan's handles past the layout's records */
+static void t_junk(void)
+{
+    const char *name = "a scan counts the handles that name no record as junk";
+    struct ext_geo g;
+    struct ext *x;
+    factory();
+    geo(&g, 6, 3, 1, 1);
+    x = fresh(&g);
+    ext_scan_begin(x);
+    ext_scan_mark(x, XS_KIT, 1);
+    ext_scan_mark(x, XS_KIT, ext_handles(x, XS_KIT) + 1);
+    ext_scan_mark(x, XS_SOUND, 0xfff);
+    CHECK(x->junk == 0, "not before the scan ends");
+    ext_scan_end(x);
+    CHECK(x->junk == (ext_handles(x, XS_SOUND) < 0xfff ? 2u : 1u), "junk %u", x->junk);
+    ext_scan_begin(x);
+    ext_scan_end(x);
+    CHECK(x->junk == 0, "the next scan counts again");
+    gone(x);
+    printf("ok %s\n", name);
+}
+
+static void t_wide(void)
+{
+    const char *name = "a project record past 64 KiB, and a header of format 1 still loads";
+    struct ext_geo g;
+    struct ext *x, *y;
+    unsigned char old[EXT_SECTOR];
+    unsigned k, pay, sec;
+    factory();
+    ext_geo_from(&g, 6 << 16 | 3, 2, 70000, 1 << 16 | 2, 1 << 24 | 1 << 16 | 1 << 8 | 1, 1 << 24 | 1 << 16 | EXT_MAXSEC);
+    pay = g.at[XS_TRACK] + EXT_PAY * ((g.count[XS_TRACK] + g.per[XS_TRACK] - 1) / g.per[XS_TRACK]);
+    sec = 1 + pay / EXT_PAY;
+    ext_geo_from(&g, 6 << 16 | 3, 2, 70000, 1 << 16 | 2, 1 << 24 | 1 << 16 | 1 << 8 | 1, 1 << 24 | 1 << 16 | sec);
+    CHECK(g.sectors == sec && g.rec[XS_PROJECT] == 70000 && g.span[XS_PROJECT] == (70000 + EXT_PAY - 1) / EXT_PAY,
+          "geometry %u", g.rec[XS_PROJECT]);
+    x = fresh(&g);
+    sput(x, XS_PROJECT, 1, 8 * 69996, 32, 0x12345678);
+    sput(x, XS_PROJECT, 1, 8 * 65536, 16, 0xbeef);
+    CHECK(ext_write_all(x, &io, SLOT, 9, 1) == 0, "written");
+    y = fresh(&g);
+    CHECK(ext_load(y, &io, SLOT, 9, 1) == EXT_LOADED, "loaded");
+    CHECK(sget(y, XS_PROJECT, 1, 8 * 69996, 32) == 0x12345678 && sget(y, XS_PROJECT, 1, 8 * 65536, 16) == 0xbeef,
+          "fields past bit 65536 come back");
+    gone(y);
+    gone(x);
+    /* the same layout under a format 1 header (16-bit record sizes): a small one */
+    factory();
+    geo(&g, 6, 3, 1, 1);
+    x = fresh(&g);
+    sput(x, XS_SOUND, 3, 0, 32, 333);
+    CHECK(ext_write_all(x, &io, SLOT, 9, 1) == 0, "written");
+    memcpy(old, card[SLOT], EXT_SECTOR);
+    CHECK(be(old + 4, 2) == 2, "format 2 written");
+    tobe(old + 4, 1, 2);
+    memset(old + 24, 0, 480);
+    for (k = 0; k < XS_N; k++) {
+        tobe(old + 24 + 8 * k, be(card[SLOT] + 24 + 12 * k, 4), 2);
+        tobe(old + 26 + 8 * k, be(card[SLOT] + 28 + 12 * k, 2), 2);
+        tobe(old + 28 + 8 * k, be(card[SLOT] + 32 + 12 * k, 4), 4);
+    }
+    tobe(old + 508, ext_crc32(old, 508), 4);
+    memcpy(card[SLOT], old, EXT_SECTOR);
+    y = fresh(&g);
+    CHECK(ext_load(y, &io, SLOT, 9, 1) == EXT_LOADED && sget(y, XS_SOUND, 3, 0, 32) == 333, "format 1 loads");
     gone(x);
     gone(y);
     printf("ok %s\n", name);
@@ -593,10 +736,10 @@ static void t_big_records(void)
     unsigned h, sec, pay;
     factory();
     /* kits 1000 bytes: two sectors each */
-    ext_geo_from(&g, 6 << 16 | 1000, 2 << 16 | 5, 1 << 16 | 2, 1 << 24 | 1 << 16 | 1 << 8 | 1, 1 << 24 | 1 << 16 | EXT_MAXSEC);
+    ext_geo_from(&g, 6 << 16 | 1000, 2, 5, 1 << 16 | 2, 1 << 24 | 1 << 16 | 1 << 8 | 1, 1 << 24 | 1 << 16 | EXT_MAXSEC);
     pay = g.at[XS_TRACK] + EXT_PAY * ((g.count[XS_TRACK] + g.per[XS_TRACK] - 1) / g.per[XS_TRACK]);
     sec = 1 + pay / EXT_PAY;
-    ext_geo_from(&g, 6 << 16 | 1000, 2 << 16 | 5, 1 << 16 | 2, 1 << 24 | 1 << 16 | 1 << 8 | 1, 1 << 24 | 1 << 16 | sec);
+    ext_geo_from(&g, 6 << 16 | 1000, 2, 5, 1 << 16 | 2, 1 << 24 | 1 << 16 | 1 << 8 | 1, 1 << 24 | 1 << 16 | sec);
     CHECK(g.sectors == sec && g.span[XS_KIT] == 2 && g.per[XS_KIT] == 0, "geometry");
     x = fresh(&g);
     for (h = 1; h <= NKIT; h++) {
@@ -625,11 +768,11 @@ static void t_crc(void)
 
 int main(int argc, char **argv)
 {
-    if (argc == 7 && !strcmp(argv[1], "geo")) {
+    if (argc == 8 && !strcmp(argv[1], "geo")) {
         struct ext_geo g;
         unsigned k;
         ext_geo_from(&g, strtoul(argv[2], 0, 0), strtoul(argv[3], 0, 0), strtoul(argv[4], 0, 0),
-                     strtoul(argv[5], 0, 0), strtoul(argv[6], 0, 0));
+                     strtoul(argv[5], 0, 0), strtoul(argv[6], 0, 0), strtoul(argv[7], 0, 0));
         for (k = 0; k < XS_N; k++)
             printf("%u %u %u\n", g.rec[k], g.count[k], g.at[k]);
         printf("%u\n", g.sectors);
@@ -650,5 +793,8 @@ int main(int argc, char **argv)
     t_copy();
     t_patterns();
     t_big_records();
+    t_wide();
+    t_blob();
+    t_junk();
     return fails != 0;
 }

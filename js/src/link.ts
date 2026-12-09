@@ -159,7 +159,10 @@ export class Mod2 implements AnyMod {
   inits: Map<string, number>
   offsets: Map<string, number>
   handles: string[]
-  inline: string[] = []
+  inline = new Map<string, store.Where>()
+  counts = new Map<string, number>()
+  blobs = new Map<string, number>()
+  cold: string[] = []
   regions: Region[]
   names: string[]
   needsCore: string | null
@@ -333,6 +336,9 @@ export class Mod2 implements AnyMod {
       this.offsets = store.parseOffsets(doc)
       this.handles = store.parseHandles(doc)
       this.inline = store.parseInline(doc)
+      this.counts = store.parseCounts(doc)
+      this.blobs = store.parseBlobs(doc)
+      this.cold = store.parseCold(doc)
     } catch (e) {
       if (e instanceof ModError) throw new ModError(`${name}: ${e.message}`)
       throw e
@@ -759,7 +765,7 @@ export function check(mods: Mod2[], image: Uint8Array): string[] {
   if (tables.has(store.IDS_TABLE)) {
     for (const x of [...store.GEN_SYMS, store.LOCK_DST, store.FX_LOCK_DST]) fields.set(x, null)
     // core-ar2 0.28: the extension's RAM, sizes, generations, handles and stamp (0 where none)
-    for (const x of [store.EXT_SYM, ...store.EXT_GEO_SYMS, ...Object.values(store.EXT_HANDLES), ...store.EXT_STAMP.map(([nm]) => nm)])
+    for (const x of [store.EXT_SYM, ...store.EXT_GEO_SYMS, ...store.COLD_GEO_SYMS, ...Object.values(store.EXT_HANDLES), ...store.EXT_STAMP.map(([nm]) => nm)])
       fields.set(x, null)
   }
   for (const m of mods) {
@@ -1054,16 +1060,24 @@ export function link(mods: Mod2[], image: Uint8Array, lock: store.Lock | null = 
 
   // mod storage: the fields' places from the lockfile, as symbols and the IDs' table
   const keeps = core.imports.includes(store.GEN_SYMS[0])
-  // core-ar2 0.28: a core that imports __ext_ram keeps each field in its item's extension record unless the field is
-  // declared "inline"
+  // core-ar2 0.28: a core that imports __ext_ram keeps a field in its item's spare bits or its extension record:
+  // "inline" true, false, or "prefer" (the default; store.place)
   const ext = keeps && core.imports.includes(store.EXT_SYM) && store.extSpec(dev.key, core.version) !== null
-  const inline = new Set(order.flatMap(m => m.inline.map(sym => m.id + '\0' + sym)))
-  if (inline.size && !ext) {
-    const users = [...new Set([...inline].map(k => k.split('\0')[0]))].sort(cmp)
-    throw new ModError(`${users.join(', ')} declare${users.length === 1 ? 's' : ''} inline storage fields, which ${core.label()} does not keep (no extension storage)`)
+  const where = new Map(order.flatMap(m => [...m.inline].map(([sym, w]) => [m.id + '\0' + sym, w] as [string, store.Where])))
+  const counts = order.flatMap(m => [...m.counts].map(([sym, n]) => [m.id, sym, n] as [string, string, number]))
+  const blobs = order.flatMap(m => [...m.blobs].map(([sym, n]) => [m.id, sym, n] as [string, string, number]))
+  for (const [mid, sym] of [...counts, ...blobs]) where.set(mid + '\0' + sym, false)   // arrays and blobs live in the extension
+  const cold = order.flatMap(m => m.cold.map(sym => [m.id, sym] as [string, string]))
+  if (cold.length && (!core.imports.includes(store.COLD_GEO_SYMS[0]) || store.coldSpec(dev.key, core.version) === null)) {
+    const users = [...new Set(cold.map(k => k[0]))].sort(cmp)
+    throw new ModError(`${users.join(', ')} declare${users.length === 1 ? 's' : ''} cold blobs ("cold": true), which ${core.label()} does not keep (core-ar2 0.29 does)`)
   }
-  const decls: store.Decl[] = order.flatMap(m => m.storage.map(([sym, scope, bits]) =>
-    [m.id, sym, ext ? store.extScope(scope, inline.has(m.id + '\0' + sym)) : scope, bits] as store.Decl))
+  for (const [w, what] of [[true, 'inline'], [false, 'extension']] as const) {
+    const users = [...new Set([...where].filter(([, v]) => v === w).map(([k]) => k.split('\0')[0]))].sort(cmp)
+    if (users.length && !ext)
+      throw new ModError(`${users.join(', ')} declare${users.length === 1 ? 's' : ''} ${what} storage fields, which ${core.label()} does not keep (no extension storage)`)
+  }
+  let decls: store.Decl[] = order.flatMap(m => m.storage.map(([sym, scope, bits]) => [m.id, sym, scope, bits] as store.Decl))
   let newLock: store.Lock | null = null, storeNotes: string[] = [], storeSyms = new Map<string, number>()
   if (decls.length && !keeps) {
     const users = [...new Set(decls.map(d => d[0]))].sort(cmp)
@@ -1089,15 +1103,6 @@ export function link(mods: Mod2[], image: Uint8Array, lock: store.Lock | null = 
       if (lfos.some(k => scopeOf.get(k[0] + '\0' + k[1]) === scope) && core.imports.includes(dst) && bits)
         // the core keeps a code as an LFO destination: the sound's LFO, the FX LFO
         decls.push([core.id, dst, scope, bits])
-    if (ext) {
-      // the core's own inline fields: a handle in each item whose scope has extension fields, and the project's stamp
-      // once any scope has one
-      const xs = new Set(decls.map(d => d[2]).filter(sc => store.XSCOPES.includes(sc)))
-      for (const [scope, sym] of Object.entries(store.EXT_HANDLES).sort((a, b) => cmp(a[0], b[0])))
-        if ([...xs].some(x => store.EXT_HANDLE_OF[x] === scope))
-          decls.push([core.id, sym, scope, store.extSpec(dev.key)!.handleBits[scope]])
-      if (xs.size) for (const [sym, bits] of store.EXT_STAMP) decls.push([core.id, sym, 'project', bits])
-    }
     const ccs = order.flatMap(m => m.ccs.map(sym => [m.id, sym] as [string, string]))
     if (ccs.length && !tables.has(store.CCS_TABLE)) {
       const users = [...new Set(ccs.map(k => k[0]))].sort(cmp)
@@ -1113,20 +1118,26 @@ export function link(mods: Mod2[], image: Uint8Array, lock: store.Lock | null = 
       const users = [...new Set(handles.map(k => k[0]))].sort(cmp)
       throw new ModError(`${users.join(', ')} mark${users.length === 1 ? 's' : ''} storage fields as handles, which ${core.label()} does not keep (no table ${store.HANDLES_TABLE})`)
     }
-    const pins = order.flatMap(m => [...m.offsets].map(([sym, v]) => [m.id, sym, v] as [string, string, number]))
-    // the core's own extension fields sit on fixed bits: each handle at its scope's bit 0, the stamp at the project's
-    // bits 0..63, so another mod's fields never move them
-    for (const d of decls) if (d[0] === core.id && Object.hasOwn(store.EXT_PINS, d[1])) pins.push([core.id, d[1], store.EXT_PINS[d[1]]])
+    let pins = order.flatMap(m => [...m.offsets].map(([sym, v]) => [m.id, sym, v] as [string, string, number]))
+    let placeNotes: string[] = []
+    if (ext) {                                   // each field inline or in its extension record (store.place)
+      ;[decls, placeNotes] = store.place(lock, decls, where, dev.key, core.id, core.version,
+        { locks, ccs, inits, cvs, drive, pins, moves: tables.has(store.MOVES_TABLE), counts, blobs, cold })
+      pins = store.extPins(decls, pins, core.id)
+    }
     ;[newLock, storeNotes] = store.allocate(lock, decls, dev.key, core.version, locks, ccs, inits, cvs, drive, pins,
-      tables.has(store.MOVES_TABLE))
+      tables.has(store.MOVES_TABLE), counts, blobs)
+    storeNotes = [...placeNotes, ...storeNotes]
+    if (store.fieldEntries(newLock).length && !tables.has(store.FIELDS_TABLE))
+      throw new ModError(`the mods' extension fields need ${Math.max(...newLock.fields.map(f => f.offset + f.bits))} bits of a record, past what ${core.label()} keeps (no table ${store.FIELDS_TABLE})`)
     let ids: Uint8Array[]
     ;[storeSyms, ids] = store.symbols(newLock, dev.key)
     if (!storeSyms.has(store.LOCK_DST)) storeSyms.set(store.LOCK_DST, 0)    // not placed: no LFO field
     if (!storeSyms.has(store.FX_LOCK_DST)) storeSyms.set(store.FX_LOCK_DST, 0)
     if (ext)                                 // no extension field: no handle, no stamp, no RAM
-      for (const nm of [...Object.values(store.EXT_HANDLES), ...store.EXT_STAMP.map(([n]) => n), ...store.EXT_GEO_SYMS])
+      for (const nm of [...Object.values(store.EXT_HANDLES), ...store.EXT_STAMP.map(([n]) => n), ...store.EXT_GEO_SYMS, ...store.COLD_GEO_SYMS])
         if (!storeSyms.has(nm)) storeSyms.set(nm, 0)
-    for (const [table, made] of [[store.CODES_TABLE, (l: store.Lock) => store.codeEntries(l, lfos, rough, routes)], [store.CCS_TABLE, store.ccEntries], [store.INITS_TABLE, store.initEntries], [store.HANDLES_TABLE, (l: store.Lock) => store.handleEntries(l, handles)], [store.MOVES_TABLE, store.moveEntries]] as const)
+    for (const [table, made] of [[store.CODES_TABLE, (l: store.Lock) => store.codeEntries(l, lfos, rough, routes)], [store.CCS_TABLE, store.ccEntries], [store.INITS_TABLE, store.initEntries], [store.HANDLES_TABLE, (l: store.Lock) => store.handleEntries(l, handles)], [store.MOVES_TABLE, store.moveEntries], [store.FIELDS_TABLE, store.fieldEntries]] as const)
       if (tables.has(table))
         made(newLock).forEach((data, i) => entries.get(table)!.push([-1, '', i, core, { to: table, order: -1, data, relocs: [], claims: [], i, linker: true }]))
     const taken = new Set(order.flatMap(m => m.exports))
