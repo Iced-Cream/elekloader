@@ -496,7 +496,7 @@ void core_ext_new(void)
     follow();
     scan_all();
     clip_rehome();
-    ext_write_all(&X, &io, work_sector(), cur_id, cur_count);
+    ext_restage(&X, &io, work_sector(), cur_id, cur_count);   /* drained by the UI ticks */
     unlock();
 }
 
@@ -573,7 +573,7 @@ void core_ext_finish(int boot, int slot)
     follow();
     log_replay(1);                       /* fields the load wrote (ev_store_adopt), after its conversions */
     if (r != EXT_FAILED)
-        ext_write_all(&X, &io, work_sector(), id, count);
+        ext_restage(&X, &io, work_sector(), id, count);   /* drained by the UI ticks, header last */
     unlock();
 }
 
@@ -999,28 +999,25 @@ int core_ext_blob(unsigned field, void *item, int index, unsigned char *buf, uns
     e = core_ext_fields + 3 * (field & 0xffff);
     if ((e[0] >> 24 & 15) != 2 || at >= e[2] || n > e[2] - at)
         return 0;
-    sr = irq_mask();
-    r = loading ? 0 : record(e[0] >> 28, item, index, write);
-    irq_restore(sr);
-    if (!r) {
-        if (!write)
-            for (i = 0; i < n; i++)
-                buf[i] = 0;
-        return write ? 0 : (int)n;
-    }
-    p = r + (e[1] >> 3) + at;
     for (i = 0; i < n; i += k) {
         k = n - i < BLOB_RUN ? n - i : BLOB_RUN;
         sr = irq_mask();
-        if (loading) {                   /* a load began between runs: its records are not ours */
+        /* the record again each run: a copy between runs may have shared it */
+        r = loading ? 0 : record(e[0] >> 28, item, index, write);
+        if (!r) {
             irq_restore(sr);
-            return (int)i;
+            if (loading || write)
+                return (int)i;
+            for (; i < n; i++)           /* no record: the blob reads its default */
+                buf[i] = 0;
+            return (int)n;
         }
+        p = r + (e[1] >> 3) + at + i;
         if (write) {
-            copy_bytes(p + i, buf + i, k);
-            ext_touch(&X, p + i, k);
+            copy_bytes(p, buf + i, k);
+            ext_touch(&X, p, k);
         } else
-            copy_bytes(buf + i, p + i, k);
+            copy_bytes(buf + i, p, k);
         irq_restore(sr);
     }
     return (int)n;
