@@ -112,7 +112,7 @@ export type Code = { mod: string; sym: string; code: number; kind?: string }
 export type Cc = { mod: string; sym: string; cc: number }
 export type Decl = [string, string, string, number]          // mod id, sym, scope, bits
 
-type Ext = { from: string; tracks: number; room: Record<string, number>; handleBits: Record<string, number>; records: Record<string, number> }
+type Ext = { from: string; tracks: number; kitSounds: number; room: Record<string, number>; handleBits: Record<string, number>; records: Record<string, number> }
 type Spec = { fixed: Record<string, number>; coreFixed: [string, Record<string, number>][]; live: Record<string, number>; store: number; items: Record<string, number>; split: { track: number; pattern: number }; ccs?: number[]; lockDst?: number; fxLockDst?: number; fxCcsTaken?: number[]; codes?: [number, number]; kinds?: string[]; noLfo?: boolean; ext?: Ext }
 const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => a + i)
 const DEVICES: Record<string, Spec> = {
@@ -135,7 +135,7 @@ const DEVICES: Record<string, Spec> = {
     // offset is a wide one, FIELDS_TABLE). The handle's width per scope that has one: 2**bits - 1
     // records
     ext: {
-      from: '0.28', tracks: 13,
+      from: '0.28', tracks: 13, kitSounds: 12,
       room: { xsound: X_ROOM, xkit: X_ROOM, xglobal: X_ROOM, xtrack: X_ROOM, xpattern: X_ROOM, xproject: X_ROOM },
       handleBits: { sound: 12, kit: 9, pattern: 8 },
       // the records each keeps: as many as a project's items can name at once (store.py's 'records')
@@ -161,11 +161,13 @@ const DEVICES: Record<string, Spec> = {
     // of the pool, the CCs the FX (12..14, 28..31) or CV (12..15) tables map: a kit field gets none of them
     fxCcsTaken: [12, 13, 14, 15, 28, 29, 30, 31],
     // core-a4mk2 0.14: the extension, core-ar2's (ext.c built with 6 tracks a pattern and an 11-bit sound handle: the
-    // sound keeps 32 inline bits), each project slot's at 20000000 + n x 2 MiB
+    // sound keeps 32 inline bits), each project slot's at 20000000 + n x 2 MiB; the scopes share it as on the Rytm,
+    // and keep the records a project's items name at once: 4 sounds a kit
     ext: {
-      from: '0.14', tracks: 6,
-      room: { xsound: 126 * 8, xkit: 1008 * 8, xglobal: 64 * 8, xtrack: 100 * 8, xpattern: 1008 * 8, xproject: 8064 * 8 },
+      from: '0.14', tracks: 6, kitSounds: 4,
+      room: { xsound: X_ROOM, xkit: X_ROOM, xglobal: X_ROOM, xtrack: X_ROOM, xpattern: X_ROOM, xproject: X_ROOM },
       handleBits: { sound: 11, kit: 9, pattern: 8 },
+      records: { sound: 2 * 128 * 4 + 128 + 2 * 4, kit: 2 * 128 + 2, pattern: 1 + 128 + 2 },
     },
   },
 }
@@ -1562,7 +1564,7 @@ export function extGeometry(lock: { generation?: Record<string, number>; next: R
   const sectors = 1 + p / EXT_PAYLOAD
   if (sectors > EXT_SECTORS)
     throw new ModError(`the mods' extension fields need ${sectors} sectors of a project's extension; it has ${EXT_SECTORS}`)
-  const clip = Math.max(rec.sound, rec.kit + 12 * rec.sound, rec.pattern + x.tracks * rec.track)
+  const clip = Math.max(rec.sound, rec.kit + x.kitSounds * rec.sound, rec.pattern + x.tracks * rec.track)
   return { size, count, at, record: rec, sectors, clip, ram: 512 * sectors + ((clip + 15) & ~15) }
 }
 

@@ -331,7 +331,7 @@ DEVICES = {
         # project's items can name at once (mods/core-ar2/extio.c's scan): a sound in each of the 2 kit sets'
         # 128 kits' 12 tracks, the 128 pool sounds and a kit's 12 in each of the copy and the undo; the 2 kit
         # sets' kits and the copy's and undo's; the working pattern, the 128 and the copy's and undo's
-        'ext': {'from': '0.28', 'tracks': 13,
+        'ext': {'from': '0.28', 'tracks': 13, 'kit_sounds': 12,
                 'room': {s: (EXT_SECTORS - 1) * EXT_PAYLOAD * 8 for s in ('xsound', 'xkit', 'xglobal', 'xtrack',
                                                                           'xpattern', 'xproject')},
                 'handle_bits': {'sound': 12, 'kit': 9, 'pattern': 8},
@@ -355,11 +355,13 @@ DEVICES = {
         # of the pool, the CCs the FX (12..14, 28..31) or CV (12..15) tables map: a kit field gets none of them
         'fx_ccs_taken': (12, 13, 14, 15, 28, 29, 30, 31),
         # core-a4mk2 0.14: the extension, core-ar2's (ext.c built with 6 tracks a pattern and an 11-bit sound
-        # handle: the sound keeps 32 inline bits), each project slot's at 20000000 + n x 2 MiB
-        'ext': {'from': '0.14', 'tracks': 6,
-                'room': {'xsound': 126 * 8, 'xkit': 1008 * 8, 'xglobal': 64 * 8, 'xtrack': 100 * 8,
-                         'xpattern': 1008 * 8, 'xproject': 8064 * 8},
-                'handle_bits': {'sound': 11, 'kit': 9, 'pattern': 8}},
+        # handle: the sound keeps 32 inline bits), each project slot's at 20000000 + n x 2 MiB; the scopes share
+        # it as on the Rytm, and keep the records a project's items name at once: 4 sounds a kit
+        'ext': {'from': '0.14', 'tracks': 6, 'kit_sounds': 4,
+                'room': {s: (EXT_SECTORS - 1) * EXT_PAYLOAD * 8 for s in ('xsound', 'xkit', 'xglobal', 'xtrack',
+                                                                          'xpattern', 'xproject')},
+                'handle_bits': {'sound': 11, 'kit': 9, 'pattern': 8},
+                'records': {'sound': 2 * 128 * 4 + 128 + 2 * 4, 'kit': 2 * 128 + 2, 'pattern': 1 + 128 + 2}},
     },
 }
 
@@ -1841,7 +1843,7 @@ def ext_geometry(lock, dev_key):
     """The extension a lockfile's fields need (core-ar2 0.28), or None where it has none: {'size': {xscope:
     bytes of an item's record part}, 'count': {scope: records}, 'at': {scope: first payload byte}, 'record':
     {scope: bytes a record}, 'sectors': the header sector and the payload's, 'clip': bytes the core keeps the
-    clipboard's records in across a load (its largest item: a sound, a kit and its 12 sounds, or a pattern and its
+    clipboard's records in across a load (its largest item: a sound, a kit and its sounds, or a pattern and its
     tracks), 'ram': the sectors' bytes and then clip's, rounded to 16}. The payload runs
     over each sector's first EXT_PAYLOAD bytes from sector 1: the project's record, the 4 global slots', the
     sounds', the kits', the patterns' and their tracks' (the device's tracks a pattern, under the pattern's
@@ -1870,7 +1872,7 @@ def ext_geometry(lock, dev_key):
     if sectors > EXT_SECTORS:
         raise ModError('the mods\' extension fields need %d sectors of a project\'s extension; it has %d'
                        % (sectors, EXT_SECTORS))
-    clip = max(rec['sound'], rec['kit'] + 12 * rec['sound'], rec['pattern'] + x['tracks'] * rec['track'])
+    clip = max(rec['sound'], rec['kit'] + x['kit_sounds'] * rec['sound'], rec['pattern'] + x['tracks'] * rec['track'])
     return {'size': size, 'count': count, 'at': at, 'record': rec, 'sectors': sectors, 'clip': clip,
             'ram': 512 * sectors + (clip + 15 & ~15)}
 

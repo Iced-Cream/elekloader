@@ -1997,8 +1997,8 @@ repacks the scope (its generation goes up). A field whose `offset` changes
 moves there, and its data is dropped. +Drive mods can't pin fields: the
 Drive Loader places them itself, and refuses `offset` as a format error.
 
-**Extension storage (core-ar2 0.28).** With core-ar2 0.28 a field goes in its
-item's spare bits while they have room, else in its item's record in the
+**Extension storage (core-ar2 0.28, core-a4mk2 0.14).** With core-ar2 0.28
+or core-a4mk2 0.14 a field goes in its item's spare bits while they have room, else in its item's record in the
 project's extension, raw eMMC beside the project's slot that the stock OS
 never touches. The scopes share its 2 MiB: each
 scope's record is as long as its fields, a scope with no extension fields takes
@@ -2008,10 +2008,10 @@ times the scope's records:
 
 | scope | records |
 |---|---|
-| `sound` | 3224: 12 in each kit of the two kit sets (edited and saved), the 128 pool sounds, and a kit's 12 in each of the copy and undo |
+| `sound` | 3224: 12 in each kit of the two kit sets (edited and saved), the 128 pool sounds, and a kit's 12 in each of the copy and undo (Analog Four MKII: 1160, 4 a kit) |
 | `kit` | 258: the two kit sets', the copy's and undo's |
 | `global` | the 4 slots |
-| `track` | 13 under each pattern's handle |
+| `track` | 13 (Analog Four MKII: 6) under each pattern's handle |
 | `pattern` | 131: the working pattern, the 128, the copy's and undo's |
 | `project` | 1 |
 

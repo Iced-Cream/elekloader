@@ -533,7 +533,7 @@ static void t_handles(void)
     CHECK(blank(y, 0) && sget(y, XS_SOUND, 6, 0, 32) == 0 && sget(y, XS_SOUND, 7, 0, 32) == 1007, "settle zeroes what nobody names");
     n = ext_clone(y, XS_SOUND, 5);
     CHECK(n > 10 && sget(y, XS_SOUND, n, 0, 32) == 1005 && sget(y, XS_SOUND, n, 32, 16) == 5, "clone %u", n);
-    CHECK(ext_handles(y, XS_SOUND) == 2 * 128 * 12 + 128 + 2 * 12, "sound records %u", ext_handles(y, XS_SOUND));
+    CHECK(ext_handles(y, XS_SOUND) == NSOUND, "sound records %u", ext_handles(y, XS_SOUND));
     while ((h = ext_alloc(y, XS_SOUND)) > 10)
         ;
     /* the scope is full: the held records no live item and no stored copy names (6, 9, 10) are given
