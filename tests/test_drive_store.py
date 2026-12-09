@@ -306,3 +306,13 @@ if __name__ == '__main__':
             fn()
             n += 1
     print('%d tests passed' % n)
+
+
+def test_step_scope_fields_are_refused():
+    """core-a4mk2 0.15's step scope is a flashed build's only (js/test/drivestore.test.ts)."""
+    try:
+        ds.Want([{'id': 'm', 'storage': [{'sym': 's', 'scope': 'step', 'bits': 4}]}])
+    except ModError as e:
+        assert str(e) == "m: storage field 's': +Drive storage keeps no step-scope fields (\"scope\": \"step\")", e
+    else:
+        raise AssertionError('step')

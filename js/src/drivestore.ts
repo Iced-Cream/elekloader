@@ -178,8 +178,11 @@ export class Want {
     this.mods = sorted.map(m => m.id)
     for (const m of sorted) {
       const mid = m.id as string
-      for (const sym of store.expandScenes(m)[1].keys())   // core-ar2 0.28's scene and perf scopes: a flashed build's only
+      for (const [sym, per] of store.expandScenes(m)[1]) {   // scene, perf and step scopes: a flashed build's only
+        if (per === 'step')                     // core-a4mk2 0.15
+          throw new ModError(`${mid}: storage field ${repr(sym)}: +Drive storage keeps no step-scope fields ("scope": "step")`)
         throw new ModError(`${mid}: storage field ${repr(sym)}: +Drive storage keeps no scene- or perf-scope fields ("scope": "scene" or "perf")`)
+      }
       for (const [sym, scope, bits] of store.parseDecls(m)) this.decls.push([mid, sym, scope, bits])
       for (const s of store.parseLocks(m)) this.locks.add(K(mid, s))
       for (const s of store.parseCcs(m)) this.ccs.add(K(mid, s))

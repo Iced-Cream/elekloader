@@ -242,7 +242,10 @@ class Want:
         self.lfos, self.rough, self.routes, self.handles, self.cvs = set(), set(), set(), set(), set()
         for m in sorted(mods, key=lambda m: _b(m['id'])):
             mid = m['id']
-            for sym in store.expand_scenes(m)[1]:   # core-ar2 0.28's scene and perf scopes: a flashed build's only
+            for sym, per in store.expand_scenes(m)[1].items():   # scene, perf and step scopes: a flashed build's only
+                if per == 'step':                   # core-a4mk2 0.15
+                    raise ModError('%s: storage field %r: +Drive storage keeps no step-scope fields ("scope": "step")'
+                                   % (mid, sym))
                 raise ModError('%s: storage field %r: +Drive storage keeps no scene- or perf-scope fields '
                                '("scope": "scene" or "perf")' % (mid, sym))
             for sym, scope, bits in store.parse_decls(m):
