@@ -1129,7 +1129,7 @@ def test_a_loader_that_stages_at_the_top_says_so_in_the_descriptor():
     but within the area passes; one over the area is too big."""
     with Bench('analog-rytm-mk2') as B:
         out, b = built(B, 'top')
-        assert b.d['abi'] == desc.ABI == (1, 3) and b.d['flags'] == desc.F_STAGE_TOP and b.stage_top
+        assert b.d['abi'] == desc.ABI == (1, 4) and b.d['flags'] == desc.F_STAGE_TOP and b.stage_top
         assert 'files staged at the area\'s top' in desc.dump(b.d)
         _o, plain = built(B)
         assert plain.d['flags'] == 0 and not plain.stage_top

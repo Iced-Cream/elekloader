@@ -496,7 +496,8 @@ test('extension fields (core-ar2 0.28): each field in its item\'s extension unle
     // mod's extension fields find them)
     assert.equal(plain.store!.elekloader_store, 1)
     assert.deepEqual(plain.store!.fields.map(f => f.sym), ['core_xh_sound', 'st_i', 'core_xh_kit', 'core_xh_pattern', 'core_x_id', 'core_x_count'])
-    assert.equal(plain.layout.bss[1], plain.layout.bss[0] + 8)
+    // and the extension's place all the same, at size 0, where the Drive Loader grows it
+    assert.equal(plain.layout.bss[1], (plain.layout.bss[0] + 8 + 15) & ~15)
   } finally {
     ar.releases.splice(ar.releases.indexOf(rel), 1)
   }
