@@ -455,7 +455,7 @@ Bits can't be kept so, as the loader reads the used bits as one mark: a build th
 loader repacks at its next boot.
 
 **/mods/.store** (format 1, big-endian, records 4-aligned; format 2 or 3 on
-the A4), rewritten only when its bytes change; a missing, short or bad file
+the A4, 4 or 5 on the Rytm), rewritten only when its bytes change; a missing, short or bad file
 (magic, format, size, CRC) reads as none, a fresh placement:
 
 | offset | |
@@ -483,6 +483,53 @@ Format 4 (the Rytm with +Drive knob ids, drive-loader-ar2 0.8; written only
 when there are any) is format 1 with the same runs after the CC records. A
 loader before 0.8 reads a format 4 file as none: going back to one after a
 boot that gave knob ids places +Drive storage afresh.
+
+Format 5 (the Rytm with extension storage, drive-loader-ar2 0.18 and
+core-ar2 0.28; written once a field is in an extension scope or an
+extension generation moved) is format 4 with: the six extension scopes'
+records (`xsound` ... `xproject`, as the six above) after the six scopes',
+and field records of 20 bytes: u8 scope (1..12), u8 bits, u8 kind (0 field,
+1 array, 2 blob), u8 0, u32 offset, u32 init, u32 the array's count or the
+blob's bytes (0 for a field), u8 and u8 the names' lengths, u16 0, the names.
+The knob runs are always there. The layout ID adds `X` and the six
+extension generations once an extension field exists or an extension
+generation moved, and an extension field's record in it is 16 bytes (the
+scope, bits and kind bytes, u8 0, u32 offset, u32 init, u32 count or bytes).
+A loader before 0.18 reads a format 5 file as none.
+
+### Extension storage on the +Drive
+
+With core-ar2 0.28 a +Drive mod's field goes where it would go flashed
+(FORMAT.md, "Mod storage"; decided 2026-12-09): `"inline": true` in its
+item's spare bits (refused without room there), `false` in its item's
+extension record, and `"prefer"` (the default) in the spare bits while they
+have room, else the extension. An array (`"count"`) or a blob (`"bytes"`) is
+always the extension's. Nothing in a mod's JSON is particular to the +Drive.
+
+The build keeps extension storage for the +Drive when its descriptor has
+the extension record (ABI 1.4), the core exports `core_ext_layout`, and the
+table `core_ext_fields` is there; else every field is inline, and an array,
+a blob or `"inline": false` is a `store` refusal (`extension`). The
+allocator places the extension fields as the linker does: each extension
+scope from its used bits, a field kept while its mod declares it alike, a
+parked one keeping its place, a scope repacked (new generation) when it runs
+out. A field that is not one plain field of at most 32 bits in an extension
+scope (an array, a blob, a wider one) takes an entry in `core_ext_fields`
+after the flashed build's, parked ones too; past the table's spare entries
+the oldest parked ones are dropped, with a note, and a live set that still
+doesn't fit is refused (`core_ext_fields`). A set needing more than a
+project's sectors (4096) is refused (`extension NEED 4096`).
+
+At boot the loader writes the six layout words into `core_ext_layout` and the
+entries into `core_ext_fields`; core's `core_boot_drive` sets the extension up
+again under that layout before the boot's project load reads it
+(`core_ext_relayout`). The records stay at `__ext_ram`, last in the flashed
+build's .bss: the loader grows them in place, up into the +Drive area
+(decided 2026-12-09), zeroing the part past the flashed layout's bytes. The
+mods' code then starts past the grown RAM, on a 4 KB step, so a set that no
+longer fits refuses its last mod in id order (`room`), as any set past the
+area does. A parked extension field keeps its RAM until FORGET DATA or a
+repack.
 
 `js/tools/drivestore_vectors.py` writes the runs in
 `js/test/drivestore-vectors.json` and, for the A4,
