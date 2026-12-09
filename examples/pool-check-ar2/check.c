@@ -5,6 +5,7 @@
  * page's build list shows its star. */
 #include <stdint.h>
 #include "analog-rytm-mk2/smpl.h"
+#include "analog-rytm-mk2/store.h"
 
 SMPL_MACHINES;
 
@@ -15,4 +16,4 @@ SMPL_MACHINES;
 const struct smpl_machine pc_machine =
     {SMPL_MACHINE(0), "POOL CHK", "POOL", 0xff, SMPL_FREE, SMPL_WAVEFORM, 0, 0, KNOBS, 0};
 
-uint32_t pc_value;          /* the stored field (sound scope, 8 bits); never written */
+STORE_FIELD(pc_value);      /* the stored field (sound scope, 8 bits); never read or written */
