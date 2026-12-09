@@ -97,6 +97,7 @@ NO_FIELDS = ('sites', 'collections', 'copied', 'storage', 'sharc')   # pass 1 re
 STORE_TABLES = (mstore.IDS_TABLE, mstore.CODES_TABLE, mstore.CCS_TABLE, mstore.INITS_TABLE, mstore.HANDLES_TABLE)
 STORE_GENS = 'core_store_gens'
 EXT_LAYOUT = 'core_ext_layout'  # core-ar2 0.28: the extension's six layout words
+EXT_COLD = 'core_ext_cold'      # core-ar2 0.29: the cold layout's two words
 MAX_FIELDS = 512                # dstore.h DS_MAX_FIELDS: the fields of every file pass 1 reads
 FIELD_KEYS = ('sym', 'scope', 'bits', 'init', 'lock', 'cc', 'lfo', 'smooth', 'mod', 'handle')
 FIELD_FLAGS = (('lock', 1), ('cc', 2), ('lfo', 4), ('mod', 16), ('handle', 32))
@@ -319,6 +320,11 @@ class Build:
         x = d.get('ext')
         self.ext_at = exports.get(EXT_LAYOUT)
         self.ext = x if x and self.ext_at is not None and mstore.FIELDS_TABLE in self.table else None
+        # core-ar2 0.29: the record's cold rows and core_ext_cold (dlink.c store_ext); without core_ext_cold the
+        # rows are dropped: no +Drive cold blob
+        self.cold_at = exports.get(EXT_COLD) if self.ext is not None else None
+        if self.ext is not None and self.cold_at is None and any(n in mstore.CSCOPES for n, _u, _g in x['scopes']):
+            self.ext = dict(x, scopes=[r for r in x['scopes'] if r[0] not in mstore.CSCOPES])
         dev = next((x for x in devices.devices() if x.key == self.device_key), None)
         # +Drive knob ids (F_KNOBS, docs/DRIVE.md "Knob ids on the +Drive"): the device's +Drive range and
         # rules (the profile's drive_knobs and param_ids, which the A4's dlink.c has as constants), and the
@@ -558,6 +564,7 @@ def _storage(v, fields, exports, state, build, keep):
         sym = scope = bits = None
         init, has_init, has_smooth, flags, cv = 0, False, False, 0, False
         where, count, nbytes = mstore.PREFER, 0, 0      # core-ar2 0.28
+        cold = False                            # core-ar2 0.29
         on = {}
         for k, x in f.items():                  # in the file's order, as the boot linker reads it
             if k == 'sym':
@@ -589,6 +596,10 @@ def _storage(v, fields, exports, state, build, keep):
                 if type(x) is not bool and x != mstore.PREFER:
                     return 'format', 'storage'
                 where = x
+            elif k == 'cold':                   # core-ar2 0.29: a byte blob in the cold area
+                if type(x) is not bool:
+                    return 'format', 'storage'
+                cold = x
             elif k in FIELD_KEYS:
                 if type(x) is not bool:
                     return 'format', 'storage'
@@ -607,6 +618,8 @@ def _storage(v, fields, exports, state, build, keep):
             bits = 8
         if count and (on.get('lock') or on.get('handle') or where is True):
             return 'format', 'storage'
+        if cold and (not nbytes or scope is None or mstore.SCOPES[scope - 1] not in mstore.COLD_OF):
+            return 'format', 'storage'          # a cold blob is a byte blob of project or global scope
         if sym is None or scope is None or bits is None or not 1 <= bits <= mstore.MAX_BITS \
                 or not _is_c_name(sym) or len(sym.encode('utf-8')) > ds.NAME_MAX:
             return 'format', 'storage'
@@ -629,6 +642,8 @@ def _storage(v, fields, exports, state, build, keep):
             doc['bits'] = bits
         if count:
             doc['count'] = count
+        if cold:
+            doc['cold'] = True
         if where is not mstore.PREFER:
             doc['inline'] = where
         for k, _bit in FIELD_FLAGS:
@@ -1235,6 +1250,14 @@ def _fit(build, order):
     w = _want(order)
     if not w.decls:
         return 0
+    b = build.base                              # dstore.c ds_fit_one, first: an array or a blob without extension
+    for keys, ok, cold in ((set(w.counts) | set(w.blobs), b.ext is not None, False),   # storage, then a cold
+                           (set(w.cold), b.cold is not None, True)):                     # blob without cold storage
+        mine = [d for d in w.decls if (d[0], d[1]) in keys]
+        if mine and not ok:
+            d = mine[-1]
+            [c for c in order if c.alive and c.id == d[0]][-1].refuse('store', '%s 1 0' % ('c' + d[2] if cold else 'extension'))
+            return 1
     for what, n, have, uses in ds._needs(build.base, w):
         if n <= have:
             continue
@@ -1290,6 +1313,14 @@ def _ext_writes(build, p):
     grown = (build.ext['ram'] + build.ext['bytes'], p.ext_ram - build.ext['bytes']) \
         if p.ext_ram > build.ext['bytes'] else None
     return tab, b''.join(w.to_bytes(4, 'big') for w in p.ext_layout), grown
+
+
+def _cold_writes(build, p):
+    """core_ext_cold's 8 bytes as the boot writes them (dlink.c write_store; core-ar2 0.29), or None without cold
+    storage."""
+    if build.ext is None or build.cold_at is None or p is None or p.cold_layout is None:
+        return None
+    return b''.join(w.to_bytes(4, 'big') for w in p.cold_layout)
 
 
 def _store_tables(build, p):
@@ -1570,7 +1601,7 @@ def check(build, files, deep=False, store=None):
     r.choices, r.live, r.base, r.end, r.area, r.tables, r.inits, r.glob = \
         choices, [], {}, build.lo, b'', {}, [], {}
     r.placed, r.gens = None, None
-    r.ext_layout, r.ext_grown = None, None
+    r.ext_layout, r.ext_grown, r.ext_cold = None, None, None
     r.knobs = {}
     r.drive_tables = {}
     r.sites = []
@@ -1632,6 +1663,7 @@ def check(build, files, deep=False, store=None):
             st_tables, r.gens = _store_tables(build, r.placed)
             r.tables = st_tables
             xt, r.ext_layout, r.ext_grown = _ext_writes(build, r.placed)
+            r.ext_cold = _cold_writes(build, r.placed)
             r.tables.update(xt)
         return r
     base, end, dtab = lay
@@ -1656,6 +1688,7 @@ def check(build, files, deep=False, store=None):
             st_tables, r.gens = _store_tables(build, r.placed)
             r.tables.update(st_tables)
             xt, r.ext_layout, r.ext_grown = _ext_writes(build, r.placed)
+            r.ext_cold = _cold_writes(build, r.placed)
             r.tables.update(xt)
         r.glob = {x: glob[x]() for c in live for x in c.exports}
         r.sites = [(c.id, c.line, a, new) for c in live for a, new in placed[c.id][2]]
@@ -1749,6 +1782,8 @@ def summary(r, linked=False):
                 out['store']['ext_ram'] = p.ext_ram
                 out['store']['ext_grown'] = None if r.ext_grown is None else \
                     ['0x%08x' % r.ext_grown[0], r.ext_grown[1]]
+            if r.ext_cold is not None:          # core-ar2 0.29
+                out['store']['ext_cold'] = r.ext_cold.hex()
         out['sites'] = [{'mod': i, 'line': ln, 'addr': '0x%08x' % a, 'len': len(new), 'sha256': _sha(new)}
                         for i, ln, a, new in r.sites]
     return out
@@ -1783,6 +1818,8 @@ def write_layout(r, out_dir):
         put('store_gens.bin', r.gens)           # core_store_gens
         if r.ext_layout is not None:
             put('ext_layout.bin', r.ext_layout)  # core_ext_layout (core-ar2 0.28)
+        if r.ext_cold is not None:
+            put('ext_cold.bin', r.ext_cold)     # core_ext_cold (core-ar2 0.29)
     put('status.bin', st)
     put('detail.bin', dt)
     put('status.txt', status_text(r))

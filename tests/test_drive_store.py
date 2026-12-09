@@ -287,17 +287,6 @@ def test_a_real_build():
     assert ds.fit(alone, w) == ds.fit(b, w)
 
 
-def test_a_cold_blob_is_refused():
-    """core-ar2 0.29's cold blobs are kept only by a flashed build."""
-    m = {'id': 'm', 'storage': [{'sym': 'c', 'scope': 'project', 'bytes': 64, 'cold': True}]}
-    try:
-        ds.Want([m])
-    except ModError as e:
-        assert str(e) == "m: storage field 'c': +Drive storage keeps no cold blobs (\"cold\": true)", e
-    else:
-        raise AssertionError('a cold blob on +Drive was not refused')
-
-
 if __name__ == '__main__':
     n = 0
     for name, fn in sorted(globals().items()):
@@ -386,3 +375,81 @@ def test_a_set_without_extension_fields_keeps_the_flashed_layout_words_and_its_o
     old = place(base(), None, DUCK)
     q = place(b, ds.decode(old.bytes), DUCK)
     assert q.descriptors == old.descriptors and q.id == old.id
+
+
+# ---- cold blobs (core-ar2 0.29) ----------------------------------------------------------------
+
+def cbase(cused=None, cgen=None, **kw):
+    """A Base whose build keeps cold storage too: cused {cscope: bits the flashed cold blobs use}."""
+    b = xbase(**kw)
+    cused, cgen = cused or {}, cgen or {}
+    b.cold = {'used': {cs: cused.get(cs, 0) for cs in store.CSCOPES}, 'gen': {cs: cgen.get(cs, 1) for cs in store.CSCOPES}}
+    return b
+
+
+COLD = mod('cm', {'sym': 'cd', 'scope': 'project', 'bytes': 53000, 'cold': True},
+           {'sym': 'cg', 'scope': 'global', 'bytes': 100, 'cold': True})
+
+
+def test_a_cold_blob_needs_a_build_that_keeps_cold_storage():
+    """core-ar2 0.29: a +Drive mod's cold blob goes where a flashed one would; a build without cold storage (an
+    older core, the A4) refuses it."""
+    for b in (xbase(), base()):
+        try:
+            ds.fit(b, ds.Want([COLD]))
+        except ModError as e:
+            assert str(e) in ("cm: storage field 'cd': a cold blob (\"cold\": true) needs cold storage, which the "
+                              "flashed build keeps none of (core-ar2 0.29)",
+                              "cm: storage field 'cd': an array or a byte blob needs extension storage, which the "
+                              "flashed build keeps none of (core-ar2 0.28)"), e
+        else:
+            raise AssertionError('a cold blob without cold storage')
+
+
+def test_cold_blobs_go_to_their_cold_scope_above_the_flashed_ones_with_kind_3_entries():
+    b = cbase(cused={'cproject': 800}, nfields=3)
+    p = place(b, None, COLD)
+    assert p.field_entries == [bytes.fromhex('c3000000' '00000320' '0000cf08'),
+                               bytes.fromhex('93000000' '00000000' '00000064')], p.field_entries
+    assert {k[1]: d >> 28 for k, d in p.descriptors.items()} == {'cd': store.SC_TABLE, 'cg': store.SC_TABLE}
+    assert {k[1]: d & 0xFFFF for k, d in p.descriptors.items()} == {'cd': 3, 'cg': 4}
+    assert p.cold_layout == [100 + 53000, 1 << 24 | 1 << 16 | 100] and p.ext_ram == 0
+    assert p.bytes[4:6] == b'\x00\x06' and ds.decode(p.bytes) == p.state
+    q = place(b, ds.decode(p.bytes), COLD)      # the same set keeps every place and the ID
+    assert q.descriptors == p.descriptors and q.id == p.id and q.cold_layout == p.cold_layout
+    # gone: parked, its bytes kept (and still in the layout), back with them
+    out = place(b, q.state, mod('other', f('o', 'kit', 4)))
+    assert out.cold_layout == p.cold_layout and len(out.field_entries) == 2
+    back = place(b, out.state, COLD)
+    assert back.descriptors == p.descriptors and sum('back at bit' in n for n in back.notes) == 2
+
+
+def test_a_blob_that_turns_cold_moves_and_the_ids_of_sets_without_cold_stay():
+    b = cbase()
+    warm = mod('cm', {'sym': 'cd', 'scope': 'project', 'bytes': 64})
+    p = place(b, None, warm)
+    assert p.state['fields'][-1]['scope'] == 'xproject' and p.bytes[4:6] == b'\x00\x06'
+    q = place(b, ds.decode(p.bytes), mod('cm', {'sym': 'cd', 'scope': 'project', 'bytes': 64, 'cold': True}))
+    assert q.state['fields'][-1]['scope'] == 'cproject'
+    # a set with no cold blob has the ID it has on a build without cold storage
+    assert place(b, None, warm).id == place(xbase(), None, warm).id
+
+
+def test_a_cold_set_past_its_part_is_refused_last_mod_first():
+    b = cbase(cused={'cglobal': 8 * 30000})
+    w = ds.Want([mod('a1', {'sym': 'g1', 'scope': 'global', 'bytes': 2000, 'cold': True}),
+                 mod('z9', {'sym': 'g2', 'scope': 'global', 'bytes': 1000, 'cold': True})])
+    assert ds.fit(b, w) == [('z9', 'cglobal', 8 * 1000)]
+    p = place(b, None, mod('a1', {'sym': 'g1', 'scope': 'global', 'bytes': 2000, 'cold': True}))
+    assert p.cold_layout == [0, 1 << 24 | 1 << 16 | 32000]
+    # a cold record off a byte, or in a format 5 file, reads as none
+    raw = bytearray(p.bytes)
+    at = raw.index(b'a1g1') - 20
+    assert raw[at] == store.SCOPE_NUM['cglobal'] and raw[at + 2] == store.KIND_COLD
+    for edit in ((at + 7, raw[at + 7] | 1), (5, 5)):
+        bad = bytearray(raw)
+        bad[edit[0]] = edit[1]
+        import struct, zlib
+        struct.pack_into('>I', bad, 0x0c, 0)
+        struct.pack_into('>I', bad, 0x0c, zlib.crc32(bytes(bad)) & 0xFFFFFFFF)
+        assert ds.decode(bytes(bad)) is None, edit

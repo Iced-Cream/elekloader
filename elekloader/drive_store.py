@@ -97,7 +97,12 @@ FORMAT_ONE_KNOBS = 4                            # format 1 and the +Drive mods' 
 FORMAT_EXT = 5                                  # format 4 with the extension scopes (core-ar2 0.28)
 XSCOPES = store.XSCOPES
 EXT_ROOM = (store.EXT_SECTORS - 1) * store.EXT_PAYLOAD * 8   # an extension scope's room in bits (store.py's)
-SCOPE_COLD = (13, 14)                           # format 5's scope numbers held for cold blobs (cproject, cglobal)
+FORMAT_COLD = 6                                 # format 5 with the cold scopes (core-ar2 0.29)
+CSCOPES = store.CSCOPES
+# a cold scope's room in bits: the project's or a global slot's part of a cold area (store.py's 'cold' room)
+COLD_ROOM = {'cproject': 1000 * store.COLD_PAYLOAD * 8, 'cglobal': 64 * store.COLD_PAYLOAD * 8}
+FAR = XSCOPES + CSCOPES                         # the scopes outside the item's bytes: extension, then cold
+SCOPE_OF = {n: s for s, n in store.SCOPE_NUM.items()}   # a .store record's scope number -> its scope
 MAX_KNOB_RUNS = 512                             # knob runs, and again freed runs, a .store keeps (dstore.h)
 KINDS = ('synth', 'fx', 'cv')                   # format 2's kind numbers 1..3
 HEAD = 0x28
@@ -131,7 +136,7 @@ class Base:
     one at boot; core: the core's id, whose fields those are."""
 
     def __init__(self, device, scopes, flashed_id, ancestors=(), codes=(), ccs=(), inits=0, room=None, ncodes=0,
-                 live_dst=False, core='core', ext=None, nfields=0):
+                 live_dst=False, core='core', ext=None, nfields=0, cold=None):
         self.device = device
         # core-ar2 0.28: the descriptor's extension record, {'used': {xscope: bits}, 'gen': {xscope: generation},
         # 'ram', 'bytes', 'sectors'}; None for a build without extension storage. nfields: core_ext_fields'
@@ -140,6 +145,9 @@ class Base:
                                              'ram': ext.get('ram', 0), 'bytes': ext.get('bytes', 0),
                                              'sectors': ext.get('sectors', store.EXT_SECTORS)}
         self.nfields = nfields
+        # core-ar2 0.29: the descriptor's cold rows, {'used': {cscope: bits}, 'gen': {cscope: generation}}; None for
+        # a build without cold blobs (only with the extension: a core that keeps cold keeps the extension)
+        self.cold = None if cold is None or ext is None else {'used': dict(cold['used']), 'gen': dict(cold['gen'])}
         self.live_dst, self.core = live_dst, core
         self.scopes = {s: tuple(scopes[s]) for s in store.SCOPES}
         self.flashed_id, self.ancestors = flashed_id, list(ancestors)
@@ -157,10 +165,16 @@ class Base:
         """(room, used, generation) of a scope, an extension scope's from the extension record."""
         if s in XSCOPES:
             return EXT_ROOM, self.ext['used'][s], self.ext['gen'][s]
+        if s in CSCOPES:
+            return COLD_ROOM[s], self.cold['used'][s], self.cold['gen'][s]
         return self.scopes[s]
 
+    def far_scopes(self):
+        """The scopes outside the items' bytes this build keeps: the extension's, then the cold ones."""
+        return (XSCOPES if self.ext is not None else ()) + (CSCOPES if self.cold is not None else ())
+
     def all_scopes(self):
-        return store.SCOPES + (XSCOPES if self.ext is not None else ())
+        return store.SCOPES + self.far_scopes()
 
     def code_set(self):
         return {c & 0xFF for _d, c in self.codes or ()}
@@ -239,14 +253,19 @@ class Base:
         ncodes = 0 if i is None else build.tables[i]['count']
         core = build.modules[0]['name'] if build.modules else 'core'
         x = getattr(build, 'ext', d.get('ext'))   # drive.Build: None without core_ext_layout and core_ext_fields
-        ext = None if not x else {'used': {n: u for n, u, _g in x['scopes']}, 'gen': {n: g for n, _u, g in x['scopes']},
+        ext = None if not x else {'used': {n: u for n, u, _g in x['scopes'] if n in XSCOPES},
+                                  'gen': {n: g for n, _u, g in x['scopes'] if n in XSCOPES},
                                   'ram': x['ram'], 'bytes': x['bytes'], 'sectors': x['sectors']}
+        # core-ar2 0.29: the record's cold rows (drive.Build drops them without core_ext_cold)
+        cold = None if not x or not all(c in [n for n, _u, _g in x['scopes']] for c in CSCOPES) else \
+            {'used': {n: u for n, u, _g in x['scopes'] if n in CSCOPES},
+             'gen': {n: g for n, _u, g in x['scopes'] if n in CSCOPES}}
         j = build.table.get(store.FIELDS_TABLE)
         nfields = 0 if j is None else build.tables[j]['count']
         return cls(build.device_key, sc, fid, [a[0] for a in (ids or [])[1:]],
                    [] if codes is None and i is None else codes,
                    [] if ccs is None and build.table.get(store.CCS_TABLE) is None else ccs, inits, room, ncodes,
-                   live_dst=LFO_DSTS in build.flashed_exports, core=core, ext=ext, nfields=nfields)
+                   live_dst=LFO_DSTS in build.flashed_exports, core=core, ext=ext, nfields=nfields, cold=cold)
 
 
 LFO_DSTS = 'core_lfo_dsts'                      # core-ar2 0.14: the LFO destinations' fields, live (sound, kit)
@@ -267,13 +286,13 @@ class Want:
         self.lfos, self.rough, self.routes, self.handles, self.cvs = set(), set(), set(), set(), set()
         # core-ar2 0.28: each field's "inline" (True, False or store.PREFER), and arrays' counts and blobs' bytes
         self.inline, self.counts, self.blobs = {}, {}, {}
+        self.cold = set()                       # core-ar2 0.29: the cold blobs ("cold": true)
         for m in sorted(mods, key=lambda m: _b(m['id'])):
             mid = m['id']
             for sym in store.expand_samples(m)[1]:  # core-ar2 0.29's sample scope: a flashed build's only
                 raise ModError('%s: storage field %r: +Drive storage keeps no sample-scope fields ("scope": "sample")'
                                % (mid, sym))
-            for sym in store.parse_cold(m):     # core-ar2 0.29's cold blobs: a flashed build's only
-                raise ModError('%s: storage field %r: +Drive storage keeps no cold blobs ("cold": true)' % (mid, sym))
+            self.cold.update((mid, s) for s in store.parse_cold(m))
             for sym, scope, bits in store.parse_decls(m):
                 self.decls.append((mid, sym, scope, bits))
             self.inline.update({(mid, s): v for s, v in store.parse_inline(m).items()})
@@ -291,7 +310,7 @@ class Want:
         keep = set(mods)
         w.mods = [m for m in self.mods if m in keep]
         w.decls = [d for d in self.decls if d[0] in keep]
-        for name in ('locks', 'ccs', 'lfos', 'rough', 'routes', 'handles', 'cvs'):
+        for name in ('locks', 'ccs', 'lfos', 'rough', 'routes', 'handles', 'cvs', 'cold'):
             setattr(w, name, {k for k in getattr(self, name) if k[0] in keep})
         w.inits = {k: v for k, v in self.inits.items() if k[0] in keep}
         for name in ('inline', 'counts', 'blobs'):
@@ -307,6 +326,11 @@ class Want:
             return False
         v = self.inline.get(k, store.PREFER)
         return v if isinstance(v, bool) else store.PREFER
+
+    def far(self, k, scope):
+        """The scope a field goes to outside its item's bytes: a cold blob's cold scope (core-ar2 0.29), any
+        other field's extension scope."""
+        return 'c' + scope if k in self.cold else 'x' + scope
 
     def shape(self, k, bits):
         """A field's dict without scope or offset: bits, and count or bytes where it has them."""
@@ -331,6 +355,10 @@ def _no_cv(base, want):
         mid, s = min(list(want.counts) + list(want.blobs), key=lambda k: (_b(k[0]), _b(k[1])))
         raise ModError('%s: storage field %r: an array or a byte blob needs extension storage, which the flashed '
                        'build keeps none of (core-ar2 0.28)' % (mid, s))
+    if base.cold is None and want.cold:
+        mid, s = min(want.cold, key=lambda k: (_b(k[0]), _b(k[1])))
+        raise ModError('%s: storage field %r: a cold blob ("cold": true) needs cold storage, which the flashed '
+                       'build keeps none of (core-ar2 0.29)' % (mid, s))
 
 
 # ---- where each field goes (core-ar2 0.28) -----------------------------------------------------
@@ -342,20 +370,23 @@ def _x(s):
 def _wide(f):
     """Does a placed field need a core_ext_fields entry: an extension field from bit store.WIDE, an array or a
     byte blob (store._wide's rule)?"""
-    return f['scope'] in XSCOPES and (f['offset'] >= store.WIDE or bool(f.get('count')) or bool(f.get('bytes')))
+    return f['scope'] in CSCOPES or \
+        f['scope'] in XSCOPES and (f['offset'] >= store.WIDE or bool(f.get('count')) or bool(f.get('bytes')))
 
 
 def _xpack(base, xs, fs, held=()):
     """Place fields of an extension scope above the flashed build's used bits, clear of held (placed fields), each
     at the lowest bits that take it inside a sector's payload (store._fit), in the order given. Changes each f's
-    offset; -> the scope's end bit."""
-    used = base.ext['used'][xs]
+    offset; -> the scope's end bit. A cold scope's (core-ar2 0.29) likewise, its blobs on a byte, across sectors,
+    inside the cold area's part."""
+    room, used, _g = base.info(xs)
     taken = [(0, used)] + store._spans(held)
     end = max([used] + [b for _a, b in taken])
     for f in fs:
-        at = store._fit(taken, f, EXT_ROOM, store._page(xs))
+        at = store._fit(taken, f, room, store._page(xs))
         if at is None:
-            raise ModError("the +Drive mods need more %s storage than a project's extension has" % xs)
+            raise ModError("the +Drive mods need more %s storage than a project's %s has"
+                           % (xs, 'cold area' if xs in CSCOPES else 'extension'))
         f['offset'] = at
         taken.append((at, at + store._span(f)))
         end = max(end, at + store._span(f))
@@ -386,7 +417,7 @@ def _fresh_scopes(base, w):
         if m is True:
             out[k] = scope
         elif m is False:
-            out[k] = _x(scope)
+            out[k] = w.far(k, scope)
         elif bits <= free[scope]:
             out[k] = scope
             free[scope] -= bits
@@ -406,12 +437,14 @@ def _ext_need(base, w):
             f = dict(w.shape((mid, sym), bits), mod=mid, sym=sym, scope=sc[(mid, sym)])
             fs[f['scope']].append(f)
     wide = sum(1 for xs in XSCOPES for f in fs[xs] if f.get('count') or f.get('bytes'))
+    wide += sum(1 for k, v in sc.items() if v in CSCOPES)
     try:
         ends = {xs: _xpack(base, xs, fs[xs]) for xs in XSCOPES}
     except ModError:                            # a field past an extension scope's room: past the budget too
         return base.ext['sectors'] + 1, wide
     g = ext_geo(base, ends)
-    return (g['sectors'] if g else 0), sum(1 for xs in XSCOPES for f in fs[xs] if _wide(f))
+    return (g['sectors'] if g else 0), sum(1 for xs in XSCOPES for f in fs[xs] if _wide(f)) \
+        + sum(1 for k, v in sc.items() if v in CSCOPES)
 
 
 # ---- the room ----------------------------------------------------------------------------------
@@ -428,10 +461,15 @@ def _needs(base, w):
         out.append((s, sum(d[3] for d in w.decls if (d[0], d[1]) in mine) + more, room - used, mine.__contains__))
     if base.ext is not None:                    # core-ar2 0.28: a project's extension, then its table's entries
         xmine = {k for k, v in sc.items() if v in XSCOPES}
+        fmine = {k for k, v in sc.items() if v in FAR}
         sectors, wide = _ext_need(base, w)
         out.append(('extension', sectors, base.ext['sectors'], xmine.__contains__))
+        for cs in CSCOPES if base.cold is not None else ():   # core-ar2 0.29: each cold scope's part, in bits
+            cmine = {k for k, v in sc.items() if v == cs}
+            out.append((cs, sum(8 * w.blobs[k] for k in cmine), COLD_ROOM[cs] - base.cold['used'][cs],
+                        cmine.__contains__))
         have = base.room.get(store.FIELDS_TABLE)
-        out.append((store.FIELDS_TABLE, wide, 0 if have is None else have, xmine.__contains__))
+        out.append((store.FIELDS_TABLE, wide, 0 if have is None else have, fmine.__contains__))
     span = base.last_code - base.first_code + 1
     if base.kinds:                              # one range a track kind: 'codes-synth', 'codes-fx', 'codes-cv'
         for kd in base.kinds:
@@ -481,6 +519,9 @@ def fresh(base):
     if base.ext is not None:
         sc.update({xs: {'fgen': base.ext['gen'][xs], 'gen': base.ext['gen'][xs], 'low': base.ext['used'][xs]}
                    for xs in XSCOPES})
+    if base.cold is not None:                   # core-ar2 0.29: a cold scope's mark is its end, as an extension's
+        sc.update({cs: {'fgen': base.cold['gen'][cs], 'gen': base.cold['gen'][cs], 'low': base.cold['used'][cs]}
+                   for cs in CSCOPES})
     return {'flashed_id': base.flashed_id, 'id': base.flashed_id, 'ids': [],
             'scopes': sc,
             'next_code': {k: base.last_code for k in base.kinds} if base.kinds else base.last_code,
@@ -516,14 +557,33 @@ def _has_ext(st):
     return 'xsound' in st['scopes']
 
 
+def _has_cold(st):
+    """Does the state keep the cold scopes (format 6, core-ar2 0.29)?"""
+    return 'cproject' in st['scopes']
+
+
+def _far(st):
+    """The state's scopes outside the items' bytes, in .store's order."""
+    return (XSCOPES if _has_ext(st) else ()) + (CSCOPES if _has_cold(st) else ())
+
+
+def _kind(f):
+    """A placed field's kind in .store and core_ext_fields (store.KIND_*)."""
+    return store.KIND_COLD if f['scope'] in CSCOPES else store.KIND_BLOB if f.get('bytes') \
+        else store.KIND_ARRAY if f.get('count') else store.KIND_FIELD
+
+
 def encode(st):
     """The state -> /mods/.store's bytes (format 2 for a state with codes per track kind)."""
     kinded = _kinded(st)
     ext = _has_ext(st)
     if ext and kinded:                          # format 5 has no codes per track kind (the A4 keeps no extension)
         raise ValueError('a .store with codes per track kind keeps no extension scopes')
+    cold = _has_cold(st)
+    if cold and not ext:                        # format 6 is format 5's: a core with cold keeps the extension
+        raise ValueError('a .store with cold scopes keeps the extension scopes')
     body = bytearray()
-    for s in store.SCOPES + (XSCOPES if ext else ()):
+    for s in store.SCOPES + _far(st):
         sc = st['scopes'][s]
         body += struct.pack('>BBHI', sc['fgen'], sc['gen'], 0, sc['low'])
     for i in st['ids']:
@@ -531,8 +591,7 @@ def encode(st):
     for f in st['fields'] + st['parked']:
         m, s = _names(f['mod'], f['sym'])
         if ext:                                 # format 5: a 32-bit offset, the kind and its count or bytes
-            kind = store.KIND_BLOB if f.get('bytes') else store.KIND_ARRAY if f.get('count') else store.KIND_FIELD
-            body += _pad(struct.pack('>BBBBIIIBBH', store.SCOPE_NUM[f['scope']], f['bits'], kind, 0, f['offset'],
+            body += _pad(struct.pack('>BBBBIIIBBH', store.SCOPE_NUM[f['scope']], f['bits'], _kind(f), 0, f['offset'],
                                      f.get('init', 0), f.get('bytes') or f.get('count', 0), len(m), len(s), 0) + m + s)
         else:
             body += _pad(struct.pack('>BBHIBBH', store.SCOPE_NUM[f['scope']], f['bits'], f['offset'],
@@ -551,7 +610,7 @@ def encode(st):
                 raise ModError('.store: a name of 1 to %d bytes' % NAME_MAX)
             body += _pad(struct.pack('>IHBB', r['first'], r['count'], len(m), 0) + m)
     nc = st['next_code']
-    fmt = FORMAT_EXT if ext else (FORMAT_KNOBS if kinded else FORMAT_ONE_KNOBS) if knobbed \
+    fmt = FORMAT_COLD if cold else FORMAT_EXT if ext else (FORMAT_KNOBS if kinded else FORMAT_ONE_KNOBS) if knobbed \
         else FORMAT_KINDS if kinded else FORMAT
     head = struct.pack('>4sHHII II BB 6H BB', MAGIC, fmt, 0, HEAD + len(body), 0,
                        st['flashed_id'], st['id'], nc['synth'] if kinded else nc, len(st['ids']),
@@ -570,7 +629,7 @@ def decode(raw):
     raw = bytes(raw)
     try:
         magic, fmt, _z, size, crc = struct.unpack_from('>4sHHII', raw, 0)
-        if magic != MAGIC or fmt not in (FORMAT, FORMAT_KINDS, FORMAT_KNOBS, FORMAT_ONE_KNOBS, FORMAT_EXT) \
+        if magic != MAGIC or fmt not in (FORMAT, FORMAT_KINDS, FORMAT_KNOBS, FORMAT_ONE_KNOBS, FORMAT_EXT, FORMAT_COLD) \
                 or size != len(raw) or size < HEAD + SCOPE_REC * 6:
             return None
         if zlib.crc32(raw[:0x0c] + bytes(4) + raw[0x10:]) & 0xFFFFFFFF != crc:
@@ -580,8 +639,9 @@ def decode(raw):
         at = HEAD
         st = {'flashed_id': fid, 'id': lid, 'next_code': {'synth': nc, 'fx': nfx, 'cv': ncv} if kinded else nc,
               'scopes': {}}
-        ext = fmt == FORMAT_EXT
-        for s in store.SCOPES + (XSCOPES if ext else ()):
+        ext, cold = fmt in (FORMAT_EXT, FORMAT_COLD), fmt == FORMAT_COLD
+        scopes = store.SCOPES + (XSCOPES if ext else ()) + (CSCOPES if cold else ())
+        for s in scopes:
             fg, g, _z3, low = struct.unpack_from('>BBHI', raw, at)
             st['scopes'][s] = {'fgen': fg, 'gen': g, 'low': low}
             at += SCOPE_REC
@@ -603,20 +663,22 @@ def decode(raw):
                 else:
                     sn, bits, off, init, lm, ls, _z4 = struct.unpack_from('>BBHIBBH', raw, at)
                     mod, sym, at = names(at + 12, lm, ls)
-                nsc = len(store.SCOPES) * (2 if ext else 1)     # 13 and 14 (SCOPE_COLD): not yet
-                if not 1 <= sn <= nsc or not 1 <= bits <= store.MAX_BITS or init >= 1 << bits or kind > 2 \
-                        or (kind != 0) != (more != 0) or kind and (sn <= len(store.SCOPES) or init) \
-                        or kind == store.KIND_BLOB and (bits != 8 or more > store.MAX_BLOB) \
+                scope = SCOPE_OF.get(sn)
+                if scope not in scopes or not 1 <= bits <= store.MAX_BITS or init >= 1 << bits or kind > 3 \
+                        or (kind != 0) != (more != 0) or kind and (scope in store.SCOPES or init) \
+                        or (kind == store.KIND_COLD) != (scope in CSCOPES) \
+                        or kind in (store.KIND_BLOB, store.KIND_COLD) and (bits != 8 or more > store.MAX_BLOB) \
                         or kind == store.KIND_ARRAY and more > store.MAX_COUNT:
                     return None
-                f = {'mod': mod, 'sym': sym, 'scope': (store.SCOPES + XSCOPES)[sn - 1], 'offset': off, 'bits': bits}
+                f = {'mod': mod, 'sym': sym, 'scope': scope, 'offset': off, 'bits': bits}
                 if init:
                     f['init'] = init
                 if kind == store.KIND_ARRAY:
                     f['count'] = more
-                elif kind == store.KIND_BLOB:
+                elif kind in (store.KIND_BLOB, store.KIND_COLD):
                     f['bytes'] = more
-                if off + store._span(f) > (EXT_ROOM if sn > len(store.SCOPES) else 1 << 16):
+                if off + store._span(f) > (COLD_ROOM[scope] if scope in CSCOPES else EXT_ROOM if scope in XSCOPES
+                                           else 1 << 16) or kind == store.KIND_COLD and off % 8:
                     return None                 # past any room: the loader's offsets stay in 32 bits
                 st[k].append(f)
         for k, v, n in (('codes', 'code', ncd), ('freed_codes', 'code', nfc), ('ccs', 'cc', ncc),
@@ -631,7 +693,7 @@ def decode(raw):
                         return None
                     e['kind'] = KINDS[kn - 1]
                 st[k].append(e)
-        if fmt in (FORMAT_KNOBS, FORMAT_ONE_KNOBS, FORMAT_EXT):
+        if fmt in (FORMAT_KNOBS, FORMAT_ONE_KNOBS, FORMAT_EXT, FORMAT_COLD):
             nk, nfk, nxt = struct.unpack_from('>HHI', raw, at)
             at += 8
             if nk > MAX_KNOB_RUNS or nfk > MAX_KNOB_RUNS:
@@ -734,7 +796,10 @@ def layout_id(st, base):
     empty = not (st['fields'] or st['parked'] or st['codes'] or st['freed_codes'])
     xs_ = [xs for xs in XSCOPES if xs in st['scopes']]
     xmoved = any(st['scopes'][xs]['gen'] != base.ext['gen'][xs] for xs in xs_) if base.ext else False
-    if empty and all(st['scopes'][s]['gen'] == base.scopes[s][2] for s in store.SCOPES) and not xmoved:
+    cs_ = [cs for cs in CSCOPES if cs in st['scopes']]
+    cmoved = any(st['scopes'][cs]['gen'] != base.cold['gen'][cs] for cs in cs_) if base.cold else False
+    if empty and all(st['scopes'][s]['gen'] == base.scopes[s][2] for s in store.SCOPES) and not xmoved \
+            and not cmoved:
         return base.flashed_id
     h = bytearray(ID_HASH) + struct.pack('>I', base.flashed_id)
     h += bytes(st['scopes'][s]['gen'] for s in store.SCOPES)
@@ -742,9 +807,12 @@ def layout_id(st, base):
     # state without them keeps the ID it had
     if xmoved or any(f['scope'] in XSCOPES for f in st['fields'] + st['parked']):
         h += b'X' + bytes(st['scopes'][xs]['gen'] for xs in xs_)
+    # and the cold scopes' (core-ar2 0.29), likewise only where a cold blob or a moved generation is there
+    if cmoved or any(f['scope'] in CSCOPES for f in st['fields'] + st['parked']):
+        h += b'C' + bytes(st['scopes'][cs]['gen'] for cs in cs_)
     for f in sorted(st['fields'] + st['parked'], key=lambda f: (store.SCOPE_NUM[f['scope']], f['offset'])):
         m, s = _names(f['mod'], f['sym'])
-        if f['scope'] in XSCOPES:
+        if f['scope'] in FAR:
             h += struct.pack('>BBBBII', store.SCOPE_NUM[f['scope']], f['bits'], 0, 0, f['offset'], f.get('init', 0))
             h += struct.pack('>I', f.get('bytes') or f.get('count', 0))
         else:
@@ -772,17 +840,18 @@ class Placed:
                 seen.add(a)
                 anc.append(a)
         self.ancestors = anc[:store.MAX_ANCESTORS]
-        self.generations = {s: st['scopes'][s]['gen'] for s in store.SCOPES + (XSCOPES if _has_ext(st) else ())}
+        self.generations = {s: st['scopes'][s]['gen'] for s in store.SCOPES + _far(st)}
         inited = [f for f in st['fields'] if f.get('init')]
         slot = {(f['mod'], f['sym']): base.inits + i + 1 for i, f in enumerate(inited)}
         # core-ar2 0.28: a wide extension field, an array or a blob takes a core_ext_fields entry after the flashed
-        # build's (index nfields..), live and parked alike (a parked one keeps its bits owned)
+        # build's (index nfields..), live and parked alike (a parked one keeps its bits owned); so does a cold blob
+        # (core-ar2 0.29), kind 3 with its x scope's number (store.field_entries)
         wide = [f for f in st['fields'] + st['parked'] if _wide(f)]
         # by the record, not its key: a field and a parked one of the same name are two
         windex = {id(f): base.nfields + i for i, f in enumerate(wide)}
         self.field_entries = [
-            (store.SCOPE_NUM[f['scope']] << 28 | (store.KIND_BLOB if f.get('bytes') else store.KIND_ARRAY
-                                                  if f.get('count') else store.KIND_FIELD) << 24).to_bytes(4, 'big')
+            (store.SCOPE_NUM['x' + store.base_scope(f['scope']) if f['scope'] in CSCOPES else f['scope']] << 28
+             | _kind(f) << 24).to_bytes(4, 'big')
             + f['offset'].to_bytes(4, 'big') + (f.get('bytes') or f.get('count', 0)).to_bytes(4, 'big') for f in wide]
 
         def dsc(f, live=True):
@@ -830,6 +899,14 @@ class Placed:
                                    gens['xsound'] << 24 | gens['xkit'] << 16 | gens['xglobal'] << 8 | gens['xtrack'],
                                    gens['xpattern'] << 24 | gens['xproject'] << 16 | g['sectors']]
                 self.ext_ram = g['ram']
+        # core-ar2 0.29: the cold layout words (core_ext_cold: __xcold1, __xcold2): the project's part in bytes, then
+        # the two generations and a global slot's part; None without cold storage
+        self.cold_layout = None
+        if base.cold is not None:
+            n = {cs: -(-max([base.cold['used'][cs]] + [f['offset'] + store._span(f) for f in st['fields'] + st['parked']
+                                                        if f['scope'] == cs]) // 8) for cs in CSCOPES}
+            g = {cs: st['scopes'][cs]['gen'] for cs in CSCOPES}
+            self.cold_layout = [n['cproject'], g['cproject'] << 24 | g['cglobal'] << 16 | n['cglobal']]
         self.bytes = encode(st)
 
     def summary(self):
@@ -845,7 +922,8 @@ class Placed:
                 'notes': self.notes, 'store': self.bytes.hex(),
                 **({} if self.ext_layout is None else {
                     'ext_layout': ['0x%08x' % w for w in self.ext_layout], 'ext_ram': self.ext_ram,
-                    'ext_fields': [e.hex() for e in self.field_entries]})}
+                    'ext_fields': [e.hex() for e in self.field_entries]}),
+                **({} if self.cold_layout is None else {'cold_layout': ['0x%08x' % w for w in self.cold_layout]})}
 
 
 DST_SYMS = (store.LOCK_DST, store.FX_LOCK_DST)
@@ -890,7 +968,20 @@ def allocate(base, prev, want):
         for xs in XSCOPES:
             st['scopes'].setdefault(xs, {'fgen': base.ext['gen'][xs], 'gen': base.ext['gen'][xs],
                                          'low': base.ext['used'][xs]})
-    elif _has_ext(st):                          # a flashed build without the extension under a state with one
+    if base.cold is not None:                   # likewise the cold scopes (core-ar2 0.29)
+        for cs in CSCOPES:
+            st['scopes'].setdefault(cs, {'fgen': base.cold['gen'][cs], 'gen': base.cold['gen'][cs],
+                                         'low': base.cold['used'][cs]})
+    elif _has_cold(st):                         # a flashed build without cold storage under a state with it
+        for f in st['fields'] + st['parked']:
+            if f['scope'] in CSCOPES:
+                notes.append('%s %s (%s): the flashed build keeps no cold storage, its data is dropped'
+                             % (f['mod'], f['sym'], f['scope']))
+        st['fields'] = [f for f in st['fields'] if f['scope'] not in CSCOPES]
+        st['parked'] = [f for f in st['parked'] if f['scope'] not in CSCOPES]
+        for cs in CSCOPES:
+            del st['scopes'][cs]
+    if not ext and _has_ext(st):                # a flashed build without the extension under a state with one
         for f in st['fields'] + st['parked']:
             if f['scope'] in XSCOPES:
                 notes.append('%s %s (%s): the flashed build keeps no extension storage, its data is dropped'
@@ -906,7 +997,7 @@ def allocate(base, prev, want):
             raise ModError('the storage field %s is declared by two mods' % sym)
         k = (mid, sym)
         w = dict(want.shape(k, bits), scope=scope, init=want.inits.get(k, 0),
-                 mode=True if (mid, sym, scope, bits) in dst else want.mode(k, ext))
+                 mode=True if (mid, sym, scope, bits) in dst else want.mode(k, ext), far=want.far(k, scope))
         want_f[k] = w
 
     def shape_of(f):
@@ -916,6 +1007,8 @@ def allocate(base, prev, want):
         """Is a placed field (its scope where it is) what w declares, and may it stay in that scope?"""
         if w is None or shape_of(f) != (w['scope'], w['bits'], w['init'], w.get('count', 0), w.get('bytes', 0)):
             return False
+        if (f['scope'] in CSCOPES) != (w['far'] in CSCOPES):    # cold or not (core-ar2 0.29)
+            return False
         return w['mode'] == store.PREFER or w['mode'] == (f['scope'] in store.SCOPES)
     # what the flashed build changed under the +Drive: a scope it repacked has a new generation already,
     # one it grew into (or a core with less room, or a bad record) needs one
@@ -924,7 +1017,7 @@ def allocate(base, prev, want):
         room, used, gen = base.info(s)
         sc = st['scopes'][s]
         held = [f for f in st['fields'] + st['parked'] if f['scope'] == s]
-        if s in XSCOPES:
+        if s in FAR:
             spans = store._spans(held)
             ok = all(used <= a and b <= room for a, b in spans) and all(q[0] >= p[1] for p, q in zip(spans, spans[1:]))
         else:
@@ -968,7 +1061,7 @@ def allocate(base, prev, want):
             if w['mode'] is True:
                 f['scope'] = w['scope']
             elif w['mode'] is False:
-                f['scope'] = _x(w['scope'])
+                f['scope'] = w['far']
     repacked = set()
 
     def repack(s, gen):
@@ -1036,11 +1129,11 @@ def allocate(base, prev, want):
         fs = sorted((f for f in fields if f['scope'] == xs), key=_key)
         sc['low'] = _xpack(base, xs, fs)
         repacked.add(xs)
-        if fs or gen != base.ext['gen'][xs]:
+        if fs or gen != base.info(xs)[2]:
             notes.append('+Drive %s storage repacked (generation %d), as %s: projects saved before load it at '
                          'defaults' % (xs, gen, why[xs]))
     if ext:
-        for xs in XSCOPES:
+        for xs in base.far_scopes():            # the extension's, then (core-ar2 0.29) the cold ones
             sc = st['scopes'][xs]
             if xs in gen_to:
                 xrepack(xs, gen_to[xs])
@@ -1065,7 +1158,7 @@ def allocate(base, prev, want):
                 raise ModError('the +Drive mods need %d sectors of a project\'s extension; it has %d'
                                % (g['sectors'], base.ext['sectors']))
         room = base.room.get(store.FIELDS_TABLE) or 0
-        wide = sum(1 for f in fields if _wide(f))
+        wide = sum(1 for f in fields if _wide(f))   # cold blobs too
         if wide > room:
             raise ModError("the +Drive mods' wide fields, arrays and blobs need %d entries of %s; it has %d spare"
                            % (wide, store.FIELDS_TABLE, room))
@@ -1103,6 +1196,9 @@ def allocate(base, prev, want):
         elif f['scope'] in XSCOPES:
             notes.append('%s %s: %d bits in its %s extension record at bit %d'
                          % (f['mod'], f['sym'], store._span(f), store.base_scope(f['scope']), f['offset']))
+        elif f['scope'] in CSCOPES:             # core-ar2 0.29
+            notes.append('%s %s: %d bytes in the %s part of a cold area at byte %d'
+                         % (f['mod'], f['sym'], f['bytes'], store.base_scope(f['scope']), f['offset'] // 8))
         else:
             notes.append('%s %s: %d bits of %s storage at bit %d'
                          % (f['mod'], f['sym'], f['bits'], f['scope'], f['offset']))

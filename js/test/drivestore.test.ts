@@ -14,7 +14,7 @@ const V0 = JSON.parse(readFileSync(new URL('./drivestore-vectors.json', import.m
 const A4 = JSON.parse(readFileSync(new URL('./drivestore-a4-vectors.json', import.meta.url), 'utf8'))
 
 const base = (j: any) => new ds.Base(j.device, j.scopes, j.flashed_id, j.ancestors, j.codes, j.ccs, j.inits, j.room, 0,
-  j.live_dst ?? false, 'core', j.ext ?? null, j.nfields ?? 0)
+  j.live_dst ?? false, 'core', j.ext ?? null, j.nfields ?? 0, j.cold ?? null)
 
 test('the allocator: drive_store.py\'s placements, bytes and notes, step by step', () => {
   for (const [V, run] of [...V0.runs.map((r: any) => [V0, r]), ...A4.runs.map((r: any) => [A4, r])]) {
@@ -89,8 +89,9 @@ test('a sample-scope field (core-ar2 0.29) is refused, as drive_store.Want refus
     && e.message === `m: storage field 's': +Drive storage keeps no sample-scope fields ("scope": "sample")`)
 })
 
-test('a cold blob (core-ar2 0.29) is refused, as drive_store.Want refuses it', () => {
+test('a cold blob (core-ar2 0.29) needs a build with cold storage, as drive_store refuses it', () => {
   const m = { id: 'm', storage: [{ sym: 'c', scope: 'project', bytes: 64, cold: true }] }
-  assert.throws(() => new ds.Want([m]), (e: Error) => e instanceof ModError
-    && e.message === 'm: storage field \'c\': +Drive storage keeps no cold blobs ("cold": true)')
+  const j = V0.runs.find((r: any) => r.name === 'none then cold').steps[0][0]
+  assert.throws(() => ds.fit(base(j), new ds.Want([m])), (e: Error) => e instanceof ModError
+    && e.message === `m: storage field 'c': a cold blob ("cold": true) needs cold storage, which the flashed build keeps none of (core-ar2 0.29)`)
 })

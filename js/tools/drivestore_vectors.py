@@ -47,9 +47,19 @@ def xbase_json(xused=None, xgen=None, nfields=0, fspare=64, **kw):
     return out
 
 
+def cbase_json(cused=None, cgen=None, **kw):
+    """A build that keeps cold storage too (core-ar2 0.29): its extension record's cold rows."""
+    out = xbase_json(**kw)
+    cused, cgen = cused or {}, cgen or {}
+    out['cold'] = {'used': {cs: cused.get(cs, 0) for cs in store.CSCOPES},
+                   'gen': {cs: cgen.get(cs, 1) for cs in store.CSCOPES}}
+    return out
+
+
 def make_base(j):
     return ds.Base(j['device'], j['scopes'], j['flashed_id'], j['ancestors'], j['codes'], j['ccs'], j['inits'],
-                   j['room'], live_dst=j.get('live_dst', False), ext=j.get('ext'), nfields=j.get('nfields', 0))
+                   j['room'], live_dst=j.get('live_dst', False), ext=j.get('ext'), nfields=j.get('nfields', 0),
+                   cold=j.get('cold'))
 
 
 M = {'duck': T.DUCK, 'lfo': T.LFO, 'fx': T.FX, 'vdac': T.VDAC, 'a': T.A4, 'b': T.B4,
@@ -71,7 +81,12 @@ M = {'duck': T.DUCK, 'lfo': T.LFO, 'fx': T.FX, 'vdac': T.VDAC, 'a': T.A4, 'b': T
      'xon': T.mod('xon', T.f('xi', 'sound', 16, inline=True)),
      'xbig': T.mod('xbig', {'sym': 'huge', 'scope': 'project', 'bytes': store.MAX_BLOB}),
      'xone': T.mod('xone', T.f('xq', 'kit', 2, count=40)),
-     'xoff2': T.mod('xoff', T.f('xblob', 'project', 4, inline=True), T.f('xarr', 'sound', 4, count=200))}
+     'xoff2': T.mod('xoff', T.f('xblob', 'project', 4, inline=True), T.f('xarr', 'sound', 4, count=200)),
+     # core-ar2 0.29: cold blobs, and the same blob not cold
+     'cpj': T.mod('cm', {'sym': 'cd', 'scope': 'project', 'bytes': 53000, 'cold': True},
+                  {'sym': 'cg', 'scope': 'global', 'bytes': 100, 'cold': True}),
+     'cwarm': T.mod('cm', {'sym': 'cd', 'scope': 'project', 'bytes': 53000}),
+     'cg2': T.mod('cz', {'sym': 'cz', 'scope': 'global', 'bytes': 2000, 'cold': True})}
 LFO_CODES = [(1 << 28 | 3 << 22, 42 | store.LFO_FLAG)]
 MANY = [(1 << 28, c) for c in range(42, 126)]
 TAKEN = [(0, cc) for cc in store.DEVICES[T.DEV]['ccs'] if cc not in (84, 85)]
@@ -129,6 +144,19 @@ RUNS = [
                                     (xbase_json(), ['place', ['xoff']])]),
     ('ext then none', [(xbase_json(), ['place', ['xoff', 'duck']]), (base_json(), ['place', ['duck']])]),
     ('none then ext', [(base_json(), ['place', ['duck', 'xpref']]), (xbase_json(), ['place', ['duck', 'xpref', 'xoff']])]),
+    # core-ar2 0.29: cold blobs
+    ('cold park and return', [(cbase_json(cused={'cproject': 800}, nfields=2), ['place', ['cpj', 'duck', 'xoff']]),
+                              (cbase_json(cused={'cproject': 800}, nfields=2), ['place', ['duck']]),
+                              (cbase_json(cused={'cproject': 800}, nfields=2), ['place', ['cpj', 'duck']])]),
+    ('cold turns', [(cbase_json(), ['place', ['cwarm']]), (cbase_json(), ['place', ['cpj']]),
+                    (cbase_json(), ['place', ['cwarm']])]),
+    ('cold room', [(cbase_json(cused={'cglobal': 8 * 30000}), ['fit', ['cpj', 'cg2']]),
+                   (cbase_json(cused={'cglobal': 8 * 30000}), ['place', ['cpj']]),
+                   (cbase_json(fspare=1), ['fit', ['cpj']])]),
+    ('cold flashed growth', [(cbase_json(), ['place', ['cpj']]), (cbase_json(cused={'cproject': 8000}), ['place', ['cpj']]),
+                             (cbase_json(cused={'cproject': 8000}, cgen={'cglobal': 3}), ['place', ['cpj']])]),
+    ('cold then none', [(cbase_json(), ['place', ['cpj', 'duck']]), (xbase_json(), ['place', ['duck']])]),
+    ('none then cold', [(xbase_json(), ['place', ['duck', 'xoff']]), (cbase_json(), ['place', ['duck', 'xoff', 'cpj']])]),
 ]
 
 
