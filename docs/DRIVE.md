@@ -43,13 +43,13 @@ The link runs in this order:
    table (`table`). Then each table in
    descriptor order: while its count plus the living mods' entries pass its
    capacity, the last living mod in id order with an entry there is
-   refused. Then the storage room ("+Drive storage", `fit`), one refusal
+   refused. Then the storage room (DRIVE-STORE.md, `fit`), one refusal
    at a time (`store`), and the rounds again, until neither refuses.
 3. *Layout* from the area's start: every `.run` in placement order at its
    alignment (at least 4), then every `.bss` likewise, each block ending
    4-aligned, then with `F_COLLECTIONS` each +Drive table. Past the area's end, the last living mod in id order is
    refused and the check runs again. Then the living mods' storage fields
-   are placed from `/mods/.store` ("+Drive storage"), which gives each
+   are placed from `/mods/.store` (DRIVE-STORE.md), which gives each
    field's symbol its descriptor. The Drive Loader stages files at the
    area's top (decided 2026-11-11; `dl_stage_top`, the descriptor's
    `F_STAGE_TOP`, `Build.stage_top`): pass 1 reads each file at the area's
@@ -241,6 +241,47 @@ the A4's are given here, the Rytm's are the core's 469..554, own ids from
   `/mods/.store` (format 3 on the A4, format 4 on the Rytm). A link that never settles keeps the old ones;
   FORGET DATA keeps them too.
 
+## Id pools on the +Drive
+
+A loader whose descriptor has `F_POOLS` (drive-loader-ar2 0.17 and
+drive-loader-a4mk2 0.5) gives +Drive mods ids from id pools
+(docs/ADAPTING.md, "Id pools"), so a mod's `"pool_ids"` and its
+`__pool_<name>` relocations load from the +Drive unchanged, and so does a
+mod's `"id_pools"`. The +Drive's ids come from the ids the flashed build
+left free in the pool; `/mods/.store` keeps them across boots, and a build
+given that `.store` keeps them free (DRIVE-STORE.md).
+
+- **The flashed pools.** The descriptor names each pool a flashed module
+  declares as a claim of kind 5 (`"<name> <first> <last>"`, hex) by that
+  module, and the ids each flashed module holds as claims of kind 6 (the
+  same form, one per run of consecutive ids) by the holding module.
+- **Form.** Pass 1 reads `"id_pools"` and `"pool_ids"` as the linker does:
+  a pool's name of 1 to 32 letters, digits or `_`, a declared span in
+  0..65535 of at most 4096 ids, a count of 1 to 4096 (else `format`). A
+  relocation to `__pool_<name>` is `abs32` or `abs16` with an addend below
+  the mod's count from that pool (`format`), and `__pool_<name>` is the
+  import of a mod that asks that pool only. The loader keeps 64 pool
+  records per started MB of the area, and 512 asked ids in all (`limit`).
+- **Owners.** In the check rounds after `ids`, as +Drive collections go: a
+  pool a flashed module or an earlier living mod in id order declares is
+  refused (`pool`, `NAME taken`), and so is a mod asking a pool that neither
+  the flashed build nor a living mod declares (`NAME undeclared`). When a
+  declarer is refused its askers go in the next round; the order of
+  `/mods/active` doesn't matter.
+- **Ids.** After the knob runs, each living mod gets its ids as
+  store.pool_ids gives a lockfile's, by pool name, then mod id: an id stays
+  with its mod while the mod asks for it; a new one is the highest id of the
+  pool that no flashed module holds and that was never given out, so the
+  +Drive's ids grow down from the top while a flashed build's grow up from
+  the bottom; a freed id waits for its mod until those run out. An id a
+  flashed module holds now is given up, and its mod gets another. A mod
+  with no id left is refused (`pool`, `NAME full`), and the rounds start
+  again. The relocation's value is the mod's addend-th id, not a sum.
+- **Kept.** The ids and the freed ids (the latest 512) go into
+  `/mods/.store` (format 6 on the A4, format 5 on the Rytm); ids whose pool
+  is gone are freed. A link that never settles keeps the old ones; FORGET
+  DATA keeps them too.
+
 ## Sites
 
 On a build whose descriptor has a site map (ABI 1.2), a +Drive mod may
@@ -360,135 +401,8 @@ port: Web MIDI on a page), with the same results and bytes
 
 ## +Drive storage
 
-A +Drive mod's storage fields go in the same bytes as the flashed build's,
-so saves, write-through, SysEx and library sounds carry them as they carry
-flashed fields. The loader places them at boot; `elekloader/drive_store.py`
-is that allocator on the computer, and `js/src/drivestore.ts` its port (the
-same placements, `.store` bytes and notes: `js/test/drivestore.test.ts`).
-The loader (`mods/drive-loader-ar2/dstore.c`) is its port to C, checked
-against the same vectors (`tests/test_drive_store_host.py`, which also runs
-random sets against `drive_store.py`), and `elekloader link --device-layout
---store FILE` runs it inside the boot link's twin (`store.bin`,
-`store_gens.bin` and the five tables; `tests/test_drive_link_store.py`
-compares the C link and the twin through a run of boots). A build keeps
-+Drive storage when its descriptor has the six scopes, the five tables and
-core 0.14's `core_store_gens`; elsewhere pass 1 refuses `storage` as before. A field the core can't keep (a
-`"track"`, a `"mod"` kit field, FORMAT.md's "Mod storage" rules) is a `format`
-refusal; a room refusal (`store`) has the detail `WHAT NEED HAVE`: a scope,
-`codes` or a table (`core_lock_codes`, `core_field_inits`, `core_handles`),
-what the set needs and what there is.
-A `.store` past the loader's own room (64 KB, 512 fields or parked fields,
-256 of each code and CC list) reads as none, as a bad one does.
-
-It reads only what the unit can read: each scope's room, used bits and
-generation (the descriptor's storage record), the layout ID and ancestors
-(`core_store_ids`), the codes, CCs and inits the build gives its own
-fields (`core_lock_codes`, `core_lock_ccs`, `core_field_inits`), and
-whether the core exports `core_lfo_dsts`. The
-descriptor alone (`/mods/.build`) is enough for `fit`, not for placing.
-
-- **Pool**: a scope's bits from the build's used bits to its room. Fields
-  go in from the room's top down, in (mod id, symbol) order (UTF-8 bytes),
-  so a later flashed build that grows from its used bits meets them late.
-- **Kept**: a field keeps its bits while its mod declares it with the same
-  scope, width and init.
-- **Parked**: a field no chosen mod declares keeps its bits and values; the
-  core counts it as owned, and it gets its place back when its mod
-  returns. `forget` (FORGET DATA on the MODS page: mods/drive-loader-ar2/PAGE.md,
-  "Saved data") drops a parked mod's fields, codes and CCs; their bits are given out again only by a repack.
-- **Repack**: when a scope's never-used bits (below its low mark) run out,
-  or the flashed build repacked the scope, grew into a field or has less
-  room, the scope gets a new generation, its parked fields are dropped and
-  its fields are packed again from the top. Items saved before load the
-  scope at defaults, flashed fields too. A flashed repack alone gives the
-  scope the build's generation.
-- **Codes**: from the range's top down (127, 126, ...), past the build's
-  highest code; kept while the field keeps its place, kept for a parked
-  field, and the one freed longest ago is given out once the codes above
-  the build's are gone. A code the build has taken since is given up. On
-  the Analog Four MKII all of this is per track kind (0x70..0x7f each): a
-  sound field's code is the synth tracks', a kit field's the FX track's, or
-  the CV track's with `"track": "cv"`; a code freed in one kind is given out
-  again only in that kind, and a field whose kind changes takes a new code.
-- **CCs**: from the device's pool, from its end, past the build's own; a
-  kit field skips those stock maps on the FX channel (on the A4, those the
-  FX or CV tables map). A full `core_lock_ccs` leaves a field on its NRPN
-  only.
-- **LFO destinations**: an `"lfo"` field is an LFO destination only where
-  the core keeps the LFO's code in its own field of that scope
-  (`core_lfo_dst` sound, `core_fx_lfo_dst` kit, 7 bits each). A build
-  places one only for a flashed `"lfo"` field, so with a core that keeps
-  them live (core-ar2 0.14's `core_lfo_dsts`) the allocator places the
-  core's field as one more field of the core's id, only while a chosen mod
-  has an `"lfo"` field of that scope and the build places none, and the
-  loader writes its descriptor into `core_lfo_dsts`. It counts in the room,
-  parks and comes back like a mod's field. The A4 has none of this: its
-  LFOs take `"mod"` fields, so the link refuses `"lfo"`, and a kit field
-  may be `"mod"`.
-- **Room**: `fit` refuses the last mod in id order while a scope, the free
-  codes (on the A4 each kind's: `codes-synth`, `codes-fx`, `codes-cv`), or
-  `core_lock_codes`', `core_field_inits`' or `core_handles`' spare entries
-  are short, and checks again.
-- **Layout ID**: the flashed ID while `.store` holds nothing and no
-  generation moved; otherwise the first 4 bytes of a SHA-256 of `ELKDRIVE`,
-  the flashed ID, each scope's generation, every field (parked too: u8
-  scope, u8 bits, u16 offset, u32 init, then the mod id and symbol, each a
-  u8 length and its bytes, by scope then offset) and every code and freed
-  code (u8 code, the two names, by code; on the A4 by kind then code, each
-  after its kind's number), 0 read as 1. A park moves no bit,
-  so it keeps the ID. The ancestors are the last 15 live IDs, then the
-  flashed ID and its ancestors, at most 15.
-
-**A later build** keeps the +Drive's codes and CCs free when it is given the
-unit's `.store` (`elekloader mods get .store`, then `elekloader.patch
---drive-store .store`, with `--drive-units .units` when the loader's are split:
-[PROJECTS.md](../mods/drive-loader-ar2/PROJECTS.md), [the A4's](../mods/drive-loader-a4mk2/PROJECTS.md)). The lockfile keeps
-what it read under `"drive"` (each scope's low mark, the codes and CCs the
-+Drive's fields and parked fields hold; on the A4 the codes per track kind,
-and a field skips only its own kind's), so later builds keep them free too
-until another `.store` replaces it (`--drive-store none` drops it). A new
-flashed code or CC skips the +Drive's, and a freed one is given out again
-only when it is not one of them; only when nothing else is left does the
-build take one, with a note, and the loader gives the +Drive field another.
-Bits can't be kept so, as the loader reads the used bits as one mark: a build that grows past a scope's low mark, or repacks a scope the
-+Drive keeps bits in, is placed as before, and a note names the scope the
-loader repacks at its next boot.
-
-**/mods/.store** (format 1, big-endian, records 4-aligned; format 2 or 3 on
-the A4), rewritten only when its bytes change; a missing, short or bad file
-(magic, format, size, CRC) reads as none, a fresh placement:
-
-| offset | |
-|---|---|
-| +0x00 | `DLST`, u16 format, u16 0, u32 size, u32 CRC-32 of the file with this word 0 |
-| +0x10 | u32 the flashed layout ID it was written for, u32 the live layout ID |
-| +0x18 | u8 next code, u8 ID count, u16 counts: fields, parked fields, codes, freed codes, CCs, freed CCs; u16 0 |
-| +0x28 | per scope (sound, kit, global, track, pattern, project): u8 flashed generation, u8 live generation, u16 0, u32 low mark |
-| then | the IDs, u32 each, newest first |
-| then | fields (by scope, offset), then parked fields (oldest first): u8 scope, u8 bits, u16 offset, u32 init, u8 and u8 the names' lengths, u16 0, the names, zeros to 4 |
-| then | codes (by code), freed codes (oldest first), CCs (by CC), freed CCs: u8 code or CC, u8 and u8 the names' lengths, u8 0, the names, zeros to 4 |
-
-Format 2 (the A4, codes per track kind) is format 1 with: +0x18 the synth
-tracks' next code, +0x26 the FX track's and +0x27 the CV track's (format 1's
-u16 0); each code and freed code record's last header byte its kind (1 synth,
-2 FX, 3 CV); codes by kind, then code.
-
-Format 3 (the A4 with +Drive knob ids, written only when there are any) is
-format 2 with, after the CC records: u16 runs, u16 freed runs, u32 the next
-knob id, then each run and freed run (oldest first): u32 first id, u16
-count, u8 the mod's name length, u8 0, the name, zeros to 4. Not part of the
-layout ID.
-
-Format 4 (the Rytm with +Drive knob ids, drive-loader-ar2 0.8; written only
-when there are any) is format 1 with the same runs after the CC records. A
-loader before 0.8 reads a format 4 file as none: going back to one after a
-boot that gave knob ids places +Drive storage afresh.
-
-`js/tools/drivestore_vectors.py` writes the runs in
-`js/test/drivestore-vectors.json` and, for the A4,
-`js/test/drivestore-a4-vectors.json` (placements, notes and `.store`
-bytes); each loader's host test replays its file
-(tests/test_drive_store_host.py, tests/test_drive_a4_dstore_host.py).
+A +Drive mod's storage fields, and the `/mods/.store` file the loader keeps them in, are in
+[DRIVE-STORE.md](DRIVE-STORE.md).
 
 ## The build descriptor
 
@@ -579,7 +493,7 @@ names offsets into its string pool (UTF-8, NUL-terminated):
 | +0x44 | u32 the device key, u32 the OS version (names) |
 | +0x4c | ABI 1.2: u32 offset of the site map, u16 its count, u16 the pre-link count, u32 offset of the pre-link ranges |
 | +0x58 | u32 the shadow's offset, u32 its range count (ABI 1.2; 0 without one) |
-| +0x60 | ABI 1.3: u32 flags, bit 0 `F_STAGE_TOP`: the loader reads each file into the +Drive area itself at boot (a module's export `drive_stage_top`, nonzero); bit 1 `F_PAYLOAD_SKIP`: it stages each file without its `.payload`'s hex ("Payloads on the +Drive"; the export `drive_payload_skip`); bit 2 `F_ABS16`: its boot linker takes `abs16` relocations (the export `drive_abs16`); bit 3 `F_STD_MAP`: it maps std1 subscriptions through the core's `std` map, which the claims of kind 3 carry (the export `drive_std_map`); bit 4 `F_COLLECTIONS`: +Drive mods may declare tables ("+Drive collections"; the export `drive_collections`); bit 5 `F_CLAIMS`: its boot linker takes contributions' `claims`, and the site map lists the flashed ones ("Claims"; the export `drive_claims`); bit 6 `F_STOCK_SHADOW`: the descriptor carries the shadow for the loader's stock parts alone, not as TELOS's (the export `drive_stock_shadow`; "The stock shadow" above); bit 7 `F_KNOBS`: +Drive mods get knob ids, and the claims of kind 4 carry the flashed ones ("Knob ids on the +Drive"; the export `drive_knobs`); zero to +0x64 |
+| +0x60 | ABI 1.3: u32 flags, bit 0 `F_STAGE_TOP`: the loader reads each file into the +Drive area itself at boot (a module's export `drive_stage_top`, nonzero); bit 1 `F_PAYLOAD_SKIP`: it stages each file without its `.payload`'s hex ("Payloads on the +Drive"; the export `drive_payload_skip`); bit 2 `F_ABS16`: its boot linker takes `abs16` relocations (the export `drive_abs16`); bit 3 `F_STD_MAP`: it maps std1 subscriptions through the core's `std` map, which the claims of kind 3 carry (the export `drive_std_map`); bit 4 `F_COLLECTIONS`: +Drive mods may declare tables ("+Drive collections"; the export `drive_collections`); bit 5 `F_CLAIMS`: its boot linker takes contributions' `claims`, and the site map lists the flashed ones ("Claims"; the export `drive_claims`); bit 6 `F_STOCK_SHADOW`: the descriptor carries the shadow for the loader's stock parts alone, not as TELOS's (the export `drive_stock_shadow`; "The stock shadow" above); bit 7 `F_KNOBS`: +Drive mods get knob ids, and the claims of kind 4 carry the flashed ones ("Knob ids on the +Drive"; the export `drive_knobs`); bit 8 `F_POOLS`: +Drive mods get ids from id pools, and the claims of kinds 5 and 6 carry the flashed pools and ids ("Id pools on the +Drive"; the export `drive_id_pools`); zero to +0x64 |
 
 | record | bytes | fields |
 |---|---|---|
@@ -587,7 +501,7 @@ names offsets into its string pool (UTF-8, NUL-terminated):
 | export | 8 | name, u32 address. Grouped by module in module order, by name within a module |
 | table | 24 | name, u32 address, u16 entry size, u16 count, u16 capacity (count + spare), u16 flags (bit 0: more entries may be added; bit 1: a render table, the collection's `"render": true`; bit 2: a DSP table; bit 3: the loader may add entries of its own, a mod's may not), u32 offset of its keys, u32 offset of its orders (0 in ABI 1.0) |
 | keys | 4 an entry | `order << 16 \| module index`, in table order, the order held to 0..65,534 (the linker's own entries 65,535) for an ABI 1.0 reader |
-| claim | 8 | u16 kind (1: a resource name; 2: a region, `"<lo> <hi> <name>"` in hex; 3, with `F_STD_MAP`: the core's `std` map, `"<event> <table>"`, one a standard event, by the core, in event order; 4, with `F_KNOBS`: the knob ids a module's entries take, `"<first> <last>"` in hex), u16 module index, u32 the name |
+| claim | 8 | u16 kind (1: a resource name; 2: a region, `"<lo> <hi> <name>"` in hex; 3, with `F_STD_MAP`: the core's `std` map, `"<event> <table>"`, one a standard event, by the core, in event order; 4, with `F_KNOBS`: the knob ids a module's entries take, `"<first> <last>"` in hex; 5, with `F_POOLS`: an id pool the module declares, `"<name> <first> <last>"` in hex; 6, with `F_POOLS`: ids the module holds in a pool, `"<name> <first> <last>"` in hex, one per run), u16 module index, u32 the name |
 | area | 20 | the flashed build's RAM end, the +Drive area's start and end, the staging buffer's address and size (the exports `drive_staging` and `drive_staging_size`, else 0) |
 | storage | 12 + 16 a scope | u32 address and u32 length of the lockfile's trailer in the main OS image (for the host: nothing on the unit reads it), u16 scope count, u16 0; per scope: name, u32 room in bits, u32 bits used, u32 generation |
 | shadow | 8 + bytes a range | u32 address, u32 length, the stock bytes padded to 4; by address, before the string pool (ABI 1.2, where the profile asks; a block without one is ABI 1.1) |
