@@ -253,6 +253,14 @@ void ext_scan_mark(struct ext *x, unsigned scope, unsigned h)
     set(x->held, b);
 }
 
+/* handle h of scope was just copied (a whole pattern to the clipboard or
+ * another object): shared until the next scan says otherwise */
+void ext_mark_shared(struct ext *x, unsigned scope, unsigned h)
+{
+    if (scope < XS_N && h && h <= handles_of(&x->g, scope))
+        set(x->shared, hbase[scope] + h);
+}
+
 int ext_shared(const struct ext *x, unsigned scope, unsigned h)
 {
     if (scope >= XS_N || !h || h > handles_of(&x->g, scope))
