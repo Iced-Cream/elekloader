@@ -127,7 +127,7 @@ static int still(const unsigned char *rec, unsigned vt)
  * from %a0 (as moments.c) */
 static void *call(void *obj, unsigned vt)
 {
-    return obj ? (void *)((unsigned (*)(void *))(*(void ***)obj)[vt / 4])(obj) : 0;
+    return obj ? (void *)((unsigned long (*)(void *))(*(void ***)obj)[vt / 4])(obj) : 0;
 }
 
 /* a PerfParam object's live kit and index, or 0 */

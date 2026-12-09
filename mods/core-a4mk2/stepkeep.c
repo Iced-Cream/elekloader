@@ -164,7 +164,7 @@ static struct at at_of(void *obj)
     t = *(int *)((unsigned char *)obj + TRACK_INDEX);
     /* stock returns the record in %d0 only: an integer return, never a
      * pointer one, which GCC would take from %a0 (as moments.c) */
-    rec = (unsigned char *)((unsigned (*)(void *))(*(void ***)obj)[TRACK_RECORD_VT / 4])(obj);
+    rec = (unsigned char *)((unsigned long (*)(void *))(*(void ***)obj)[TRACK_RECORD_VT / 4])(obj);
     if (!rec || (unsigned)t >= 6)
         return a;
     a.pattern = rec - TRACK_SIZE * t;
