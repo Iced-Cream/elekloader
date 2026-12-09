@@ -438,6 +438,7 @@ const codeOrder = (a: Code, b: Code) => (a.kind ? KINDS.indexOf(a.kind) : 0) - (
 export function encode(st: State): Uint8Array {
   const o = new Out(), kd = kinded(st), nc = st.next_code as any
   const ext = hasExt(st)
+  if (ext && kd) throw new Error('a .store with codes per track kind keeps no extension scopes')
   const kn = !!(st.knobs?.length || st.freed_knobs?.length || st.next_knob) || ext
   for (const c of [...MAGIC]) o.u8(c.charCodeAt(0))
   o.u16(ext ? FORMAT_EXT : kn ? (kd ? FORMAT_KNOBS : FORMAT_ONE_KNOBS) : kd ? FORMAT_KINDS : FORMAT); o.u16(0); o.u32(0); o.u32(0)
@@ -774,6 +775,7 @@ export function allocate(base: Base, prev: State | null, want: Want): Placed {
   if (st === null) throw new ModError('.store: a bad state')
   const oldId = st.id
   const ext = base.ext !== null
+  const dropped = new Set<string>()
   if (ext) {                                    // a state from before the extension: its scopes start empty
     for (const xs of XSCOPES) if (!(xs in st.scopes))
       st.scopes[xs] = { fgen: base.ext!.gen[xs], gen: base.ext!.gen[xs], low: base.ext!.used[xs] }
@@ -928,11 +930,18 @@ export function allocate(base: Base, prev: State | null, want: Want): Placed {
     const nw = fields.filter(f => isWide(f)).length, room = base.room[store.FIELDS_TABLE] ?? 0
     if (nw > room)
       throw new ModError(`the +Drive mods' wide fields, arrays and blobs need ${nw} entries of ${store.FIELDS_TABLE}; it has ${room} spare`)
+    const pw = st.parked.filter(f => isWide(f))   // parked wide fields keep an entry too: past the room, the oldest go
+    for (const f of pw.slice(0, Math.max(0, nw + pw.length - room))) {
+      st.parked.splice(st.parked.indexOf(f), 1)
+      dropped.add(keyOf(f))
+      notes.push(`${f.mod} ${f.sym} (${f.scope}): parked, then dropped, as ${store.FIELDS_TABLE} has no entry left for it: its data is dropped`)
+    }
   }
   back = new Set(added.filter(f => back.has(keyOf(f)) && !repacked.has(f.scope!)).map(keyOf))
   const parked = new Set(st.parked.map(keyOf))
   for (const f of gone) {
     const k = keyOf(f), w = wantF.get(k)
+    if (dropped.has(k)) continue
     const sh = shapeOf(f)
     const sameKind = w !== undefined && w.scope === sh[0] && w.bits === sh[1] && (w.count ?? 0) === (f.count ?? 0)
       && (w.bytes ?? 0) === (f.bytes ?? 0)
