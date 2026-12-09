@@ -78,6 +78,12 @@ length, u8 0, its bytes, zeros to 4. Not part of the layout ID: the ids are not 
 Format 4, format 1 with those knob runs after the CC records, as format 3 has them (the Analog Rytm MKII
 with +Drive knob ids; written only when the state holds any).
 
+Formats 5 and 6, formats 4 and 3 with the +Drive mods' ids from id pools (docs/DRIVE.md, "Id pools on the
++Drive"; written only when the state holds any, the knob runs' part then always there): after the knob
+runs, u16 ids, u16 freed ids, then each id (by pool, then id), then each freed id (freed longest ago
+first): u16 id, u16 the mod's index of it, u8 the pool's name's length, u8 the mod id's length, u16 0, the
+two names' bytes, zeros to 4. Not part of the layout ID.
+
 A file that is missing, cut short, of another format (or of the other one of 1 and 2 than the device
 takes) or with a wrong CRC reads as none: a fresh placement, and the items then load those scopes at
 defaults.
@@ -95,6 +101,9 @@ FORMAT_KINDS = 2                                # lock codes per track kind (the
 FORMAT_KNOBS = 3                                # format 2 and the +Drive mods' knob ids
 FORMAT_ONE_KNOBS = 4                            # format 1 and the +Drive mods' knob ids (the Rytm)
 MAX_KNOB_RUNS = 512                             # knob runs, and again freed runs, a .store keeps (dstore.h)
+FORMAT_ONE_POOLS = 5                            # format 4 and the +Drive mods' pool ids (the Rytm)
+FORMAT_POOLS = 6                                # format 3 and the +Drive mods' pool ids (the A4)
+MAX_POOL_IDS = 512                              # pool ids, and again freed ones, a .store keeps (dstore.h)
 KINDS = ('synth', 'fx', 'cv')                   # format 2's kind numbers 1..3
 HEAD = 0x28
 SCOPE_REC = 8
@@ -360,6 +369,10 @@ def _has_knobs(st):
     return bool(st.get('knobs') or st.get('freed_knobs') or st.get('next_knob'))
 
 
+def _has_pools(st):
+    return bool(st.get('pool_ids') or st.get('freed_pool_ids'))
+
+
 def encode(st):
     """The state -> /mods/.store's bytes (format 2 for a state with codes per track kind)."""
     kinded = _kinded(st)
@@ -378,7 +391,8 @@ def encode(st):
             m, s = _names(c['mod'], c['sym'])
             kn = KINDS.index(c['kind']) + 1 if kinded and v == 'code' else 0
             body += _pad(struct.pack('>BBBB', c[v], len(m), len(s), kn) + m + s)
-    knobbed = _has_knobs(st)
+    pooled = _has_pools(st)
+    knobbed = _has_knobs(st) or pooled
     if knobbed:
         body += struct.pack('>HHI', len(st.get('knobs', [])), len(st.get('freed_knobs', [])), st.get('next_knob', 0))
         for r in st.get('knobs', []) + st.get('freed_knobs', []):
@@ -386,8 +400,14 @@ def encode(st):
             if not m or len(m) > NAME_MAX:
                 raise ModError('.store: a name of 1 to %d bytes' % NAME_MAX)
             body += _pad(struct.pack('>IHBB', r['first'], r['count'], len(m), 0) + m)
+    if pooled:
+        body += struct.pack('>HH', len(st.get('pool_ids', [])), len(st.get('freed_pool_ids', [])))
+        for r in st.get('pool_ids', []) + st.get('freed_pool_ids', []):
+            pn, m = _names(r['pool'], r['mod'])
+            body += _pad(struct.pack('>HHBBH', r['id'], r['index'], len(pn), len(m), 0) + pn + m)
     nc = st['next_code']
-    fmt = (FORMAT_KNOBS if kinded else FORMAT_ONE_KNOBS) if knobbed else FORMAT_KINDS if kinded else FORMAT
+    fmt = (FORMAT_POOLS if kinded else FORMAT_ONE_POOLS) if pooled else \
+        (FORMAT_KNOBS if kinded else FORMAT_ONE_KNOBS) if knobbed else FORMAT_KINDS if kinded else FORMAT
     head = struct.pack('>4sHHII II BB 6H BB', MAGIC, fmt, 0, HEAD + len(body), 0,
                        st['flashed_id'], st['id'], nc['synth'] if kinded else nc, len(st['ids']),
                        len(st['fields']), len(st['parked']), len(st['codes']), len(st['freed_codes']),
@@ -405,12 +425,13 @@ def decode(raw):
     raw = bytes(raw)
     try:
         magic, fmt, _z, size, crc = struct.unpack_from('>4sHHII', raw, 0)
-        if magic != MAGIC or fmt not in (FORMAT, FORMAT_KINDS, FORMAT_KNOBS, FORMAT_ONE_KNOBS) or size != len(raw) \
+        if magic != MAGIC or fmt not in (FORMAT, FORMAT_KINDS, FORMAT_KNOBS, FORMAT_ONE_KNOBS, FORMAT_ONE_POOLS,
+                                         FORMAT_POOLS) or size != len(raw) \
                 or size < HEAD + SCOPE_REC * 6:
             return None
         if zlib.crc32(raw[:0x0c] + bytes(4) + raw[0x10:]) & 0xFFFFFFFF != crc:
             return None
-        kinded = fmt in (FORMAT_KINDS, FORMAT_KNOBS)
+        kinded = fmt in (FORMAT_KINDS, FORMAT_KNOBS, FORMAT_POOLS)
         fid, lid, nc, nids, nf, npk, ncd, nfc, ncc, nfcc, nfx, ncv = struct.unpack_from('>II BB 6H BB', raw, 0x10)
         at = HEAD
         st = {'flashed_id': fid, 'id': lid, 'next_code': {'synth': nc, 'fx': nfx, 'cv': ncv} if kinded else nc,
@@ -450,7 +471,7 @@ def decode(raw):
                         return None
                     e['kind'] = KINDS[kn - 1]
                 st[k].append(e)
-        if fmt in (FORMAT_KNOBS, FORMAT_ONE_KNOBS):
+        if fmt in (FORMAT_KNOBS, FORMAT_ONE_KNOBS, FORMAT_ONE_POOLS, FORMAT_POOLS):
             nk, nfk, nxt = struct.unpack_from('>HHI', raw, at)
             at += 8
             if nk > MAX_KNOB_RUNS or nfk > MAX_KNOB_RUNS:
@@ -467,6 +488,17 @@ def decode(raw):
             if nxt > store.KNOB_TOP + 1:
                 return None
             st['next_knob'] = nxt
+        if fmt in (FORMAT_ONE_POOLS, FORMAT_POOLS):
+            nh, nfr = struct.unpack_from('>HH', raw, at)
+            at += 4
+            if nh > MAX_POOL_IDS or nfr > MAX_POOL_IDS:
+                return None
+            for k, n in (('pool_ids', nh), ('freed_pool_ids', nfr)):
+                st[k] = []
+                for _i in range(n):
+                    v, idx, lp, lm, _z6 = struct.unpack_from('>HHBBH', raw, at)
+                    pool, mod, at = names(at + 8, lp, lm)
+                    st[k].append({'pool': pool, 'mod': mod, 'index': idx, 'id': v})
         if at != size:
             return None
     except (struct.error, ValueError, UnicodeDecodeError):
@@ -477,14 +509,21 @@ def decode(raw):
 def reserve(st):
     """The state (decode()'s) -> what the +Drive keeps, as a build's lockfile keeps it (store.py, "drive"):
     the live layout ID, each scope's low mark, and the codes and CCs its fields and parked fields hold; the
-    codes by track kind ({kind: [code]}) for a state with codes per track kind (format 2)."""
+    codes by track kind ({kind: [code]}) for a state with codes per track kind (format 2); and where it holds
+    any, the ids its mods hold and freed in each id pool ({pool: [id]}, formats 5 and 6)."""
     held = st['codes'] + st['freed_codes']
     if _kinded(st):
         codes = {k: sorted({c['code'] for c in held if c['kind'] == k}) for k in KINDS}
     else:
         codes = sorted({c['code'] for c in held})
-    return {'id': '0x%08x' % st['id'], 'low': {s: st['scopes'][s]['low'] for s in store.SCOPES},
-            'codes': codes, 'ccs': sorted({c['cc'] for c in st['ccs'] + st['freed_ccs']})}
+    out = {'id': '0x%08x' % st['id'], 'low': {s: st['scopes'][s]['low'] for s in store.SCOPES},
+           'codes': codes, 'ccs': sorted({c['cc'] for c in st['ccs'] + st['freed_ccs']})}
+    pools = {}
+    for r in st.get('pool_ids', []) + st.get('freed_pool_ids', []):
+        pools.setdefault(r['pool'], set()).add(r['id'])
+    if pools:
+        out['pool_ids'] = {p: sorted(v) for p, v in sorted(pools.items())}
+    return out
 
 
 def forget(st, mod):
