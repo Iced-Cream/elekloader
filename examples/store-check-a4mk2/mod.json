@@ -1,11 +1,11 @@
 {
  "id": "store-check",
- "version": "1.0",
+ "version": "1.1",
  "title": "Store check",
  "category": "Examples",
  "license": "GPL-2.0-or-later",
  "author": "Iced-Cream",
- "description": "The smallest user of core-a4mk2's mod storage: it declares a field in every scope, and STORE CHECK in SETTINGS writes a marker into each of them, in every pattern track, pattern, sound, kit and global slot and in the project. Columns on the screen show how many markers no longer read back.",
+ "description": "The smallest user of core-a4mk2's mod storage: it declares a field in every scope, and STORE CHECK in SETTINGS writes a marker into each of them, in every pattern track, pattern, sound, kit and global slot and in the project. Columns on the screen show how many markers no longer read back; from 1.1 a row below shows the extension's junk count, the last load's result and the record handles of the current kit and working pattern.",
  "device": "analog-four-mk2",
  "os": "1.56",
  "sources": ["check.c", "label.s"],
@@ -28,6 +28,7 @@
   {"event": "ev_settings", "fn": "sc_settings", "order": 60},
   {"event": "ev_project", "fn": "sc_project", "order": 60}
  ],
+ "weak": ["core_ext_junk", "core_ext_bad", "core_ext_last", "core_ext_hf", "core_ext_hn"],
  "resources": {"names": ["settings:STORE CHECK"]},
  "requires": ["core"]
 }

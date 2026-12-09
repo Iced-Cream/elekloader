@@ -570,6 +570,7 @@ def test_extension_fields_get_their_own_scopes_and_a_format_3_lockfile():
     assert geo4['count']['sound'] == 2 * 128 * 4 + 128 + 2 * 4 and geo4['count']['track'] == 131 * 6
     assert geo4['count']['pattern'] == 0 and geo4['at']['kit'] == 10 * 504 and geo4['sectors'] == 1 + 10 + 4
     assert geo4['clip'] == 4 * 4                # a kit's 4 sounds
+    assert geo4['ram'] == 512 * 15 + 16 + 2 * 16  # then a copied track's record and the one its paste replaced
     assert store.parse_inline({'storage': [{'sym': 'a', 'scope': 'sound', 'bits': 3, 'inline': True},
                                            {'sym': 'b', 'scope': 'sound', 'bits': 3},
                                            {'sym': 'c', 'scope': 'sound', 'bits': 3, 'inline': False},

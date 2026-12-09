@@ -29,6 +29,14 @@ right, a bar two pixels longer for each `ev_project` event, a dot when the
 last one was a load, and one dot for each scope it dropped (global, track,
 pattern, project). A 3x3 square at the right end blinks while the mod runs.
 
+From 1.1, with core-a4mk2 0.14 or later (with an older core it stays
+empty), a row below the columns reads the extension as
+[store-check-ar2](../store-check-ar2) 1.4's row does: the junk bar, the
+last load's two dots and the bad-sector dot, then the record handles of the
+current kit and of the working pattern with their junk blocks. Its y counts
+up from the bottom row, as the columns' does: the bar and dots at 44..45,
+the handles at 39..41.
+
 It names the live objects and two firmware routines itself (core exports
 none), at their 1.56 addresses.
 
@@ -40,7 +48,7 @@ core-a4mk2's README.
 python -m elekloader.sdk.build mods/core-a4mk2 --stock Analog-Four_MKII_OS1.56.syx
 python -m elekloader.sdk.build examples/store-check-a4mk2 --stock Analog-Four_MKII_OS1.56.syx
 python -m elekloader.patch --stock Analog-Four_MKII_OS1.56.syx \
-    --mod mods/core-a4mk2/out/core-0.3.elemod --mod examples/store-check-a4mk2/out/store-check-1.0.elemod \
+    --mod mods/core-a4mk2/out/core-0.3.elemod --mod examples/store-check-a4mk2/out/store-check-1.1.elemod \
     --out a4-store.syx --version SC56 --lockfile a4-store.lock.json
 ```
 

@@ -588,6 +588,9 @@ static void adopt(unsigned scope, unsigned char *live, const unsigned char *src,
 /* (0.14) extio.c: the extension's fields and its project lifecycle */
 unsigned core_ext_get(unsigned field, void *item, int index);
 void core_ext_set(unsigned field, void *item, int index, unsigned value);
+unsigned core_ext_get_at(unsigned field, void *item, int index, unsigned elem);
+void core_ext_set_at(unsigned field, void *item, int index, unsigned elem, unsigned value);
+int core_ext_blob(unsigned field, void *item, int index, unsigned char *buf, unsigned at, unsigned n, int write);
 void core_ext_new(void);
 void core_ext_finish(int boot, int slot);
 void core_ext_load_failed(void);
@@ -1452,6 +1455,124 @@ int core_paste_write(void *store, int slot, void *progress)
         }
     }
     return SLOT_WRITE(store, slot, progress);
+}
+
+/* (0.14) field (at most 32 bits, in the first n bytes) out of an item's home
+ * bytes as stored, b */
+static unsigned home_bits(unsigned field, const unsigned char *b, unsigned n)
+{
+    unsigned w = field >> 22 & 63, o = field & 0xffff, v = 0, i;
+    if (!field || o + w > 8 * n)
+        return 0;
+    for (i = 0; i < w; i++, o++)
+        v = v << 1 | (b[o >> 3] >> (7 - (o & 7)) & 1);
+    return v ^ field_init(field);
+}
+
+/* a stored sound's handle (p its stored bytes: live +x at +x + SOUND_STORED) */
+static unsigned stored_sound_handle(unsigned fs, const unsigned char *p)
+{
+    unsigned char b[SOUND_BYTES];
+    unsigned j, id = 0;
+    for (j = 0; j < 4; j++)
+        id = id << 8 | p[sound_id_at[j]];
+    if (!known_id(id))
+        return 0;
+    for (j = 0; j < SOUND_BYTES; j++)
+        b[j] = p[sound_at(j) + SOUND_STORED];
+    return home_bits(fs, b, SOUND_BYTES);
+}
+
+static void stored_kit_handles(unsigned fs, unsigned fk, const unsigned char *p, void (*f)(int what, unsigned h))
+{
+    unsigned t;
+    if (fk && known_id(rd32(p + KIT_SPARE + KIT_BYTES)))
+        f(1, home_bits(fk, p + KIT_SPARE, KIT_BYTES));
+    if (fs)
+        for (t = 0; t < 4; t++)
+            f(0, stored_sound_handle(fs, p + STORED_KIT_SOUNDS + SOUND_STORED_SIZE * t));
+}
+
+/* (0.14, extio.c's full-scope retry) the handles the stored project's copies
+ * carry (the working kit, the 128 kits and their sounds, the pool, the
+ * working pattern and the 128): a recall brings them back, and the scan of
+ * the live items never sees them. f(0 sound, 1 kit, 2 pattern, handle); a
+ * field of 0 skips its scope */
+void core_store_stored_handles(unsigned fs, unsigned fk, unsigned fp, void (*f)(int what, unsigned h))
+{
+    unsigned char b[HOME_BYTES];
+    unsigned k, j;
+    stored_kit_handles(fs, fk, WORKING_KIT, f);
+    for (k = 0; k < 128; k++)
+        stored_kit_handles(fs, fk, S + KITS_AT + KIT_STORED * k, f);
+    if (fs)
+        for (k = 0; k < 128; k++)
+            f(0, stored_sound_handle(fs, S + POOL_AT + SOUND_STORED_SIZE * k));
+    if (fp && store_ok(S, SC_PATTERN) && SPLIT_P <= HOME_BYTES)
+        for (k = 0; k < 129; k++) {
+            for (j = 0; j < SPLIT_P; j++)
+                b[j] = B(store_byte(S, PATTERNS_AT + SPLIT_P * k + j));
+            f(2, home_bits(fp, b, SPLIT_P));
+        }
+}
+
+/* (0.14, extio.c's copies) does [a, a + n) hold every byte of an inline
+ * field (a handle) of the live item? */
+int core_store_field_in(unsigned field, void *item, unsigned a, unsigned n)
+{
+    unsigned scope = field >> 28, w = field >> 22 & 63, o = field & 0xffff, k;
+    volatile unsigned char *base = field_base(scope, item, 0);
+    unsigned p;
+    if (!field || scope >= SC_XSOUND || !base)
+        return 0;
+    for (k = o >> 3; k <= (o + w - 1) >> 3; k++) {
+        p = (unsigned)field_byte(scope, base, k);
+        if (p < a || p >= a + n)
+            return 0;
+    }
+    return 1;
+}
+
+/* (0.14) element elem of an array field ("count"), in its item's extension
+ * record; any other field reads as with core_store_get at element 0 and as
+ * its default past it, and an element past the array's count reads its
+ * default and takes no write */
+unsigned core_store_get_at(unsigned field, void *item, int index, unsigned elem)
+{
+    unsigned v;
+    unsigned short sr;
+    if (field >> 28 < SC_XSOUND)
+        return elem ? field_init(field) : core_store_get(field, item, index);
+    sr = irq_mask();
+    v = core_ext_get_at(field, item, index, elem);
+    irq_restore(sr);
+    return v ^ field_init(field);
+}
+
+void core_store_set_at(unsigned field, void *item, int index, unsigned elem, unsigned value)
+{
+    unsigned short sr;
+    if (field >> 28 < SC_XSOUND) {
+        if (!elem)
+            core_store_set(field, item, index, value);
+        return;
+    }
+    sr = irq_mask();
+    core_ext_set_at(field, item, index, elem, value ^ field_init(field));
+    irq_restore(sr);
+}
+
+/* (0.14) a byte blob ("bytes"): n bytes from byte at, out of the item's
+ * extension record or into it. -> the bytes copied (0 past the blob or
+ * during a project load) */
+int core_store_read(unsigned field, void *item, int index, void *buf, unsigned at, unsigned n)
+{
+    return core_ext_blob(field, item, index, buf, at, n, 0);
+}
+
+int core_store_write(unsigned field, void *item, int index, const void *buf, unsigned at, unsigned n)
+{
+    return core_ext_blob(field, item, index, (unsigned char *)buf, at, n, 1);
 }
 
 unsigned core_store_get(unsigned field, void *item, int index)

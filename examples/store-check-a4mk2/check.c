@@ -19,6 +19,16 @@
  * number of project events so far (mod 16, two pixels each), and beside it a
  * dot when the last one was a load (none for CREATE NEW) and one dot for each
  * scope it dropped: global, track, pattern, project.
+ *
+ * From 1.1 (core-a4mk2 0.14; weak imports, so an older core shows nothing)
+ * a row below them: a bar two pixels for each item the core's last scan saw
+ * naming no extension record (junk: garbage, or a paste from another
+ * project), up to 32; the last load's result as two dots (left: records
+ * loaded; right: none, a project with no extension or another's stamp;
+ * both: failed) and a dot when it found a bad sector; and below that the
+ * record handles the current kit and the working pattern name, 12 bits each
+ * (most significant first, a 3-pixel block a set bit), each followed by a
+ * block when that handle is junk. As store-check-ar2 1.4's.
  */
 #include "analog-four-mk2/store.h"
 
@@ -46,6 +56,9 @@ extern void core_additem(void *menu, const void *row);
 extern void sc_label(void);
 
 static volatile unsigned sc_ticks;
+/* (1.1) core-a4mk2 0.14's stats, weak imports: 0 on an older core */
+extern volatile unsigned core_ext_junk, core_ext_bad, core_ext_last, core_ext_hf[3], core_ext_hn[3];
+#define CURRENT_KIT (*(volatile unsigned *)(0x4045c974 + 0x199330))   /* the stored project's current kit */
 volatile unsigned sc_proj_n, sc_proj_how, sc_proj_dropped;
 
 void sc_project(int how, unsigned dropped)
@@ -143,9 +156,21 @@ void sc_settings(void *menu)
     core_additem(menu, sc_row);
 }
 
+/* (1.1) the record handle item names (k: 1 kit, 2 pattern), bit 12 set
+ * when it is junk; 0 for none or a core without the stats */
+static unsigned handle(int k, void *item)
+{
+    unsigned h;
+    if (!core_ext_hf[k] || !item)
+        return 0;
+    h = core_store_get(core_ext_hf[k], item, 0);
+    return (h & 0xfff) | (h > core_ext_hn[k]) << 12;
+}
+
 void sc_draw(void *bmp, void *ctrl)
 {
     int col, bad;
+    unsigned hk, hp, k = CURRENT_KIT;
     (void)ctrl;
     FILLRECT(bmp, 0, 47, 60, 63, 0);
     for (col = 0; col < 7; col++) {
@@ -164,4 +189,28 @@ void sc_draw(void *bmp, void *ctrl)
         if (sc_proj_dropped & STORE_DROPPED(col ? STORE_TRACK + col - 1 : STORE_GLOBAL))
             FILLRECT(bmp, 68 + 4 * col, 58, 69 + 4 * col, 59, 1);
     FILLRECT(bmp, 125, 61, 127, 63, (sc_ticks >> 4) & 1);
+    /* (1.1) junk, the last load, the current kit's and the working pattern's handles (y counts up from the
+     * bottom row: 44..45 is just below the columns, 39..41 below that) */
+    FILLRECT(bmp, 0, 38, 127, 45, 0);
+    bad = core_ext_junk > 32 ? 32 : (int)core_ext_junk;
+    if (bad)
+        FILLRECT(bmp, 0, 44, 2 * bad - 1, 45, 1);
+    if (core_ext_last == 1 || core_ext_last == 3)
+        FILLRECT(bmp, 70, 44, 71, 45, 1);
+    if (core_ext_last == 2 || core_ext_last == 3)
+        FILLRECT(bmp, 73, 44, 74, 45, 1);
+    if (core_ext_bad)
+        FILLRECT(bmp, 77, 44, 78, 45, 1);
+    hk = handle(1, k < 128 ? LIVE_KIT(k) : 0);
+    hp = handle(2, LIVE_PAT(0));
+    for (col = 0; col < 12; col++) {
+        if (hk >> (11 - col) & 1)
+            FILLRECT(bmp, 4 * col, 39, 4 * col + 2, 41, 1);
+        if (hp >> (11 - col) & 1)
+            FILLRECT(bmp, 64 + 4 * col, 39, 66 + 4 * col, 41, 1);
+    }
+    if (hk >> 12)
+        FILLRECT(bmp, 50, 39, 52, 41, 1);
+    if (hp >> 12)
+        FILLRECT(bmp, 114, 39, 116, 41, 1);
 }

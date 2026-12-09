@@ -39835,7 +39835,8 @@
       "core_x_id": 1744830496,
       "s": 1912602624,
       "__xsz1": 65536,
-      "__xsz2": 0,
+      "__xszg": 0,
+      "__xszp": 0,
       "__xsz3": 0,
       "__xgen1": 16843009,
       "__xgen2": 16842756
@@ -39843,6 +39844,7 @@
      "ids": [
       "b7e4765f"
      ],
+     "fields_table": [],
      "json": "{\n \"elekloader_store\": 3,\n \"device\": \"analog-four-mk2\",\n \"id\": \"0xb7e4765f\",\n \"ancestors\": [],\n \"split\": {\n  \"track\": 2,\n  \"pattern\": 4\n },\n \"generation\": {\n  \"sound\": 1,\n  \"kit\": 1,\n  \"global\": 1,\n  \"track\": 1,\n  \"pattern\": 1,\n  \"project\": 1,\n  \"xsound\": 1,\n  \"xkit\": 1,\n  \"xglobal\": 1,\n  \"xtrack\": 1,\n  \"xpattern\": 1,\n  \"xproject\": 1\n },\n \"next\": {\n  \"sound\": 11,\n  \"kit\": 0,\n  \"global\": 0,\n  \"track\": 0,\n  \"pattern\": 0,\n  \"project\": 64,\n  \"xsound\": 8,\n  \"xkit\": 0,\n  \"xglobal\": 0,\n  \"xtrack\": 0,\n  \"xpattern\": 0,\n  \"xproject\": 0\n },\n \"fields\": [\n  {\n   \"mod\": \"core\",\n   \"sym\": \"core_xh_sound\",\n   \"scope\": \"sound\",\n   \"offset\": 0,\n   \"bits\": 11\n  },\n  {\n   \"mod\": \"core\",\n   \"sym\": \"core_x_count\",\n   \"scope\": \"project\",\n   \"offset\": 0,\n   \"bits\": 32\n  },\n  {\n   \"mod\": \"core\",\n   \"sym\": \"core_x_id\",\n   \"scope\": \"project\",\n   \"offset\": 32,\n   \"bits\": 32\n  },\n  {\n   \"mod\": \"a\",\n   \"sym\": \"s\",\n   \"scope\": \"xsound\",\n   \"offset\": 0,\n   \"bits\": 8\n  }\n ],\n \"freed\": []\n}\n",
      "layout_id": 3085203039
     },
@@ -39947,7 +39949,8 @@
       "s": 1912602624,
       "t": 2768240640,
       "__xsz1": 65536,
-      "__xsz2": 0,
+      "__xszg": 0,
+      "__xszp": 0,
       "__xsz3": 196608,
       "__xgen1": 16843009,
       "__xgen2": 16842761
@@ -39956,6 +39959,7 @@
       "20ab0619",
       "b7e4765f"
      ],
+     "fields_table": [],
      "json": "{\n \"elekloader_store\": 3,\n \"device\": \"analog-four-mk2\",\n \"id\": \"0x20ab0619\",\n \"ancestors\": [\n  \"0xb7e4765f\"\n ],\n \"split\": {\n  \"track\": 2,\n  \"pattern\": 4\n },\n \"generation\": {\n  \"sound\": 1,\n  \"kit\": 1,\n  \"global\": 1,\n  \"track\": 1,\n  \"pattern\": 1,\n  \"project\": 1,\n  \"xsound\": 1,\n  \"xkit\": 1,\n  \"xglobal\": 1,\n  \"xtrack\": 1,\n  \"xpattern\": 1,\n  \"xproject\": 1\n },\n \"next\": {\n  \"sound\": 11,\n  \"kit\": 0,\n  \"global\": 0,\n  \"track\": 0,\n  \"pattern\": 8,\n  \"project\": 64,\n  \"xsound\": 8,\n  \"xkit\": 0,\n  \"xglobal\": 0,\n  \"xtrack\": 20,\n  \"xpattern\": 0,\n  \"xproject\": 0\n },\n \"fields\": [\n  {\n   \"mod\": \"core\",\n   \"sym\": \"core_xh_sound\",\n   \"scope\": \"sound\",\n   \"offset\": 0,\n   \"bits\": 11\n  },\n  {\n   \"mod\": \"core\",\n   \"sym\": \"core_xh_pattern\",\n   \"scope\": \"pattern\",\n   \"offset\": 0,\n   \"bits\": 8\n  },\n  {\n   \"mod\": \"core\",\n   \"sym\": \"core_x_count\",\n   \"scope\": \"project\",\n   \"offset\": 0,\n   \"bits\": 32\n  },\n  {\n   \"mod\": \"core\",\n   \"sym\": \"core_x_id\",\n   \"scope\": \"project\",\n   \"offset\": 32,\n   \"bits\": 32\n  },\n  {\n   \"mod\": \"a\",\n   \"sym\": \"s\",\n   \"scope\": \"xsound\",\n   \"offset\": 0,\n   \"bits\": 8\n  },\n  {\n   \"mod\": \"b\",\n   \"sym\": \"t\",\n   \"scope\": \"xtrack\",\n   \"offset\": 0,\n   \"bits\": 20\n  }\n ],\n \"freed\": []\n}\n",
      "layout_id": 548079129
     }

@@ -331,7 +331,7 @@ DEVICES = {
         # project's items can name at once (mods/core-ar2/extio.c's scan): a sound in each of the 2 kit sets'
         # 128 kits' 12 tracks, the 128 pool sounds and a kit's 12 in each of the copy and the undo; the 2 kit
         # sets' kits and the copy's and undo's; the working pattern, the 128 and the copy's and undo's
-        'ext': {'from': '0.28', 'tracks': 13, 'kit_sounds': 12,
+        'ext': {'from': '0.28', 'tracks': 13, 'kit_sounds': 12, 'track_copies': 0,
                 'room': {s: (EXT_SECTORS - 1) * EXT_PAYLOAD * 8 for s in ('xsound', 'xkit', 'xglobal', 'xtrack',
                                                                           'xpattern', 'xproject')},
                 'handle_bits': {'sound': 12, 'kit': 9, 'pattern': 8},
@@ -356,8 +356,9 @@ DEVICES = {
         'fx_ccs_taken': (12, 13, 14, 15, 28, 29, 30, 31),
         # core-a4mk2 0.14: the extension, core-ar2's (ext.c built with 6 tracks a pattern and an 11-bit sound
         # handle: the sound keeps 32 inline bits), each project slot's at 20000000 + n x 2 MiB; the scopes share
-        # it as on the Rytm, and keep the records a project's items name at once: 4 sounds a kit
-        'ext': {'from': '0.14', 'tracks': 6, 'kit_sounds': 4,
+        # it as on the Rytm, and keep the records a project's items name at once: 4 sounds a kit. Its RAM keeps 2
+        # track records more: a copied track's and the record its paste replaced (extio.c's track copy and paste)
+        'ext': {'from': '0.14', 'tracks': 6, 'kit_sounds': 4, 'track_copies': 2,
                 'room': {s: (EXT_SECTORS - 1) * EXT_PAYLOAD * 8 for s in ('xsound', 'xkit', 'xglobal', 'xtrack',
                                                                           'xpattern', 'xproject')},
                 'handle_bits': {'sound': 11, 'kit': 9, 'pattern': 8},
@@ -1844,7 +1845,8 @@ def ext_geometry(lock, dev_key):
     bytes of an item's record part}, 'count': {scope: records}, 'at': {scope: first payload byte}, 'record':
     {scope: bytes a record}, 'sectors': the header sector and the payload's, 'clip': bytes the core keeps the
     clipboard's records in across a load (its largest item: a sound, a kit and its sounds, or a pattern and its
-    tracks), 'ram': the sectors' bytes and then clip's, rounded to 16}. The payload runs
+    tracks), 'ram': the sectors' bytes, then clip's and the device's 'track_copies' track records, each rounded to
+    16}. The payload runs
     over each sector's first EXT_PAYLOAD bytes from sector 1: the project's record, the 4 global slots', the
     sounds', the kits', the patterns' and their tracks' (the device's tracks a pattern, under the pattern's
     handle), each scope from a sector of its own. No record smaller than a sector's payload crosses one, and a larger one starts a
@@ -1874,7 +1876,7 @@ def ext_geometry(lock, dev_key):
                        % (sectors, EXT_SECTORS))
     clip = max(rec['sound'], rec['kit'] + x['kit_sounds'] * rec['sound'], rec['pattern'] + x['tracks'] * rec['track'])
     return {'size': size, 'count': count, 'at': at, 'record': rec, 'sectors': sectors, 'clip': clip,
-            'ram': 512 * sectors + (clip + 15 & ~15)}
+            'ram': 512 * sectors + (clip + 15 & ~15) + x['track_copies'] * (rec['track'] + 15 & ~15)}
 
 
 def code_entries(lock, lfos=(), rough=(), routes=()):
