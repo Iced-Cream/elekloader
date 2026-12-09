@@ -1640,9 +1640,9 @@ static int allocate(const struct ds_base *b, const u8 *prev, u32 nprev, const st
             && x->count == (f->kind == DS_KIND_ARRAY ? f->more : 0) && x->bytes == (f->kind >= DS_KIND_BLOB ? f->more : 0)
             && !CS(f->scope) == !CS(want_far(x))
             && (md == DS_PREFER || (md == DS_INLINE) == !FAR(f->scope)))
-            W->fl[nf++] = *f;
+            dl_memcpy(&W->fl[nf++], f, sizeof *f);
         else
-            W->gone[ngone++] = *f;
+            dl_memcpy(&W->gone[ngone++], f, sizeof *f);
     }
     nkept = nf;
     for (i = 0; i < nf; i++)
@@ -1676,7 +1676,7 @@ static int allocate(const struct ds_base *b, const u8 *prev, u32 nprev, const st
                 j = (int)k;
         }
         if (j >= 0 && !has_to[st->pk[j].scope - 1]) {
-            struct ds_field g = st->pk[j];
+            struct ds_field g; dl_memcpy(&g, &st->pk[j], sizeof g);
             f->scope = g.scope;
             f->off = g.off;
             f->placed = 1;
@@ -1808,7 +1808,7 @@ static int allocate(const struct ds_base *b, const u8 *prev, u32 nprev, const st
             W->back[i] = 0;
     /* the fields by (scope, offset), stable */
     for (i = 0; i < nf; i++) {
-        struct ds_field f = W->fl[i];
+        struct ds_field f; dl_memcpy(&f, &W->fl[i], sizeof f);
         for (k = i; k > 0 && (st->f[k - 1].scope > f.scope || (st->f[k - 1].scope == f.scope && st->f[k - 1].off > f.off)); k--)
             st->f[k] = st->f[k - 1];
         st->f[k] = f;
@@ -1962,9 +1962,9 @@ static int allocate(const struct ds_base *b, const u8 *prev, u32 nprev, const st
         st->nfkn = ds_knobs_in->nf;
         st->next_knob = ds_knobs_in->next;
         for (i = 0; i < st->nkn; i++)
-            st->kn[i] = ds_knobs_in->kn[i];
+            dl_memcpy(&st->kn[i], &ds_knobs_in->kn[i], sizeof st->kn[i]);
         for (i = 0; i < st->nfkn; i++)
-            st->fkn[i] = ds_knobs_in->fkn[i];
+            dl_memcpy(&st->fkn[i], &ds_knobs_in->fkn[i], sizeof st->fkn[i]);
     }
     out->bytes = ds_encode(st, &out->nbytes);
     rc = out->bytes ? 0 : -1;
