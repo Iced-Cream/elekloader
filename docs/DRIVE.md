@@ -343,9 +343,10 @@ folder; the route refuses a folder with anything in it, `Folder not empty`) and 
 `/mods`, in up to 3 folders (`fx/delays/x.elemod`); the route lists a folder as an item whose
 children byte is 1, as stock's `/soundbanks` lists its banks, and `Mods.walk` lists every folder. `--folder` names the route's
 folder (`/mods`). `room` prints the most bytes one upload or read takes on
-the unit now: the `stage:` line of `/mods/.status`, the Drive Loader's live
-stage ([STAGE.md](../mods/drive-loader-ar2/STAGE.md)), which changes with each boot's set; `put`
-refuses a file over it before sending anything. Reads count the bytes they
+the unit now: the `room:` line of `/mods/.status`, the largest free run of the
+loader's sector store, where an upload goes straight in (the A4 MKII's loader, the Rytm's from
+0.17); an older Rytm loader's `stage:` line, its live stage, which changes with each boot's set;
+`put` refuses a file over it before sending anything. Reads count the bytes they
 get and never use the router's per-mille progress, which wraps past
 4,294,967 bytes. Each read reply must be for the job asked for and at
 least as long as it says (its word at +10 is not the chunk: the Rytm's

@@ -34,7 +34,9 @@
 #define DS_DIR_SECTORS 320u            /* one directory copy: a header sector and the entries */
 #define DS_COPY_A DS_FIRST
 #define DS_COPY_B (DS_FIRST + DS_DIR_SECTORS)
-#define DS_DATA (DS_FIRST + 2 * DS_DIR_SECTORS + 8)  /* files from here, 4 KB aligned, to DS_END */
+#define DS_SCRATCH (DS_FIRST + 2 * DS_DIR_SECTORS)   /* one sector no file gets: a route entry with
+                                                       * no file points here (route.c) */
+#define DS_DATA (DS_SCRATCH + 8)       /* files from here, 4 KB aligned, to DS_END */
 #define DS_PATH 128                    /* an entry's path below the store's root, NUL-padded */
 #define DS_MAX 1024                    /* entries: files and folders */
 #define DS_MAGIC 0x444c5232u           /* 'DLR2' */
@@ -58,6 +60,12 @@ int ds_mount(void);
 extern unsigned ds_gen;
 /* the free room in bytes: the largest run of free sectors, and all of them */
 void ds_room(unsigned *largest, unsigned *total);
+/* Route uploads straight to sectors (route.c): ds_reserve takes a run for `size` bytes and gives
+ * its first sector (0 when none is free); ds_commit makes path that run, replacing any file there,
+ * when the reservation is still the live one (token) and size fits it. A newer ds_reserve drops an
+ * older one; a reservation is never on the card, so a dropped one costs nothing. */
+unsigned ds_reserve(unsigned size, unsigned *token);
+int ds_commit(const char *path, unsigned token, unsigned size);
 /* a file's first sector and size, -> 0, or -1 when there is no such file */
 int ds_file(const char *path, unsigned *sector, unsigned *size);
 /* The first boot's move off ekFS (migrate.c): between ds_batch_begin and ds_batch_end the changes

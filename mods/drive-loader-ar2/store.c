@@ -38,7 +38,7 @@ int ds_host_write(unsigned sector, unsigned bytes, const void *src);
 
 #define SECTOR 512u
 #define ALIGN 8u                          /* a file's first sector: 4 KB steps */
-#define RESERVATIONS 2                    /* 1 the streamed writer (0 unused, the A4's route upload) */
+#define RESERVATIONS 2                    /* 0 the route's upload, 1 the streamed writer */
 
 struct ds_head {
     unsigned magic;                       /* DS_MAGIC */
@@ -434,6 +434,28 @@ void ds_room(unsigned *largest, unsigned *total)
     UNLOCK(ds_mutex);
     *largest = got * SECTOR;
     *total = sum * SECTOR;
+}
+
+unsigned ds_reserve(unsigned size, unsigned *token)
+{
+    unsigned at = 0;
+    LOCK(ds_mutex);
+    *token = 0;
+    if (mount() == 0 && size && (at = reserve(0, size)) != 0)
+        *token = res[0].token;
+    UNLOCK(ds_mutex);
+    return at;
+}
+
+int ds_commit(const char *path, unsigned token, unsigned size)
+{
+    char p[DS_PATH];
+    int r = -1;
+    LOCK(ds_mutex);
+    if (norm(p, path) == 0 && mount() == 0)
+        r = commit(p, 0, token, size);
+    UNLOCK(ds_mutex);
+    return r;
 }
 
 int ds_file(const char *path, unsigned *sector, unsigned *size)

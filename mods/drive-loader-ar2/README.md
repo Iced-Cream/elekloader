@@ -35,10 +35,10 @@ a third `RouteTypeHandler`, so the unit's Data root listing shows `mods`:
 
 Each transfer goes through stock's data container (31-byte header, body, 12-byte footer with
 CRC-32). An upload's header must say family 2, file type `0x454d4f44` (`'EMOD'`), not
-compressed, and a payload no larger than the stage (STAGE.md). Anything else is refused at the header, and
-nothing is written. The router checks the CRC at the footer, and only a transfer that passes
-every check reaches the commit: the body goes to `<name>.tmp`, the old file is deleted, and the
-tmp file is renamed over it (over a file in use, `<name>.new`: docs/DRIVE.md, "Payloads on the +Drive").
+compressed, and a payload no larger than the run reserved for it. Anything else is refused at the
+header. The router checks the CRC at the footer, and only a transfer that passes every check
+reaches the commit, which makes the written run the file (over a file in use, `<name>.new`:
+docs/DRIVE.md, "Payloads on the +Drive").
 
 ### Files
 
@@ -55,7 +55,7 @@ refused like any other dot file. Neither flag is set by default.
 
 ### How it hooks stock
 
-- One site, `0x400a005e`, in the resolver's getter (`0x4009febc`): after stock adds its two
+- The site `0x400a005e`, in the resolver's getter (`0x4009febc`): after stock adds its two
   handlers, `dl_route_site` sets the getter's guard (the instruction it displaces) and adds the
   loader's handler with stock's `0x4002da4a`, which takes a `shared_ptr` to it (never freed). That calls the handler's `register_route`, which
   adds one pattern a depth to each table: `/mods` to `/mods/*/*/*` to the list table and
@@ -65,13 +65,12 @@ refused like any other dot file. Neither flag is set by default.
   folder or file name at most 63 (`DL_SEG_MAX`), no folder name starts with `.`, and no
   folder or file name starts with a space (`/mods/active`'s reader trims a
   line's leading blanks, so such a name would save and not load; the MODS page doesn't list one).
-- `/mods/*` resolves to a RAM entry (kind 1) over the stage. Its functions do the rest:
-  `+0x1c` refuses with "busy" while a loader part holds the buffer (`dl_staging_take`), and an
-  upload over the stage (STAGE.md); `+0x2c`
-  fills the buffer from the file once a read stream exists; `+0x6c` checks the container's
-  header; `+0x4c` is stock's after-change call. WriteClose calls it with the header after a
-  successful upload, which is when the route commits. Clear calls it with no header, which is
-  when the route deletes the file.
+- A file below `/mods` (and `.store`, `.units`) resolves to an **eMMC entry (kind 2)**
+  over its own run in the store, with no RAM stage: reads stream from the run and uploads go
+  straight to a run `+0x3c` reserves (STORE.md, "The route on the store").
+- `.build`, `.status`, `.mv` and `FOLDER/.dir` stay RAM entries (kind 1): `+0x6c` checks the
+  container's header and `+0x4c` is stock's after-change call. WriteClose calls it with the
+  header after a successful upload; Clear calls it with no header.
 - A path that names a folder resolves for a Clear only: an empty folder gets an entry whose
   after-change call removes it with stock's rmdir. That call can't report a failure, so a folder
   with anything in it is refused when it resolves (`Folder not empty`), and `elekloader mods rm`
@@ -85,7 +84,7 @@ refused like any other dot file. Neither flag is set by default.
   folder), so no pattern is added and a fourth level stays out of reach.
 - The route can't tell a read, an upload and a Clear apart when it resolves a path, so the
   entry carries every function, each closure holding the file's name.
-- Stock's Rename refuses RAM entries, so the router's own rename doesn't reach `/mods`: a move or
+- The router's own rename isn't offered (no Swap or Copy permission), so it doesn't reach `/mods`: a move or
   rename is an upload of `FROM\nTO` to `.mv` (`DL_MOVE`), up to 256 bytes, whose after-change call
   does it (route.c's `move`). It checks the names (names.inc's `move_why`: plain names, a file
   stays a `.elemod` in a folder up to 3 deep; a folder with its deepest folder within 3 and its
@@ -188,8 +187,9 @@ background checks and firmware calls are in [PAGE.md](PAGE.md).
   card in RAM and a made-up ekFS).
 - `route.c`, `route.s`, `names.inc` (the name rules): the
   route. Tests: `tests/drive_route_names_host.c`, `tests/drive_depth_host.c` (the 3-deep
-  limit), `tests/drive_move_host.c` (moves on a made-up file store, the stage in a guarded arena),
-  `tests/test_drive_route.py`.
+  limit), `tests/drive_move_host.c` (moves, uploads and Clears on a made-up file store),
+  `tests/test_drive_route.py`; `tests/drive_ar2_route_host.c`, `tests/test_drive_ar2_route.py`
+  (uploads in stock's order over the store on a card in RAM, the A4 loader's test).
 - `flush.s`, `boot.c`, `dlink.c`, `json.c`, `sha256.c`: the boot link. Tests: `tests/drive_link_host.c`,
   `tests/test_drive_link.py`, `tests/test_drive_top_stage.py`.
 - `skip.c`, `payload.c`: payloads. Tests: `tests/test_drive_payload_skip.py`, `tests/test_drive_payload.py`.
