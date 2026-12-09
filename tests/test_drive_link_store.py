@@ -42,9 +42,9 @@ def storage_mod(B, doc, version='1'):
 
 
 class Built:
-    def __init__(self, B, ext=False, stage_top=False):
-        out = link.link([link.Mod2(d, d['id']) for d in TD.flashed(B, store=True, ext=ext, stage_top=stage_top)],
-                        B.img)
+    def __init__(self, B, ext=False, stage_top=False, cold=False):
+        out = link.link([link.Mod2(d, d['id']) for d in TD.flashed(B, store=True, ext=ext, stage_top=stage_top,
+                                                                    cold=cold)], B.img)
         self.B, self.out = B, out
         self.build = drive.load_build(out.image)
         ddr_base, run_end = out.layout['ddr']
@@ -132,6 +132,10 @@ def compare(F, sm, ram, st, r):
                                                         r.ext_layout and r.ext_layout.hex()))
         if r.ext_grown and at(*r.ext_grown) != bytes(r.ext_grown[1]):
             bad.append('the grown extension RAM is not zero')
+    if F.build.cold_at is not None:             # core-ar2 0.29: the cold layout, or the build's when the boot keeps it
+        want = r.ext_cold if r.ext_cold is not None else F.ram[F.build.cold_at - F.ram_base:F.build.cold_at - F.ram_base + 8]
+        if at(F.build.cold_at, 8) != want:
+            bad.append('core_ext_cold %s, twin %s' % (at(F.build.cold_at, 8).hex(), want.hex()))
     return bad
 
 
@@ -272,6 +276,58 @@ def main():
                                                            [c.id for c in r.live],
                                                            [(c.id, drive.CODES[c.code][0], c.detail) for c in r.choices]))
             prev = st
+    # core-ar2 0.29: cold blobs on +Drive, as flashed: placed in their cold parts, parked, back, refused past a part
+    with Bench('analog-rytm-mk2') as B:
+        F = Built(B, ext=True, stage_top=True, cold=True)
+        check('the made-up build keeps cold storage', F.build.cold_at is not None and F.build.base.cold is not None,
+              F.build.base.cold)
+        ca = storage_mod(B, {'id': 'ca', 'storage': [
+            {'sym': 'ca_d', 'scope': 'project', 'bytes': 53000, 'cold': True},
+            {'sym': 'ca_g', 'scope': 'global', 'bytes': 100, 'cold': True},
+            {'sym': 'ca_p', 'scope': 'sound', 'bits': 4}]})
+        cb = storage_mod(B, {'id': 'cb', 'storage': [{'sym': 'cb_g', 'scope': 'global', 'bytes': 31000, 'cold': True}]})
+        cz = storage_mod(B, {'id': 'cz', 'storage': [{'sym': 'cz_g', 'scope': 'global', 'bytes': 2000, 'cold': True}]})
+        prev = None
+        for name, chosen in (('cold blobs placed', [ca]),
+                             ('ca out: its cold blobs park', [cb]),
+                             ('ca back to its places', [ca, cb]),
+                             ('cz past cglobal: refused for room', [ca, cb, cz]),
+                             ('nothing chosen: every cold blob parks', [])):
+            sm, ram, st = boot(exe, F, chosen, prev, work)
+            r = twin(F, chosen, prev)
+            bad = compare(F, sm, ram, st, r)
+            check(name + ': C and twin agree', not bad, '; '.join(bad))
+            cm, _r, _s = boot(exe, F, chosen, prev, work, check=True)
+            rc = drive.check(F.build, [(m['id'] + '.elemod', (json.dumps(m, indent=1) + chr(10)).encode())
+                                       for m in chosen], store=prev)
+            got = [(x['code'], x['detail']) for x in cm['status']]
+            check(name + ': the MODS page check agrees with the boot and the twin',
+                  got == [(c.code, drive._cut(c.detail, drive.DETAIL).decode('utf-8', 'replace')) for c in rc.choices]
+                  == [(c.code, drive._cut(c.detail, drive.DETAIL).decode('utf-8', 'replace')) for c in r.choices],
+                  (got, [(c.code, c.detail) for c in rc.choices]))
+            if name.startswith('cold blobs placed'):
+                p = r.placed
+                check('cold blobs placed: kind 3 entries with their x scope, the cold layout written',
+                      [e[:4].hex() for e in p.field_entries] == ['c3000000', '93000000']
+                      and p.cold_layout[0] == 53000 and p.cold_layout[1] & 0xFFFF == 100 and st[4:6] == b'\x00\x06',
+                      ([e.hex() for e in p.field_entries], p.cold_layout))
+            if name.startswith('cz past'):
+                why = {c.id: (drive.CODES[c.code][0], c.detail) for c in r.choices}
+                check('cz past cglobal: ca and cb load, cz refused for cglobal',
+                      why == {'ca': ('ok', ''), 'cb': ('ok', ''), 'cz': ('store', 'cglobal 264800 256000')}, why)
+            print('    %s: cold_layout %s, loads %s, codes %s' % (name, r.placed.cold_layout if r.placed else None,
+                                                               [c.id for c in r.live],
+                                                               [(c.id, drive.CODES[c.code][0], c.detail) for c in r.choices]))
+            prev = st
+    # a cold blob on a build without cold storage: refused for it, as when flashed
+    with Bench('analog-rytm-mk2') as B:
+        F = Built(B, ext=True)
+        ca = storage_mod(B, {'id': 'ca', 'storage': [{'sym': 'ca_g', 'scope': 'global', 'bytes': 100, 'cold': True}]})
+        sm, ram, st = boot(exe, F, [ca, storage_mod(B, M['lfo'])], None, work)
+        r = twin(F, [ca, storage_mod(B, M['lfo'])], None)
+        check('no cold storage: a cold blob is refused, the others load',
+              sm['status'][0]['code'] == drive.CODE['store'] and sm['status'][0]['detail'].startswith('cglobal')
+              and not compare(F, sm, ram, st, r), sm['status'])
     # a build without +Drive storage still refuses it as a feature
     with Bench('analog-rytm-mk2') as B:
         out = link.link([link.Mod2(d, d['id']) for d in TD.flashed(B)], B.img)

@@ -10,6 +10,9 @@ const char *const dl_store_scopes[DL_STORE_SCOPES] = {"sound", "kit", "global", 
 #define FORMAT 1
 #define FORMAT_KNOBS 4                   /* and the +Drive mods' knob runs after the CCs (dstore.h DS_FORMAT_KNOBS) */
 #define FORMAT_EXT 5                     /* format 4 with the extension scopes (dstore.h DS_FORMAT_EXT) */
+#define FORMAT_COLD 6                    /* format 5 with the cold scopes (dstore.h DS_FORMAT_COLD) */
+#define SC_CPROJECT 14                   /* the cold scopes' numbers (store.py SCOPE_NUM) */
+#define SC_CGLOBAL 15
 #define PAGE (8 * 504)                   /* dstore.h DS_PAGE */
 #define MAX_BITS 32
 #define MAX_RECS (DL_MAX_MODS * 64)      /* no store holds more records: a bound for a bad count */
@@ -35,13 +38,15 @@ struct walk {
     int list, left;
     int knobs;                           /* format 4: the knob runs follow the CC records, kept whole */
     int ext;                             /* format 5: 12 scopes, 20-byte field records */
+    int cold;                            /* format 6: and the 2 cold scopes */
 };
 
 /* Format 4 (drive_store.py, the Rytm with +Drive knob ids) is format 1 with the +Drive mods' knob runs
  * after the CCs, as the A4's format 3: no mod is parked for them, and FORGET DATA keeps them
  * (drive_store.forget). Format 5 (core-ar2 0.28) is format 4 with the 6 extension scopes after the 6
  * scopes, and field records of 20 bytes: u8 scope, u8 bits, u8 kind, u8 0, u32 offset, u32 init, u32
- * count or bytes, u8 lm, u8 ls, u16 0. */
+ * count or bytes, u8 lm, u8 ls, u16 0. Format 6 (core-ar2 0.29) is format 5 with the 2 cold scopes after
+ * those, and cold blob records (scope 14 cproject or 15 cglobal, kind 3, 8 bits, offset on a byte). */
 
 static int walk_start(struct walk *w, const u8 *raw, u32 len)
 {
@@ -51,9 +56,9 @@ static int walk_start(struct walk *w, const u8 *raw, u32 len)
         return -1;
     fmt = dl_rd16(raw + 4);
     if (raw[0] != 'D' || raw[1] != 'L' || raw[2] != 'S' || raw[3] != 'T' ||
-        (fmt != FORMAT && fmt != FORMAT_KNOBS && fmt != FORMAT_EXT) || dl_rd32(raw + 8) != len)
+        (fmt != FORMAT && fmt != FORMAT_KNOBS && fmt != FORMAT_EXT && fmt != FORMAT_COLD) || dl_rd32(raw + 8) != len)
         return -1;
-    nsc = fmt == FORMAT_EXT ? 2 * DL_STORE_SCOPES : DL_STORE_SCOPES;
+    nsc = fmt == FORMAT_COLD ? 2 * DL_STORE_SCOPES + 2 : fmt == FORMAT_EXT ? 2 * DL_STORE_SCOPES : DL_STORE_SCOPES;
     if (len < HEAD + SCOPE_REC * nsc)
         return -1;
     crc = dl_crc32_add(0xFFFFFFFF, raw, 0x0c);
@@ -66,8 +71,9 @@ static int walk_start(struct walk *w, const u8 *raw, u32 len)
     for (i = 0; i < NCOUNTS; i++)
         w->count[i] = dl_rd16(raw + 0x1a + 2 * i);
     w->at = HEAD + SCOPE_REC * nsc + 4 * (u32)raw[0x19];   /* past the scopes and the IDs */
-    w->knobs = fmt == FORMAT_KNOBS || fmt == FORMAT_EXT;
-    w->ext = fmt == FORMAT_EXT;
+    w->knobs = fmt == FORMAT_KNOBS || fmt == FORMAT_EXT || fmt == FORMAT_COLD;
+    w->ext = fmt == FORMAT_EXT || fmt == FORMAT_COLD;
+    w->cold = fmt == FORMAT_COLD;
     w->list = 0;
     w->left = w->count[0];
     return w->at > len ? -1 : 0;
@@ -98,18 +104,21 @@ static int walk_next(struct walk *w, struct rec *r)
         if (r->scope < 1 || r->scope > DL_STORE_SCOPES || r->bits < 1 || r->bits > MAX_BITS ||
             (r->bits < 32 && dl_rd32(p + 4) >> r->bits))
             return -1;
-    } else if (head == 20) {             /* format 5 (drive_store.decode's checks, but the room's) */
+    } else if (head == 20) {             /* formats 5 and 6 (drive_store.decode's checks, but the room's) */
         u32 kind = p[2], more = dl_rd32(p + 12), sc = p[0];
+        int cs = sc == SC_CPROJECT || sc == SC_CGLOBAL;
         r->bits = p[1];
         lm = p[16];
         ls = p[17];
-        if (sc < 1 || sc > 2 * DL_STORE_SCOPES || r->bits < 1 || r->bits > MAX_BITS ||
-            (r->bits < 32 && dl_rd32(p + 8) >> r->bits) || kind > 2 || (kind != 0) != (more != 0) ||
-            (kind && (sc <= DL_STORE_SCOPES || dl_rd32(p + 8))) || (kind == 2 && (r->bits != 8 || more > 1u << 21)) ||
+        if (sc < 1 || (sc > 2 * DL_STORE_SCOPES && !(w->cold && cs)) || r->bits < 1 || r->bits > MAX_BITS ||
+            (r->bits < 32 && dl_rd32(p + 8) >> r->bits) || kind > 3 || (kind != 0) != (more != 0) ||
+            (kind && (sc <= DL_STORE_SCOPES || dl_rd32(p + 8))) || (kind == 3) != cs ||
+            ((kind == 2 || kind == 3) && (r->bits != 8 || more > 1u << 21)) || (kind == 3 && dl_rd32(p + 4) % 8) ||
             (kind == 1 && more > 1u << 16))
             return -1;
-        r->scope = (u8)(sc > DL_STORE_SCOPES ? sc - DL_STORE_SCOPES : sc);
-        if (kind == 2)
+        /* an extension or cold field's bits count in its item's scope */
+        r->scope = (u8)(sc == SC_CPROJECT ? 6 : sc == SC_CGLOBAL ? 3 : sc > DL_STORE_SCOPES ? sc - DL_STORE_SCOPES : sc);
+        if (kind == 2 || kind == 3)
             r->span = 8 * more;
         else if (kind == 1)
             r->span = (more - 1) / (PAGE / r->bits) * PAGE + ((more - 1) % (PAGE / r->bits) + 1) * r->bits;
