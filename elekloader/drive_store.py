@@ -238,7 +238,7 @@ class Base:
         i = build.table.get(store.CODES_TABLE)
         ncodes = 0 if i is None else build.tables[i]['count']
         core = build.modules[0]['name'] if build.modules else 'core'
-        x = d.get('ext')
+        x = getattr(build, 'ext', d.get('ext'))   # drive.Build: None without core_ext_layout and core_ext_fields
         ext = None if not x else {'used': {n: u for n, u, _g in x['scopes']}, 'gen': {n: g for n, _u, g in x['scopes']},
                                   'ram': x['ram'], 'bytes': x['bytes'], 'sectors': x['sectors']}
         j = build.table.get(store.FIELDS_TABLE)
@@ -611,6 +611,8 @@ def decode(raw):
                     f['count'] = more
                 elif kind == store.KIND_BLOB:
                     f['bytes'] = more
+                if off + store._span(f) > (EXT_ROOM if sn > len(store.SCOPES) else 1 << 16):
+                    return None                 # past any room: the loader's offsets stay in 32 bits
                 st[k].append(f)
         for k, v, n in (('codes', 'code', ncd), ('freed_codes', 'code', nfc), ('ccs', 'cc', ncc),
                         ('freed_ccs', 'cc', nfcc)):
@@ -771,7 +773,8 @@ class Placed:
         # core-ar2 0.28: a wide extension field, an array or a blob takes a core_ext_fields entry after the flashed
         # build's (index nfields..), live and parked alike (a parked one keeps its bits owned)
         wide = [f for f in st['fields'] + st['parked'] if _wide(f)]
-        windex = {(f['mod'], f['sym']): base.nfields + i for i, f in enumerate(wide)}
+        # by the record, not its key: a field and a parked one of the same name are two
+        windex = {id(f): base.nfields + i for i, f in enumerate(wide)}
         self.field_entries = [
             (store.SCOPE_NUM[f['scope']] << 28 | (store.KIND_BLOB if f.get('bytes') else store.KIND_ARRAY
                                                   if f.get('count') else store.KIND_FIELD) << 24).to_bytes(4, 'big')
@@ -779,7 +782,7 @@ class Placed:
 
         def dsc(f, live=True):
             k = (f['mod'], f['sym'])
-            where = store.SC_TABLE << 28 | windex[k] if k in windex else store.SCOPE_NUM[f['scope']] << 28 | f['offset']
+            where = store.SC_TABLE << 28 | windex[id(f)] if id(f) in windex else store.SCOPE_NUM[f['scope']] << 28 | f['offset']
             return (where | (0 if f.get('bytes') else f['bits']) << 22
                     | (slot.get(k, 0) if live else 0) << 16)
         self.descriptors = {(f['mod'], f['sym']): dsc(f) for f in st['fields']}
@@ -788,7 +791,7 @@ class Placed:
         self.init_entries = [f['init'].to_bytes(4, 'big') for f in inited]
         self.handle_entries = [self.descriptors[(f['mod'], f['sym'])].to_bytes(4, 'big') for f in st['fields']
                                if (f['mod'], f['sym']) in want.handles]
-        scope_of = {(f['mod'], f['sym']): f['scope'] for f in st['fields']}
+        scope_of = {(f['mod'], f['sym']): store.base_scope(f['scope']) for f in st['fields']}   # x scopes too
         # the core's LFO destination fields the +Drive placed: the loader writes their descriptors into
         # core_lfo_dsts ([0] sound, [1] kit); a scope with none keeps the flashed build's
         self.lfo_dsts = {s: self.descriptors.get((base.core, _dst_sym(s))) for s in ('sound', 'kit')}
@@ -1103,8 +1106,8 @@ def allocate(base, prev, want):
         _kind_codes(st, base, want, {(f['mod'], f['sym']) for f in kept}, back, notes)
     else:
         _codes(st, base, want.locks, {(f['mod'], f['sym']) for f in kept}, back, notes)
-    _ccs(st, base, want.ccs, {(f['mod'], f['sym']) for f in fields if f['scope'] == 'kit'}, notes)
-    scope_of = {(f['mod'], f['sym']): f['scope'] for f in fields}
+    _ccs(st, base, want.ccs, {(f['mod'], f['sym']) for f in fields if store.base_scope(f['scope']) == 'kit'}, notes)
+    scope_of = {(f['mod'], f['sym']): store.base_scope(f['scope']) for f in fields}
     placed = {f['sym'] for f in fields if f['mod'] == base.core}
     for k in sorted(want.lfos, key=lambda k: (_b(k[0]), _b(k[1]))):
         if not base.lfo_dst(scope_of[k]) and _dst_sym(scope_of[k]) not in placed:

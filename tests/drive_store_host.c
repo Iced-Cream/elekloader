@@ -5,7 +5,9 @@
  * through it, one step a run. The step comes on stdin as words:
  *
  *   ROOM USED GEN x6  FLASHED_ID  NANC ANC...  NCODES (DESC CODE)...  NCCS (DESC CC)...
- *   INITS  SPARE_CODES SPARE_CCS SPARE_INITS SPARE_HANDLES  N (MODHEX SYMHEX SCOPE BITS INIT FLAGS)...
+ *   INITS  SPARE_CODES SPARE_CCS SPARE_INITS SPARE_HANDLES  LIVE_DST
+ *   [HAS_EXT (XUSED XGEN)x6 SECTORS NFIELDS SPARE_FIELDS]      (the Rytm's: extension storage)
+ *   N (MODHEX SYMHEX SCOPE BITS INIT FLAGS [WHERE COUNT BYTES])...
  *   PREV_HEX|-  place|fit|forget [MODHEX]
  *
  * and the result goes to stdout as JSON, in drive_store.Placed.summary()'s terms. */
@@ -129,6 +131,18 @@ int main(void)
         b.spare[i] = (s32)num();
     b.live_dst = num();
     b.core = "core";
+#ifdef DS_ALL
+    b.has_ext = num();
+    if (b.has_ext) {
+        for (s = 0; s < DS_SCOPES; s++) {
+            b.xused[s] = num();
+            b.xgen[s] = num();
+        }
+        b.xsectors = num();
+        b.nfields = num();
+        b.spare[DS_T_FIELDS] = (s32)num();
+    }
+#endif
     n = num();
     for (i = 0; i < n; i++) {
         w[i].mod = hexstr();
@@ -137,6 +151,11 @@ int main(void)
         w[i].bits = (u8)num();
         w[i].init = num();
         w[i].flags = (u8)num();
+#ifdef DS_ALL
+        w[i].where = (u8)num();
+        w[i].count = num();
+        w[i].bytes = num();
+#endif
     }
     prev = hexbytes();
     nprev = prev ? hexlen : 0;
@@ -192,6 +211,20 @@ int main(void)
         printf("], \"gens\": [");
         for (s = 0; s < DS_SCOPES; s++)
             printf("%s%d", s ? ", " : "", o.gen[s]);
+#ifdef DS_ALL
+        if (o.has_ext) {
+            for (s = DS_SCOPES; s < DS_ALL; s++)
+                printf(", %d", o.gen[s]);
+            printf("], \"ext_layout\": [");
+            for (s = 0; s < 6; s++)
+                printf("%s\"0x%08x\"", s ? ", " : "", o.ext_layout[s]);
+            printf("], \"ext_ram\": %u, \"ext_fields\": [", o.ext_ram);
+            for (i = 0; i < o.nfents; i++) {
+                printf("%s", i ? ", " : "");
+                hexout(o.fents + 12 * i, 12);
+            }
+        }
+#endif
         printf("], \"fields\": {");
         for (i = 0; i < n; i++) {
             printf("%s\"%s/%s\": \"0x%08x\"", i ? ", " : "", w[i].mod, w[i].sym, o.desc[i]);
@@ -199,8 +232,12 @@ int main(void)
         printf("}, \"parked\": [");
         for (i = 0; i < st->npk; i++) {
             const struct ds_field *f = &st->pk[i];
+#ifdef DS_ALL
+            printf("%s\"%s/%s 0x%08x\"", i ? ", " : "", f->mod, f->sym, o.pdesc[i]);
+#else
             printf("%s\"%s/%s 0x%08x\"", i ? ", " : "", f->mod, f->sym,
                    (u32)f->scope << 28 | (u32)f->bits << 22 | f->off);
+#endif
         }
         printf("], \"codes\": [");
         for (i = 0; i < o.ncodes; i++) {
