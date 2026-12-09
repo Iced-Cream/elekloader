@@ -1,0 +1,19 @@
+{
+ "id": "pool-check",
+ "version": "0.1",
+ "title": "Pool check",
+ "category": "Examples",
+ "license": "GPL-2.0-or-later",
+ "description": "A test for +Drive id pools on the Analog Rytm MKII (drive-loader-ar2 0.17): one silent SMPL machine, POOL CHK, whose id comes from smpl-machines' pool smpl_machines at boot, from the pool's top down past the flashed build's ids, and one stored sound field, so the MODS page's build list shows a star. Load it from /mods; its SMPL MACH entry's place in the list and /mods/.store show the id.",
+ "device": "analog-rytm-mk2",
+ "os": "1.74",
+ "sources": ["check.c"],
+ "pool_ids": {"smpl_machines": 1},
+ "contribute": [
+  {"to": "smpl_machines", "order": 50, "data": "00000000", "relocs": [[0, "abs32", "sym:pc_machine", 0]]}
+ ],
+ "storage": [
+  {"sym": "pc_value", "scope": "sound", "bits": 8}
+ ],
+ "requires": ["core", "smpl-machines"]
+}
