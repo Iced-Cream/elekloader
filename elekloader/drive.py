@@ -1279,10 +1279,13 @@ def _settle(build, order, kn):
             return
 
 
-def _place(build, order, prev):
-    """The living mods' fields placed from the .store bytes prev (dlink.c place_store). -> Placed."""
+def _place(build, order, prev, sizing=False):
+    """The living mods' fields placed from the .store bytes prev (dlink.c place_store). -> Placed. With sizing (a
+    plain check, which needs the placement only for where the code starts), a build known from its descriptor alone
+    is placed without its tables (drive_store.Base.sizing): the fields' places and the extension's RAM, not the
+    codes, CCs or .store bytes."""
     st = ds.decode(prev) if prev is not None else None
-    return ds.allocate(build.base, st, _want(order))
+    return ds.allocate(build.base.sizing() if sizing else build.base, st, _want(order))
 
 
 def _floor(build, p):
@@ -1628,7 +1631,7 @@ def check(build, files, deep=False, store=None):
     for _ in range(4 * MAX_MODS):
         _settle(build, order, kn)
         # the storage first: its extension RAM (core-ar2 0.28) moves where the code starts
-        p = _place(build, order, store) if build.store and (deep or build.ext is not None) else None
+        p = _place(build, order, store, sizing=not deep) if build.store and (deep or build.ext is not None) else None
         lay = _layout(build, order, _floor(build, p))
         if lay is None:
             continue

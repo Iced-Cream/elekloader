@@ -385,7 +385,13 @@ generation (the descriptor's storage record), the layout ID and ancestors
 (`core_store_ids`), the codes, CCs and inits the build gives its own
 fields (`core_lock_codes`, `core_lock_ccs`, `core_field_inits`), and
 whether the core exports `core_lfo_dsts`. The
-descriptor alone (`/mods/.build`) is enough for `fit`, not for placing.
+descriptor alone (`/mods/.build`) is enough for `fit`, not for placing. On a
+build with extension storage (core-ar2 0.28) the check still places the
+fields from the descriptor alone, as if the build held no codes or CCs of
+its own, to find the extension's RAM and so where the mods' code starts:
+the places and the RAM come out as the built image's; where a `"lfo"`
+field shares a scope with the build's own, it may count the core's LFO
+destination field too and so a little more RAM.
 
 - **Pool**: a scope's bits from the build's used bits to its room. Fields
   go in from the room's top down, in (mod id, symbol) order (UTF-8 bytes),

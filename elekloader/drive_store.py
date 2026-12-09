@@ -82,6 +82,7 @@ A file that is missing, cut short, of another format (or of the other one of 1 a
 takes) or with a wrong CRC reads as none: a fresh placement, and the items then load those scopes at
 defaults.
 """
+import copy
 import hashlib
 import struct
 import zlib
@@ -266,6 +267,24 @@ class Base:
                    [] if codes is None and i is None else codes,
                    [] if ccs is None and build.table.get(store.CCS_TABLE) is None else ccs, inits, room, ncodes,
                    live_dst=LFO_DSTS in build.flashed_exports, core=core, ext=ext, nfields=nfields, cold=cold)
+
+    def sizing(self):
+        """The base for sizing a placement where the build's tables are not known (a descriptor alone, as
+        /mods/.build serves it): self where they are; else a copy that takes the flashed build to hold no lock codes
+        or CCs, and 0 for its layout ID. allocate() then places the fields where the flashed build's tables would
+        (and so the extension's RAM, Placed.ext_ram, comes out the same), but its codes, CCs, layout ID and .store
+        bytes mean nothing. One difference: with no flashed codes the build places no LFO destination field of its
+        own (lfo_dst()), so where a +Drive mod's "lfo" field and the flashed build's both use a scope, the copy also
+        places the core's destination field there, a few bits more of inline room, which can only move a "prefer"
+        field to the extension: the sizing then errs on the larger extension RAM."""
+        if self.codes is not None and self.ccs is not None and self.flashed_id is not None:
+            return self
+        b = copy.copy(self)
+        b.codes = [] if self.codes is None else self.codes
+        b.ccs = [] if self.ccs is None else self.ccs
+        b.flashed_id = 0 if self.flashed_id is None else self.flashed_id
+        b.ncodes = self.ncodes                  # fit() keeps counting the flashed codes from the descriptor
+        return b
 
 
 LFO_DSTS = 'core_lfo_dsts'                      # core-ar2 0.14: the LFO destinations' fields, live (sound, kit)

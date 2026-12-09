@@ -54,6 +54,19 @@ class Built:
         self.desc_at = out.map['core_desc']
 
 
+def desc_only(F):
+    """The build as /mods/.build serves it: its descriptor's bytes alone, no tables' entries."""
+    o = F.desc_at - F.ram_base
+    n = int.from_bytes(F.ram[o + 8:o + 12], 'big')
+    b = drive.load_build(F.ram[o:o + n])
+    assert b.image is None and b.base.flashed_id is None      # allocate() alone refuses it
+    return b
+
+
+def verdicts(r):
+    return [(c.id, c.code, c.detail) for c in r.choices]
+
+
 def boot(exe, F, mods, prev, work, check=False):
     """One boot of the C linker: (summary, RAM after, .store after). With check, the MODS page's check of
     the set instead (dl_check, reading prev as the boot's .store): (summary, None, None)."""
@@ -227,6 +240,7 @@ def main():
         check('the made-up build keeps extension storage%s' % tag, F.build.ext is not None
               and F.build.base.ext is not None and F.build.stage_top == top
               and F.build.ram_end == F.build.ext['ram'] + F.build.ext['bytes'])
+        D = desc_only(F)
         xa = storage_mod(B, {'id': 'xa', 'storage': [
             {'sym': 'xa_blob', 'scope': 'sound', 'bytes': 300},
             {'sym': 'xa_arr', 'scope': 'kit', 'bits': 7, 'count': 10},
@@ -253,6 +267,11 @@ def main():
             rc = drive.check(F.build, [(m['id'] + '.elemod', (json.dumps(m, indent=1) + chr(10)).encode())
                                        for m in chosen], store=prev)
             got = [(x['code'], x['detail']) for x in cm['status']]
+            rd = drive.check(D, [(m['id'] + '.elemod', (json.dumps(m, indent=1) + chr(10)).encode())
+                                 for m in chosen], store=prev)
+            check(name + tag + ': the check on the descriptor alone (.build) gives the built image\'s verdicts and layout',
+                  verdicts(rd) == verdicts(rc) and rd.end == rc.end and rd.base == rc.base,
+                  (verdicts(rd), verdicts(rc), hex(rd.end), hex(rc.end)))
             check(name + tag + ': the MODS page check agrees with the boot and the twin',
                   got == [(c.code, drive._cut(c.detail, drive.DETAIL).decode('utf-8', 'replace')) for c in rc.choices]
                   == [(c.code, drive._cut(c.detail, drive.DETAIL).decode('utf-8', 'replace')) for c in r.choices],
@@ -281,6 +300,7 @@ def main():
         F = Built(B, ext=True, stage_top=True, cold=True)
         check('the made-up build keeps cold storage', F.build.cold_at is not None and F.build.base.cold is not None,
               F.build.base.cold)
+        D = desc_only(F)
         ca = storage_mod(B, {'id': 'ca', 'storage': [
             {'sym': 'ca_d', 'scope': 'project', 'bytes': 53000, 'cold': True},
             {'sym': 'ca_g', 'scope': 'global', 'bytes': 100, 'cold': True},
@@ -301,6 +321,11 @@ def main():
             rc = drive.check(F.build, [(m['id'] + '.elemod', (json.dumps(m, indent=1) + chr(10)).encode())
                                        for m in chosen], store=prev)
             got = [(x['code'], x['detail']) for x in cm['status']]
+            rd = drive.check(D, [(m['id'] + '.elemod', (json.dumps(m, indent=1) + chr(10)).encode())
+                                 for m in chosen], store=prev)
+            check(name + ': the check on the descriptor alone (.build) gives the built image\'s verdicts and layout',
+                  verdicts(rd) == verdicts(rc) and rd.end == rc.end and rd.base == rc.base,
+                  (verdicts(rd), verdicts(rc), hex(rd.end), hex(rc.end)))
             check(name + ': the MODS page check agrees with the boot and the twin',
                   got == [(c.code, drive._cut(c.detail, drive.DETAIL).decode('utf-8', 'replace')) for c in rc.choices]
                   == [(c.code, drive._cut(c.detail, drive.DETAIL).decode('utf-8', 'replace')) for c in r.choices],
