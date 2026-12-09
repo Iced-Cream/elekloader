@@ -520,6 +520,8 @@ def encode(st):
     """The state -> /mods/.store's bytes (format 2 for a state with codes per track kind)."""
     kinded = _kinded(st)
     ext = _has_ext(st)
+    if ext and kinded:                          # format 5 has no codes per track kind (the A4 keeps no extension)
+        raise ValueError('a .store with codes per track kind keeps no extension scopes')
     body = bytearray()
     for s in store.SCOPES + (XSCOPES if ext else ()):
         sc = st['scopes'][s]
@@ -873,6 +875,7 @@ def allocate(base, prev, want):
         m, what, by = short[0]
         raise ModError('%s does not fit: %s is %d short' % (m, what, by))
     notes = []
+    dropped = set()               # parked wide fields dropped for core_ext_fields room
     if prev is not None and _kinded(prev) != bool(base.kinds):
         prev = None                             # the other format's file: a fresh placement, as the loader's
     st = fresh(base) if prev is None else decode(encode(prev))     # a copy, through the same checks
@@ -1058,14 +1061,24 @@ def allocate(base, prev, want):
             if g is not None and g['sectors'] > base.ext['sectors']:
                 raise ModError('the +Drive mods need %d sectors of a project\'s extension; it has %d'
                                % (g['sectors'], base.ext['sectors']))
+        room = base.room.get(store.FIELDS_TABLE) or 0
         wide = sum(1 for f in fields if _wide(f))
-        if wide > (base.room.get(store.FIELDS_TABLE) or 0):
-            raise ModError('the +Drive mods\' wide fields, arrays and blobs need %d entries of %s; it has %d spare'
-                           % (wide, store.FIELDS_TABLE, base.room.get(store.FIELDS_TABLE) or 0))
+        if wide > room:
+            raise ModError("the +Drive mods' wide fields, arrays and blobs need %d entries of %s; it has %d spare"
+                           % (wide, store.FIELDS_TABLE, room))
+        # parked wide fields keep an entry too (Placed): past the room, the oldest parked go
+        pw = [f for f in st['parked'] if _wide(f)]
+        for f in pw[:max(0, wide + len(pw) - room)]:
+            st['parked'].remove(f)
+            dropped.add((f['mod'], f['sym']))
+            notes.append('%s %s (%s): parked, then dropped, as %s has no entry left for it: its data is dropped'
+                         % (f['mod'], f['sym'], f['scope'], store.FIELDS_TABLE))
     back = {(f['mod'], f['sym']) for f in added if (f['mod'], f['sym']) in back and f['scope'] not in repacked}
     parked = {(f['mod'], f['sym']) for f in st['parked']}
     for f in gone:
         k = (f['mod'], f['sym'])
+        if k in dropped:
+            continue
         w = want_f.get(k)
         if k in parked:
             notes.append('%s %s (%s): parked; its bits and values are kept for when it comes back'
