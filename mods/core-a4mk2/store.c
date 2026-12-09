@@ -25,7 +25,7 @@
  *   global    core_store_globals (8 B a slot)   stored slot: bytes +3..+7 of its
  *                                               first three 16-B entries (+0xd1),
  *                                               the ID and generation after the data
- *   track     live track +0x2ea.. (64 B)        the tagged store: the first T B
+ *   track     live track +0x371.. (64 B)        the tagged store: the first T B
  *   pattern   live pattern +0x16eda.. (64 B)    the tagged store: the first P B
  *   project   the tagged store itself           (it is the store)
  *
@@ -42,7 +42,12 @@
  *   - global: the save writes 0 to bytes +3..+7 of each of a slot's 128
  *     entries and the load never reads them (it zeroes the live ones);
  *   - track, pattern: neither saved nor loaded; pattern init writes the 4
- *     bytes before the pattern home (+0x16ed6), not the home.
+ *     bytes before the pattern home (+0x16ed6), not the home. The track
+ *     home is +0x371..+0x3b0, the one run of a track no stock code reads or
+ *     writes by offset (from 0.15; before, +0x2ea, which is stock's LOOP
+ *     PAGES step list, +0x2e9 its count: the sequencer plays the step each
+ *     byte names while a loop is on, so the home moved; KB
+ *     storage-scope-trace, "Build inputs").
  *
  * The tagged store is byte +0 of all 256 four-byte entries of the 17 songs in
  * a whole project image (4,352 B), which the song save and load never touch
@@ -113,7 +118,7 @@
 #define GLOBAL_LIVE ((unsigned char *)0x412aa6de) /* live global slot 0; slots are 0x9b0 apart */
 #define GLOBAL_LIVE_SIZE 0x9b0
 #define TRACKS_A_PATTERN 6
-#define TRACK_HOME 0x2ea
+#define TRACK_HOME 0x371                        /* (0.15) was 0x2ea, stock's LOOP PAGES list */
 #define PATTERN_HOME 0x16eda
 #define HOME_BYTES 64
 

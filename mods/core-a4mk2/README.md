@@ -162,7 +162,7 @@ stock function gives up space:
 | sound | live sound +0xd4, +0xd5, +0xe0, +0xe1 (32 bits) | stored sound +0xdc, +0xdd, +0xe8, +0xe9 (stock's raw copy of the live bytes), the layout ID at +0xea, +0xeb, +0xf1, +0xf2 and the generation at +0xf3 |
 | kit | live kit +0x950..+0x95f (128 bits) | stored kit +0x5b0..+0x5bf (its FX block's +0x18, never saved or loaded), the ID at +0x5c0, the generation at +0x5c4 |
 | global | `core_store_globals` (8 bytes a slot) | stored slot: bytes +3..+7 of its first three 16-byte entries (+0xd1), which stock writes as 0 and never reads, with the ID and generation after the data |
-| pattern track | live track +0x2ea (64 bytes) | the tagged store |
+| pattern track | live track +0x371 (64 bytes) | the tagged store |
 | pattern | live pattern +0x16eda (64 bytes) | the tagged store |
 | project | the tagged store | the tagged store |
 
