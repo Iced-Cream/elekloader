@@ -9,6 +9,7 @@ const char *const dl_store_scopes[DL_STORE_SCOPES] = {"sound", "kit", "global", 
 #define SCOPE_REC 8
 #define FORMAT 1
 #define FORMAT_KNOBS 4                   /* and the +Drive mods' knob runs after the CCs (dstore.h DS_FORMAT_KNOBS) */
+#define FORMAT_POOLS 5                   /* and the +Drive mods' pool ids after the runs (DS_FORMAT_POOLS) */
 #define MAX_BITS 32
 #define MAX_RECS (DL_MAX_MODS * 64)      /* no store holds more records: a bound for a bad count */
 
@@ -30,12 +31,13 @@ struct walk {
     u32 len, at;
     u16 count[NCOUNTS];
     int list, left;
-    int knobs;                           /* format 4: the knob runs follow the CC records, kept whole */
+    int knobs;                           /* formats 4 and 5: the knob runs (and pool ids) follow the CC records, kept whole */
 };
 
 /* Format 4 (drive_store.py, the Rytm with +Drive knob ids) is format 1 with the +Drive mods' knob runs
  * after the CCs, as the A4's format 3: no mod is parked for them, and FORGET DATA keeps them
- * (drive_store.forget). */
+ * (drive_store.forget). Format 5 (FORMAT_POOLS) adds the +Drive mods' pool ids after the runs, kept
+ * whole the same way: a saved sound names its machine by id. */
 
 static int walk_start(struct walk *w, const u8 *raw, u32 len)
 {
@@ -43,7 +45,7 @@ static int walk_start(struct walk *w, const u8 *raw, u32 len)
     if (!raw || len < HEAD + SCOPE_REC * DL_STORE_SCOPES)
         return -1;
     if (raw[0] != 'D' || raw[1] != 'L' || raw[2] != 'S' || raw[3] != 'T' ||
-        (dl_rd16(raw + 4) != FORMAT && dl_rd16(raw + 4) != FORMAT_KNOBS) || dl_rd32(raw + 8) != len)
+        (dl_rd16(raw + 4) != FORMAT && dl_rd16(raw + 4) != FORMAT_KNOBS && dl_rd16(raw + 4) != FORMAT_POOLS) || dl_rd32(raw + 8) != len)
         return -1;
     crc = dl_crc32_add(0xFFFFFFFF, raw, 0x0c);
     crc = dl_crc32_add(crc, (const u8 *)"\0\0\0\0", 4);
@@ -55,7 +57,7 @@ static int walk_start(struct walk *w, const u8 *raw, u32 len)
     for (i = 0; i < NCOUNTS; i++)
         w->count[i] = dl_rd16(raw + 0x1a + 2 * i);
     w->at = HEAD + SCOPE_REC * DL_STORE_SCOPES + 4 * (u32)raw[0x19];   /* past the scopes and the IDs */
-    w->knobs = dl_rd16(raw + 4) == FORMAT_KNOBS;
+    w->knobs = dl_rd16(raw + 4) != FORMAT;
     w->list = 0;
     w->left = w->count[0];
     return w->at > len ? -1 : 0;
@@ -222,7 +224,7 @@ s32 dl_park_forget(const u8 *raw, u32 len, const char *const *ids, int n, u8 *ou
         dl_memcpy(out + at, raw + r.at, r.size);
         at += r.size;
     }
-    dl_memcpy(out + at, raw + w.at, len - w.at);   /* format 4's knob runs, as they are */
+    dl_memcpy(out + at, raw + w.at, len - w.at);   /* formats 4 and 5's knob runs and pool ids, as they are */
     at += len - w.at;
     for (i = 0; i < NCOUNTS; i++)
         dl_wr16(out + 0x1a + 2 * i, count[i]);
