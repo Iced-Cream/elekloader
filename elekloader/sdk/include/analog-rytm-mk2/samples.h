@@ -214,4 +214,19 @@ typedef int32_t (*core_sample_marks_t)(void *view, int32_t *start, int32_t *end,
  * over them. */
 typedef void (*core_sample_overdraw_t)(void *view, void *gfx);
 
+/* ---- core_sample_ranges (unreleased) ---------------------------------------
+ * A core_sample_ranges entry is a function core calls as page 2 of the
+ * SMPL page is drawn, with the slot the waveform shows: it answers 1 and
+ * sets *start and *end to frames of the slot, and page 2 shows only that
+ * part across its width (a copy of stock's 124 columns core fills in RAM
+ * when the slot, the part or the slot's audio change; never saved), or 0
+ * to pass. The first entry that answers 1 wins. Stock's playhead then runs
+ * across the part (off the screen outside it), and core_sample_marks'
+ * frames, still of the slot, are drawn where they fall in the part.
+ * core_sample_wave_range gives the part the view's last draw showed (1),
+ * or 0 for the whole slot, for a core_sample_overdraw entry to place its
+ * own lines. UI task. */
+typedef int32_t (*core_sample_range_t)(void *view, int32_t slot, uint32_t *start, uint32_t *end);
+int32_t core_sample_wave_range(void *view, uint32_t *start, uint32_t *end);
+
 #endif
