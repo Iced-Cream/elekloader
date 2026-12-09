@@ -22,6 +22,9 @@ export const FORMAT_KINDS = 2                   // lock codes per track kind (th
 export const FORMAT_KNOBS = 3                   // format 2 and the +Drive mods' knob ids
 export const FORMAT_ONE_KNOBS = 4               // format 1 and the +Drive mods' knob ids (the Rytm)
 export const MAX_KNOB_RUNS = 512   // knob runs, and again freed runs, a .store keeps (dstore.h)
+export const FORMAT_ONE_POOLS = 5               // format 4 and the +Drive mods' pool ids (the Rytm)
+export const FORMAT_POOLS = 6                   // format 3 and the +Drive mods' pool ids (the A4)
+export const MAX_POOL_IDS = 512    // pool ids, and again freed ones, a .store keeps (dstore.h)
 const KINDS = ['synth', 'fx', 'cv']             // format 2's kind numbers 1..3
 const HEAD = 0x28
 const SCOPE_REC = 8
@@ -62,6 +65,7 @@ export type State = {
   next_code: number | Record<string, number>
   fields: Field[]; parked: Field[]; codes: Code[]; freed_codes: Code[]; ccs: Cc[]; freed_ccs: Cc[]
   knobs?: store.Knob[]; freed_knobs?: store.Knob[]; next_knob?: number   // formats 3 and 4: the +Drive mods' knob runs
+  pool_ids?: store.PoolId[]; freed_pool_ids?: store.PoolId[]             // formats 5 and 6: the +Drive mods' pool ids
 }
 
 // ---- what the flashed build gives ----------------------------------------------------------------------------
@@ -300,9 +304,10 @@ const codeOrder = (a: Code, b: Code) => (a.kind ? KINDS.indexOf(a.kind) : 0) - (
 /** The state -> /mods/.store's bytes (format 2 for a state with codes per track kind). drive_store.encode. */
 export function encode(st: State): Uint8Array {
   const o = new Out(), kd = kinded(st), nc = st.next_code as any
-  const kn = !!(st.knobs?.length || st.freed_knobs?.length || st.next_knob)
+  const pooled = !!(st.pool_ids?.length || st.freed_pool_ids?.length)
+  const kn = !!(st.knobs?.length || st.freed_knobs?.length || st.next_knob) || pooled
   for (const c of [...MAGIC]) o.u8(c.charCodeAt(0))
-  o.u16(kn ? (kd ? FORMAT_KNOBS : FORMAT_ONE_KNOBS) : kd ? FORMAT_KINDS : FORMAT); o.u16(0); o.u32(0); o.u32(0)
+  o.u16(pooled ? (kd ? FORMAT_POOLS : FORMAT_ONE_POOLS) : kn ? (kd ? FORMAT_KNOBS : FORMAT_ONE_KNOBS) : kd ? FORMAT_KINDS : FORMAT); o.u16(0); o.u32(0); o.u32(0)
   o.u32(st.flashed_id); o.u32(st.id); o.u8(kd ? nc.synth : nc); o.u8(st.ids.length)
   for (const n of [st.fields.length, st.parked.length, st.codes.length, st.freed_codes.length, st.ccs.length, st.freed_ccs.length]) o.u16(n)
   o.u8(kd ? nc.fx : 0); o.u8(kd ? nc.cv : 0)
@@ -328,6 +333,14 @@ export function encode(st: State): Uint8Array {
       o.u32(r.first); o.u16(r.count); o.u8(m.length); o.u8(0); o.bytes(m); o.pad()
     }
   }
+  if (pooled) {
+    const held = st.pool_ids ?? [], freed = st.freed_pool_ids ?? []
+    o.u16(held.length); o.u16(freed.length)
+    for (const r of [...held, ...freed]) {
+      const [p, m] = names(r.pool, r.mod)
+      o.u16(r.id); o.u16(r.index); o.u8(p.length); o.u8(m.length); o.u16(0); o.bytes(p); o.bytes(m); o.pad()
+    }
+  }
   const raw = new Uint8Array(o.b)
   const v = new DataView(raw.buffer)
   v.setUint32(8, raw.length)
@@ -342,9 +355,10 @@ export function decode(raw: Uint8Array | null): State | null {
     if (raw.length < HEAD + SCOPE_REC * 6) return null
     const v = new DataView(raw.buffer, raw.byteOffset, raw.length)
     const fmt = v.getUint16(4)
-    if (String.fromCharCode(...raw.subarray(0, 4)) !== MAGIC || (fmt !== FORMAT && fmt !== FORMAT_KINDS && fmt !== FORMAT_KNOBS && fmt !== FORMAT_ONE_KNOBS)
+    if (String.fromCharCode(...raw.subarray(0, 4)) !== MAGIC || (fmt !== FORMAT && fmt !== FORMAT_KINDS && fmt !== FORMAT_KNOBS && fmt !== FORMAT_ONE_KNOBS
+      && fmt !== FORMAT_ONE_POOLS && fmt !== FORMAT_POOLS)
       || v.getUint32(8) !== raw.length) return null
-    const kd = fmt === FORMAT_KINDS || fmt === FORMAT_KNOBS
+    const kd = fmt === FORMAT_KINDS || fmt === FORMAT_KNOBS || fmt === FORMAT_POOLS
     const z = new Uint8Array(raw); z.fill(0, 0x0c, 0x10)
     if (crc32(z) !== v.getUint32(0x0c)) return null
     const nids = raw[0x19]
@@ -386,7 +400,7 @@ export function decode(raw: Uint8Array | null): State | null {
         ;(list as any[]).push(e)
       }
     }
-    if (fmt === FORMAT_KNOBS || fmt === FORMAT_ONE_KNOBS) {
+    if (fmt >= FORMAT_KNOBS) {
       if (at + 8 > raw.length) return null
       const nk = v.getUint16(at), nfk = v.getUint16(at + 2), nxt = v.getUint32(at + 4)
       at += 8
@@ -404,6 +418,22 @@ export function decode(raw: Uint8Array | null): State | null {
       if (nxt > store.KNOB_TOP + 1) return null
       st.next_knob = nxt
     }
+    if (fmt === FORMAT_ONE_POOLS || fmt === FORMAT_POOLS) {
+      if (at + 4 > raw.length) return null
+      const nh = v.getUint16(at), nfr = v.getUint16(at + 2)
+      at += 4
+      if (nh > MAX_POOL_IDS || nfr > MAX_POOL_IDS) return null
+      st.pool_ids = []; st.freed_pool_ids = []
+      for (const [list, n] of [[st.pool_ids, nh], [st.freed_pool_ids, nfr]] as const) {
+        for (let i = 0; i < n; i++) {
+          if (at + 8 > raw.length) return null
+          const id = v.getUint16(at), index = v.getUint16(at + 2)
+          const [pool, mod, next] = nm(at + 8, raw[at + 4], raw[at + 5])
+          list.push({ pool, mod, index, id })
+          at = next
+        }
+      }
+    }
     if (at !== raw.length) return null
     return st
   } catch (e) {
@@ -420,12 +450,15 @@ const copy = (st: State): State => JSON.parse(JSON.stringify(st))
 export function reserve(st: State): store.Drive {
   const uniq = (v: number[]) => [...new Set(v)].sort((a, b) => a - b)
   const held = [...st.codes, ...st.freed_codes]
+  const pools = new Map<string, number[]>()
+  for (const r of [...st.pool_ids ?? [], ...st.freed_pool_ids ?? []]) { if (!pools.has(r.pool)) pools.set(r.pool, []); pools.get(r.pool)!.push(r.id) }
   return {
     id: '0x' + (st.id >>> 0).toString(16).padStart(8, '0'),
     low: Object.fromEntries(store.SCOPES.map(s => [s, st.scopes[s].low])),
     codes: kinded(st) ? Object.fromEntries(KINDS.map(k => [k, uniq(held.filter(c => c.kind === k).map(c => c.code))]))
       : uniq(held.map(c => c.code)),
     ccs: uniq([...st.ccs, ...st.freed_ccs].map(c => c.cc)),
+    ...(pools.size ? { pool_ids: Object.fromEntries([...pools.keys()].sort().map(p => [p, uniq(pools.get(p)!)])) } : {}),
   }
 }
 
