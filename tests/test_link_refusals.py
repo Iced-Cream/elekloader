@@ -901,6 +901,26 @@ def _(B):
              "core_ext_fields)", [ext, far])], [wide, far]
 
 
+def stepper(B, export=True):
+    """A core with extension storage and core_ext_fields that moves per-step fields (exports core_stepx_copy)."""
+    c = keeper(B)
+    c['imports'] = c['imports'] + ['__ext_ram']
+    c['sections']['.bss'] = {'align': 4, 'size': 8}
+    c['collections']['core_ext_fields'] = {'entry': 12}
+    if export:
+        c['symbols']['core_stepx_copy'] = ['.boot', 0]
+        c['exports'] = c['exports'] + ['core_stepx_copy']
+    return c
+
+
+@row('link', '<> declare<> per-step storage fields ("steps": true), which <> does not keep',
+     device='analog-rytm-mk2')
+def _(B):
+    stepped = B.other('m', storage=[{'sym': 'st_s', 'scope': 'track', 'bits': 8, 'steps': True}])
+    return [('m declares per-step storage fields ("steps": true), which core 1 does not keep',
+             [stepper(B, export=False), stepped])], [stepper(B), stepped]
+
+
 @row('link', '<> declare<> lockable parameters, which <> does not keep (no table <>)', device='analog-rytm-mk2')
 def _(B):
     locking = B.other('m', storage=[{'sym': 'st_a', 'scope': 'sound', 'bits': 4, 'lock': True}])
@@ -1416,7 +1436,7 @@ def test_digitakt_fixtures():
 
 
 def test_analog_rytm_fixtures():
-    assert run_rows('analog-rytm-mk2') == 25
+    assert run_rows('analog-rytm-mk2') == 26
 
 
 def test_analog_rytm_mk1_fixtures():

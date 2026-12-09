@@ -2096,7 +2096,12 @@ no element crosses a sector's payload; an array longer than one payload
 starts at a payload's first bit. A mod reads and writes an element with
 `core_store_get_at(field, item, index, element)` and
 `core_store_set_at(field, item, index, element, value)`; an element past n
-reads the field's default and takes no write.
+reads the field's default and takes no write. A track field with
+`"steps": true` (no `"count"`) is an array of 64, one element a step, that
+core moves with its step when stock shifts, copies, pastes, converts or
+clears steps, and through their undo; clearing a held trig's locks keeps
+it. Its entry has bit 0 set and its `bits` in bits 8..13; a core that
+doesn't export `core_stepx_copy` refuses them.
 
 A byte blob is a field with `"bytes": n` and no `bits`: n bytes in its
 item's extension record, from a byte boundary, across sector payloads
