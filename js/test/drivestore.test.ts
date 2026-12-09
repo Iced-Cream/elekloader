@@ -14,7 +14,7 @@ const V0 = JSON.parse(readFileSync(new URL('./drivestore-vectors.json', import.m
 const A4 = JSON.parse(readFileSync(new URL('./drivestore-a4-vectors.json', import.meta.url), 'utf8'))
 
 const base = (j: any) => new ds.Base(j.device, j.scopes, j.flashed_id, j.ancestors, j.codes, j.ccs, j.inits, j.room, 0,
-  j.live_dst ?? false)
+  j.live_dst ?? false, 'core', j.ext ?? null, j.nfields ?? 0)
 
 test('the allocator: drive_store.py\'s placements, bytes and notes, step by step', () => {
   for (const [V, run] of [...V0.runs.map((r: any) => [V0, r]), ...A4.runs.map((r: any) => [A4, r])]) {

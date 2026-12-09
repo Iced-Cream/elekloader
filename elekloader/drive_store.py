@@ -979,6 +979,9 @@ def allocate(base, prev, want):
                 f['scope'] = s
                 free -= f['bits']
             else:
+                if f['offset'] is not None:     # a "prefer" field that was inline
+                    notes.append('%s %s: to its %s extension record, for the bits "inline": true fields need; its '
+                                 'values are dropped with the repack' % (f['mod'], f['sym'], s))
                 f['scope'], f['offset'] = _x(s), None
         at = room
         for f in sorted((f for f in fields if f['scope'] == s), key=_key):
