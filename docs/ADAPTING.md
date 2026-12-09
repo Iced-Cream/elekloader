@@ -2191,6 +2191,11 @@ differs:
 | `pattern` | the live pattern | unused | 8 x P bits | the project's tagged store |
 | `project` | unused | unused | what is left | the project's tagged store |
 
+With core-a4mk2 0.14 core's own fields come out of that room first: an
+11-bit record handle at bit 0 of every sound, a 9-bit one in every kit, an
+8-bit one in every pattern and the project's 64-bit ID and save counter,
+so a sound leaves 21 bits and a kit 119 for mods' inline fields.
+
 - The A4 writes each parameter edit of the current kit straight into the
   stored project's copy of that kit, so `core_store_set` writes a field of
   the current kit or its sounds there too: like a stock edit, it survives a

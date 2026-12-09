@@ -8,7 +8,7 @@ in every scope and does nothing until asked:
 |---|---|---|
 | `sc_track` | pattern track | 16 |
 | `sc_pattern` | pattern | 32 |
-| `sc_sound` | sound | 32: all core-a4mk2 keeps a sound |
+| `sc_sound` | sound | 32: inline with core-a4mk2 0.13 and older, in the sound's extension record with 0.14 (whose record handle takes 11 of the sound's 32 bits) |
 | `sc_kit_a`, `sc_kit_b` | kit | 32 each |
 | `sc_global_a`, `sc_global_b` | global slot | 32 and 8 |
 | `sc_project_a`, `sc_project_b` | project | 32 and 7 |
