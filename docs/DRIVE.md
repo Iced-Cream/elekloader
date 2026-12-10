@@ -455,7 +455,7 @@ Bits can't be kept so, as the loader reads the used bits as one mark: a build th
 loader repacks at its next boot.
 
 **/mods/.store** (format 1, big-endian, records 4-aligned; format 2 or 3 on
-the A4, 4 or 5 on the Rytm), rewritten only when its bytes change; a missing, short or bad file
+the A4, 7 with extension storage, 4 or 5 on the Rytm), rewritten only when its bytes change; a missing, short or bad file
 (magic, format, size, CRC) reads as none, a fresh placement:
 
 | offset | |
@@ -497,9 +497,15 @@ generation moved, and an extension field's record in it is 16 bytes (the
 scope, bits and kind bytes, u8 0, u32 offset, u32 init, u32 count or bytes).
 A loader before 0.18 reads a format 5 file as none.
 
+Format 7 (the A4 with extension storage, drive-loader-a4mk2 0.6 and
+core-a4mk2 0.16; written when format 5 would be) is format 3 with format 5's
+extension scope records and 20-byte field records; the knob runs are always
+there. The layout ID is format 5's. A loader before 0.6 reads a format 7
+file as none.
+
 ### Extension storage on the +Drive
 
-With core-ar2 0.28 a +Drive mod's field goes where it would go flashed
+With core-ar2 0.28 (core-a4mk2 0.16 on the A4) a +Drive mod's field goes where it would go flashed
 (FORMAT.md, "Mod storage"; decided 2026-12-09): `"inline": true` in its
 item's spare bits (refused without room there), `false` in its item's
 extension record, and `"prefer"` (the default) in the spare bits while they

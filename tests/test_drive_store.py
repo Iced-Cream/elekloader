@@ -387,3 +387,28 @@ def test_a_set_without_extension_fields_keeps_the_flashed_layout_words_and_its_o
     old = place(base(), None, DUCK)
     q = place(b, ds.decode(old.bytes), DUCK)
     assert q.descriptors == old.descriptors and q.id == old.id
+
+
+def test_a4_extension_fields_are_format_7_with_codes_per_track_kind():
+    """core-a4mk2 0.16: a device with lock codes per track kind keeps the extension scopes in format 7 (format 3's
+    kinds and knob runs, format 5's field records); a state without extension fields stays format 2
+    (js/test/drivestore-a4-vectors.json)."""
+    a4 = 'analog-four-mk2'
+    room = {'sound': 32, 'kit': 128, 'global': 64, 'track': 16, 'pattern': 32, 'project': 18224}
+    b = ds.Base(a4, {s: (room[s], 0, 1) for s in store.SCOPES}, FID, [0x1234], (), (), 0,
+                {t: 32 for t in ds.TABLES})
+    b.ext = {'used': {xs: 0 for xs in store.XSCOPES}, 'gen': {xs: 1 for xs in store.XSCOPES}, 'ram': 0x47b00000,
+             'bytes': 0, 'sectors': store.EXT_SECTORS}
+    b.room[store.FIELDS_TABLE] = 64
+    m = mod('xa', f('s', 'sound', 4, lock=True, inline=False), f('c', 'kit', 8, lock=True, track='cv', inline=False),
+            f('arr', 'track', 7, count=64))
+    p = place(b, None, m)
+    assert p.bytes[4:6] == b'\x00\x07', p.bytes[:8]
+    st = ds.decode(p.bytes)
+    assert st == p.state and ds.encode(st) == p.bytes
+    assert {c['sym']: c['kind'] for c in st['codes']} == {'s': 'synth', 'c': 'cv'}
+    assert {x['sym']: x['scope'] for x in st['fields']} == {'s': 'xsound', 'c': 'xkit', 'arr': 'xtrack'}
+    plain = ds.Base(a4, {s: (room[s], 0, 1) for s in store.SCOPES}, FID, [0x1234], (), (), 0,
+                    {t: 32 for t in ds.TABLES})
+    q = place(plain, st, mod('k', f('k', 'kit', 8, lock=True)))
+    assert q.bytes[4:6] == b'\x00\x02'
