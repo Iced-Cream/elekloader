@@ -3,7 +3,7 @@
  * ev_boot_drive from its site 0x401009e0 (core-ar2 0.14), the skip key, the crash guard, /mods/active, and the
  * tick that clears the crash guard. The linker is dlink.c.
  *
- * At the site, main() (FUN_401006ee) has mounted ekFS and runs as an RTOS task with
+ * At the site, main() (FUN_401006ee) has mounted ekFS (which the move off it, migrate.c, reads) and runs as an RTOS task with
  * interrupts on; the audio start (FUN_4011f9e0) and the UI task (0x40100a8c) come after it,
  * so no table the linker rewrites can be read while it does. */
 #include "dl.h"
@@ -577,12 +577,13 @@ static void boot(void)
         }
         return;
     }
+    dl_migrate();                        /* 0.17: the first boot moves ekFS DL_DIR into the store (fs.h) */
     if (exists(".armed")) {              /* the last start with mods didn't get 10 s in */
         remove_file(".armed");
         dl_skip_reason = DL_SKIP_ARMED;
         return;
     }
-    if (dl_list_dir("", 0, 0) > 2) {     /* the library's housekeeping (lib.h), guarded as the link
+    if (dl_list_dir("", 0, 0) > 0) {     /* the library's housekeeping (lib.h), guarded as the link
                                           * is: a fault in it skips the next boot's, once */
         write_armed();
         dl_lib_boot();
