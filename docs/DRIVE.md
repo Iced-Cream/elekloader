@@ -170,9 +170,8 @@ room in the area. The `.elemod` stays one JSON file.
   `active` goes in at the next boot. A name below `/mods` with no
   room for `.new` in the A4 store's paths (over 118 bytes) refuses an upload
   over a file in use (`In use: restart first`). Nothing else reaches
-  either loader's store (the Rytm's from drive-loader-ar2 0.17), so
-  `dl_payload_read`'s -2 is a backstop: on the A4 it follows only a
-  FORMAT +DRIVE while mods run. `.status` lists `payloads: N
+  either loader's store, not even FORMAT +DRIVE, so `dl_payload_read`'s -2
+  is only a backstop. `.status` lists `payloads: N
   kept`, `updates at boot: N applied, M failed` after a boot that
   had any, a `payload ID LEN PATH` line per entry and a `pending PATH` line
   per waiting update.

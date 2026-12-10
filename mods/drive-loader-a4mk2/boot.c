@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Drive Loader, boot side (Analog Four MKII, OS 1.56): dl_boot, which core calls in ev_boot_drive
  * from its site 0x401061e8 (core-a4mk2 0.9), the skip key, the crash guard, /mods/active, and the
- * tick that clears the crash guard; and dl_format, in core's ev_drive_format. The linker is
- * dlink.c, the store store.c.
+ * tick that clears the crash guard. The linker is dlink.c, the store store.c, which FORMAT +DRIVE
+ * leaves alone (0.5, decided 2026-12-09).
  *
  * At the site main() (0x40105fb6) runs as an RTOS task with interrupts on: the static
  * constructors and the heap are up, SD init is done (its result in 0x41865e98) and stock has read
@@ -610,15 +610,4 @@ void dl_guard_off(void)
 {
     armed = 0;
     remove_file(".armed");
-}
-
-/* ev_drive_format (core-a4mk2 0.9, 0x40074af6 in FORMAT +DRIVE, after the slot erases): the store
- * is emptied with the rest, /mods/active and every mod with it (decided 2026-11-14). The same
- * routine formats a card with no header at UI start, after the boot link: a fresh card's sectors
- * held no valid directory, so the boot read the store as empty. */
-void dl_format(void *fs)
-{
-    (void)fs;
-    ds_format();
-    armed = 0;                           /* .armed went with it */
 }
