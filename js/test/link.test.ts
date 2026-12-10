@@ -497,7 +497,8 @@ test('extension fields (core-ar2 0.28): each field in its item\'s extension unle
     // mod's extension fields find them)
     assert.equal(plain.store!.elekloader_store, 1)
     assert.deepEqual(plain.store!.fields.map(f => f.sym), ['core_xh_sound', 'st_i', 'core_xh_kit', 'core_xh_pattern', 'core_x_id', 'core_x_count'])
-    assert.equal(plain.layout.bss[1], plain.layout.bss[0] + 8)
+    // and the extension's place all the same, at size 0, where the Drive Loader grows it
+    assert.equal(plain.layout.bss[1], (plain.layout.bss[0] + 8 + 15) & ~15)
     // core-ar2 0.28: a scene- or perf-scope field is the kit array of 12 it lays out as, flagged in core_ext_fields
     // (test_link_refusals.py, test_scene_and_perf_scope_fields_are_the_kit_arrays_they_lay_out_as_flagged)
     const sc = { ...mod, storage: [{ sym: 'st_s', scope: 'scene', bits: 7 }, { sym: 'st_p', scope: 'perf', bits: 16 }] }

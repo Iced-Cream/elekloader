@@ -10,6 +10,7 @@
 #include "dl.h"
 
 #define DS_SCOPES 6                      /* sound, kit, global, track, pattern, project (1..6) */
+#define DS_ALL 12                        /* and their extension scopes, xsound .. xproject (7..12; core-ar2 0.28) */
 #define DS_FIRST_CODE 42                 /* the Analog Rytm MKII's lock codes, 42..127 */
 #define DS_LAST_CODE 127
 #define DS_MAX_IDS 15                    /* ancestors kept */
@@ -21,6 +22,7 @@
 #define DS_MAX_TAGS 256                  /* codes, freed codes, CCs, freed CCs: each */
 #define DS_MAX_FILE 0x10000              /* /mods/.store's most bytes */
 #define DS_FORMAT 1
+#define DS_FORMAT_EXT 5                  /* format 4 with the extension scopes (written when the build keeps them) */
 #define DS_FORMAT_KNOBS 4                /* format 1 and the +Drive mods' knob runs (written only when it has
                                           * any): the Rytm's, as format 3 is the A4's format 2 with them */
 #define DS_MAX_KNOBS 512                 /* knob runs, and again freed runs, a .store keeps */
@@ -35,10 +37,23 @@
 /* a declared field's flags (mod.json "storage") */
 enum { DS_LOCK = 1, DS_CC = 2, DS_LFO = 4, DS_ROUGH = 8, DS_ROUTE = 16, DS_HANDLE = 32 };
 
+/* the extension (store.py: EXT_PAYLOAD, EXT_SECTORS, WIDE, SC_TABLE, MAX_BLOB, MAX_COUNT, FIELDS_TABLE's kinds) */
+#define DS_EXT_PAYLOAD 504               /* a sector's bytes before its footer */
+#define DS_EXT_SECTORS 4096
+#define DS_PAGE (8 * DS_EXT_PAYLOAD)     /* the bits no extension field but a blob crosses */
+#define DS_EXT_ROOM ((DS_EXT_SECTORS - 1) * DS_PAGE)   /* an extension scope's room in bits */
+#define DS_WIDE 0x10000                  /* an extension field from this bit on takes a core_ext_fields entry */
+#define DS_SC_TABLE 13                   /* a descriptor's scope for one: bits 0..15 index core_ext_fields */
+#define DS_MAX_BLOB (1u << 21)
+#define DS_MAX_COUNT (1u << 16)
+enum { DS_KIND_FIELD, DS_KIND_ARRAY, DS_KIND_BLOB };
+/* a field's "inline" (store.parse_inline): the default "prefer", true, false */
+enum { DS_PREFER, DS_INLINE, DS_OUTLINE };
+
 /* what fit() finds short, in the order it checks them */
-enum { DS_W_SOUND, DS_W_KIT, DS_W_GLOBAL, DS_W_TRACK, DS_W_PATTERN, DS_W_PROJECT, DS_W_CODES,
-       DS_W_CODES_TABLE, DS_W_INITS_TABLE, DS_W_HANDLES_TABLE, DS_W_N };
-extern const char *const ds_what[DS_W_N];   /* "sound" ... "codes", "core_lock_codes" ... */
+enum { DS_W_SOUND, DS_W_KIT, DS_W_GLOBAL, DS_W_TRACK, DS_W_PATTERN, DS_W_PROJECT, DS_W_EXT, DS_W_FIELDS_TABLE,
+       DS_W_CODES, DS_W_CODES_TABLE, DS_W_INITS_TABLE, DS_W_HANDLES_TABLE, DS_W_N };
+extern const char *const ds_what[DS_W_N];   /* "sound" ... "extension", "core_ext_fields", "codes", "core_lock_codes" ... */
 
 /* The flashed build, as the boot sees it (drive_store.Base). */
 struct ds_base {
@@ -51,11 +66,16 @@ struct ds_base {
     const u8 *ccs;                       /* core_lock_ccs' flashed entries: {descriptor, CC} */
     u32 nccs;
     u32 inits;                           /* core_field_inits' flashed entries */
-    s32 spare[4];                        /* spare entries: codes, CCs, inits, handles; -1 no table */
+    s32 spare[5];                        /* spare entries: codes, CCs, inits, handles, core_ext_fields; -1 no table */
     u32 live_dst;                        /* the core keeps its LFO destinations live (core_lfo_dsts) */
     const char *core;                    /* the core's id: its LFO destination fields' mod */
+    /* core-ar2 0.28: the descriptor's extension record, has_ext 0 without one */
+    u32 has_ext;
+    u32 xused[DS_SCOPES], xgen[DS_SCOPES];   /* each extension scope's flashed bits and generation */
+    u32 xsectors;                        /* a project's extension: the budget */
+    u32 nfields;                         /* core_ext_fields' flashed entries */
 };
-enum { DS_T_CODES, DS_T_CCS, DS_T_INITS, DS_T_HANDLES };
+enum { DS_T_CODES, DS_T_CCS, DS_T_INITS, DS_T_HANDLES, DS_T_FIELDS };
 
 /* One declared field of a chosen mod. A set is given in mod id order (byte order), each mod's
  * fields in its declaration order; names are NUL-terminated and live as long as the call. */
@@ -64,8 +84,9 @@ struct ds_want {
     u8 scope;                            /* 1..6 */
     u8 bits;                             /* 1..32 */
     u8 flags;                            /* DS_* */
-    u8 pad;
+    u8 where;                            /* DS_PREFER, DS_INLINE, DS_OUTLINE */
     u32 init;
+    u32 count, bytes;                    /* an array's elements, a blob's bytes (bits 8); else 0 */
 };
 
 /* fit(), one refusal at a time: the first short resource of the set (the entries with off[i]
@@ -81,10 +102,12 @@ int ds_fit_one(const struct ds_base *b, const struct ds_want *w, u32 n, const u8
 /* /mods/.store, decoded (drive_store's state). */
 struct ds_field {
     const char *mod, *sym;
-    u8 scope, bits;
-    u16 off;
-    u32 init;
+    u8 scope, bits;                      /* scope 1..12 */
+    u8 kind;                             /* DS_KIND_* */
     u8 placed;                           /* the allocator's own: off holds a place */
+    u32 off;
+    u32 init;
+    u32 more;                            /* an array's elements, a blob's bytes */
 };
 struct ds_tag {                          /* a code or a CC and its field */
     const char *mod, *sym;
@@ -97,8 +120,9 @@ struct ds_knob {                         /* a mod's run of knob ids (store.knobs
 struct ds_state {
     u32 flashed_id, id;
     u8 next_code;
-    u8 fgen[DS_SCOPES], gen[DS_SCOPES];
-    u32 low[DS_SCOPES];
+    u8 ext;                              /* format 5: the extension scopes are there */
+    u8 fgen[DS_ALL], gen[DS_ALL];
+    u32 low[DS_ALL];                     /* an extension scope's: its end, the highest bit given out */
     u32 nids;
     u32 ids[255];
     u32 nf, npk, ncd, nfcd, ncc, nfcc;
@@ -141,8 +165,9 @@ struct ds_out {
     u32 id;
     u32 anc[DS_MAX_IDS];
     u32 nanc;
-    u8 gen[DS_SCOPES];
+    u8 gen[DS_ALL];
     u32 *desc;                           /* each want entry's field descriptor */
+    u32 *pdesc;                          /* each parked field's (no init slot), in .store's order */
     u8 *codes;                           /* core_lock_codes' new entries, 8 bytes each */
     u32 ncodes;
     u8 *ccs;                             /* core_lock_ccs' */
@@ -155,6 +180,13 @@ struct ds_out {
                                           * scope (sound, kit): core_lfo_dsts' words; 0 none */
     u32 nfields;                         /* placed fields after it */
     u32 nparked;                         /* parked fields after it */
+    /* core-ar2 0.28, with has_ext: core_ext_fields' entries after the flashed build's (12 bytes each), the
+     * layout words (core_ext_layout) and the RAM the extension takes from __ext_ram */
+    u32 has_ext;
+    u8 *fents;
+    u32 nfents;
+    u32 ext_layout[6];
+    u32 ext_ram;
     u8 *bytes;                           /* the new /mods/.store */
     u32 nbytes;
 };

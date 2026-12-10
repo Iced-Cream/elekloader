@@ -1896,6 +1896,34 @@ def test_perf_and_step_scope_fields_with_a_core_that_keeps_no_scenes():
             raise AssertionError('step with count')
 
 
+def test_the_descriptor_names_the_extension_for_the_drive_loader():
+    """ABI 1.4: a core that imports __ext_ram gets the extension record, which says where the extension's RAM
+    starts, what the flashed layout takes there, and each extension scope's bits used and generation, so the
+    Drive Loader can grow it up into the +Drive area (decided 2026-12-09). The place is kept, at size 0, when
+    no field needs the extension; a core without extension storage has no record."""
+    from elekloader import desc
+    with Bench('analog-rytm-mk2') as B:
+        def build(ext_field):
+            core, m, n = descriptor_mods(B)
+            core['imports'] = core['imports'] + ['__ext_ram']
+            if ext_field:
+                m['storage'] = m['storage'] + [{'sym': 'st_x', 'scope': 'sound', 'bits': 4, 'inline': False}]
+            out = link.link([link.Mod2(d, d['id']) for d in (core, m, n)], B.img)
+            return out, desc.decode(out.image, desc.find(out.image)[0])
+        out, d = build(True)
+        x = d['ext']
+        assert d['abi'] == (1, 4) and x['ram'] == out.map['__ext_ram'] and x['sectors'] == 4096
+        assert x['bytes'] == out.layout['bss'][1] - x['ram'] > 0
+        assert dict((nm, (used, gen)) for nm, used, gen in x['scopes'])['xsound'][0] == 4
+        assert [nm for nm, _u, _g in x['scopes']] == list(store.XSCOPES)
+        out, d = build(False)
+        assert d['ext']['bytes'] == 0 and d['ext']['ram'] == out.layout['bss'][1]
+        assert all(used == 0 for _nm, used, _g in d['ext']['scopes'])
+        core, m, n = descriptor_mods(B)
+        out = link.link([link.Mod2(x, x['id']) for x in (core, m, n)], B.img)
+        assert desc.decode(out.image, desc.find(out.image)[0])['ext'] is None
+
+
 def test_knob_ids_on_the_analog_four_mk2_start_at_0x200_and_stay_below_the_drive_range():
     """The A4's flashed "knobs" runs come from 0x200 up, past fixed ids (the AE mods' 0x300..), and
     never reach 0x4000..0x7fff, the +Drive mods' (decided 2026-11-16)."""
@@ -2122,7 +2150,7 @@ def test_the_build_descriptor():
         at, end = out.layout['desc']
         assert out.map['core_desc'] == at and found[0] == B.dev.image_end(B.rel) - B.dev.main_load \
             + out.layout['run_load'] - out.layout['boot'][0] + at - out.layout['ddr'][0]
-        assert d['size'] == end - at and d['abi'] == (1, 3) and d['os'] == 'SYN'
+        assert d['size'] == end - at and d['abi'] == (1, 4) and d['os'] == 'SYN'
         assert (d['family'], d['device_key']) == (2, 'analog-rytm-mk2')
         assert [(x['name'], x['kind'], x['flags'], len(x['exports'])) for x in d['modules']] == \
             [('core', 0, 0, 2), ('m', 2, 0, 1), ('n', 1, 1, 0)]

@@ -316,3 +316,84 @@ def test_step_scope_fields_are_refused():
         assert str(e) == "m: storage field 's': +Drive storage keeps no step-scope fields (\"scope\": \"step\")", e
     else:
         raise AssertionError('step')
+
+
+# ---- extension storage (core-ar2 0.28) ----------------------------------------------------------
+
+def xbase(used=None, xused=None, xgen=None, fields_spare=64, nfields=0, **kw):
+    """A Base whose build keeps extension storage: xused {xscope: bits the flashed build uses}."""
+    b = base(used=used, **kw)
+    xused, xgen = xused or {}, xgen or {}
+    b.ext = {'used': {xs: xused.get(xs, 0) for xs in store.XSCOPES},
+             'gen': {xs: xgen.get(xs, 1) for xs in store.XSCOPES}, 'ram': 0x47b00000, 'bytes': 0,
+             'sectors': store.EXT_SECTORS}
+    b.room[store.FIELDS_TABLE] = fields_spare
+    b.nfields = nfields
+    return b
+
+
+def test_prefer_fields_stay_inline_while_the_build_leaves_bits_then_go_to_the_extension():
+    """A mod loaded from the +Drive places its fields as the flashed linker would: "prefer" inline while the
+    item's spare bits take it, the rest in its extension record; "inline": false always there."""
+    b = xbase(used={'sound': 40})               # 16 sound bits left
+    m = mod('xm', f('a', 'sound', 12), f('b', 'sound', 12), f('c', 'sound', 4, inline=False),
+            f('arr', 'sound', 4, count=10), {'sym': 'blob', 'scope': 'project', 'bytes': 100})
+    p = place(b, None, m)
+    sc = {k[1]: (store.SCOPES + store.XSCOPES)[(d >> 28) - 1] if d >> 28 != store.SC_TABLE else 'table'
+          for k, d in p.descriptors.items()}
+    assert sc == {'a': 'sound', 'b': 'xsound', 'c': 'xsound', 'arr': 'table', 'blob': 'table'}
+    assert len(p.field_entries) == 2 and p.ext_layout is not None and p.ext_ram > 0
+    assert p.state['scopes']['xsound']['low'] == 12 + 4 + 40   # b, c, then the array's 10 elements
+    assert ds.decode(p.bytes) == p.state and p.bytes[4:6] == b'\x00\x05'
+    # the same set again keeps every place, and its layout ID
+    q = place(b, ds.decode(p.bytes), m)
+    assert q.descriptors == p.descriptors and q.id == p.id and q.ext_layout == p.ext_layout
+
+
+def test_extension_fields_go_above_the_flashed_builds_and_a_build_that_grows_into_them_repacks():
+    b = xbase(xused={'xkit': 20})
+    m = mod('xm', f('k', 'kit', 8, inline=False))
+    p = place(b, None, m)
+    assert where(p)['xm/k'] == (store.SCOPE_NUM['xkit'], 8, 20)
+    grown = xbase(xused={'xkit': 24})
+    q = place(grown, p.state, m)
+    assert where(q)['xm/k'] == (store.SCOPE_NUM['xkit'], 8, 24) and q.generations['xkit'] == 2
+    assert any('xkit storage repacked' in n for n in q.notes)
+
+
+def test_a_field_that_leaves_is_parked_in_the_extension_and_comes_back_with_its_values():
+    b = xbase()
+    m = mod('xm', f('k', 'kit', 8, inline=False))
+    p = place(b, None, m)
+    out = place(b, p.state)
+    assert [x['sym'] for x in out.state['parked']] == ['k'] and ds.decode(out.bytes) == out.state
+    back = place(b, out.state, m)
+    assert back.descriptors == p.descriptors and any('back at bit' in n for n in back.notes)
+
+
+def test_a_set_past_a_projects_extension_is_refused_last_mod_first():
+    b = xbase()
+    big = {'sym': 'big', 'scope': 'project', 'bytes': store.MAX_BLOB}
+    assert ds.fit(b, ds.Want([mod('a1', f('k', 'kit', 8, inline=False)), mod('z9', big)]))[0][:2] == ('z9', 'extension')
+
+
+def test_without_extension_storage_prefer_and_false_are_inline_and_arrays_are_refused():
+    b = base()
+    p = place(b, None, mod('xm', f('a', 'sound', 4, inline=False)))
+    assert where(p)['xm/a'][0] == store.SCOPE_NUM['sound'] and p.ext_layout is None and p.bytes[4:6] == b'\x00\x01'
+    try:
+        place(b, None, mod('xm', f('arr', 'sound', 4, count=3)))
+    except ModError as e:
+        assert 'extension storage' in str(e)
+    else:
+        raise AssertionError('an array without extension storage')
+
+
+def test_a_set_without_extension_fields_keeps_the_flashed_layout_words_and_its_old_store_format():
+    b = xbase(xused={'xsound': 16})
+    p = place(b, None, DUCK)
+    assert p.id != FID and p.ext_layout[0] == 2 << 16 and p.field_entries == []
+    # a format 1 file from before reads, and the extension scopes start empty
+    old = place(base(), None, DUCK)
+    q = place(b, ds.decode(old.bytes), DUCK)
+    assert q.descriptors == old.descriptors and q.id == old.id
