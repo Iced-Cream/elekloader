@@ -134,8 +134,11 @@ int core_store_write(unsigned field, void *item, int index, const void *buf, uns
 
 /* core-a4mk2 0.14 stats, as core-ar2 0.28's (analog-rytm-mk2/store.h; weak
  * imports read 0 on an older core): core_ext_junk, core_ext_bad,
- * core_ext_last, core_ext_hf[3] and core_ext_hn[3]. */
+ * core_ext_last, core_ext_hf[3] and core_ext_hn[3]. From 0.17
+ * core_ext_busy, set each UI tick, is 1 while changed sectors still wait
+ * for the working copy and 0 once it is up to date. */
 extern volatile unsigned core_ext_junk, core_ext_bad, core_ext_last, core_ext_hf[3], core_ext_hn[3];
+extern volatile unsigned core_ext_busy;
 
 /* core-a4mk2 0.6: after a mod's own keys, encoders or settings change a field
  * of the live project, so that a project load asks first, as after a stock

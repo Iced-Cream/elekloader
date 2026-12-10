@@ -100,11 +100,13 @@ static void irq_restore(unsigned short sr)
 /* ============================== ev_boot_done =============================== */
 
 static void usb_boot(void);
+void core_ext_start(void);              /* (0.17) extio.c */
 
 void core_boot_done(void)
 {
     const fn_void *f;
     usb_boot();
+    core_ext_start();                   /* (0.17) extio.c: the extension's drain task */
     for (f = std_boot_done; *f; f++)
         (*f)();
 }
