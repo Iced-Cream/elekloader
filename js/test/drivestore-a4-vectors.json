@@ -2872,7 +2872,7 @@
       "0x01010101",
       "0x01010062"
      ],
-     "ext_ram": 50640,
+     "ext_ram": 114016,
      "fields": {
       "xa4/xa_arr": "0xd1c00000",
       "xa4/xa_blob": "0xd0000001",
@@ -2938,7 +2938,7 @@
       "0x01010101",
       "0x01010063"
      ],
-     "ext_ram": 51152,
+     "ext_ram": 114272,
      "fields": {
       "wave/wave_chord": "0x1100001c",
       "wave/wave_mode": "0x1080001a",
@@ -3006,7 +3006,7 @@
       "0x01010101",
       "0x01010063"
      ],
-     "ext_ram": 51152,
+     "ext_ram": 114272,
      "fields": {
       "xa4b/xb_c": "0x82000008",
       "xa4b/xb_s": "0x71000012"
@@ -3077,7 +3077,7 @@
       "0x01010101",
       "0x01010063"
      ],
-     "ext_ram": 51152,
+     "ext_ram": 114272,
      "fields": {
       "xa4/xa_arr": "0xd1c00000",
       "xa4/xa_blob": "0xd0000001",
@@ -3140,7 +3140,7 @@
         "xtrack": 1
        },
        "ram": 1202716672,
-       "sectors": 4096,
+       "sectors": 4061,
        "used": {
         "xglobal": 0,
         "xkit": 0,
@@ -3219,7 +3219,7 @@
         "xtrack": 1
        },
        "ram": 1202716672,
-       "sectors": 4096,
+       "sectors": 4061,
        "used": {
         "xglobal": 0,
         "xkit": 0,
@@ -3300,7 +3300,7 @@
         "xtrack": 1
        },
        "ram": 1202716672,
-       "sectors": 4096,
+       "sectors": 4061,
        "used": {
         "xglobal": 0,
         "xkit": 0,
@@ -3379,7 +3379,7 @@
         "xtrack": 1
        },
        "ram": 1202716672,
-       "sectors": 4096,
+       "sectors": 4061,
        "used": {
         "xglobal": 0,
         "xkit": 0,
@@ -3467,7 +3467,7 @@
       "0x01010101",
       "0x01010005"
      ],
-     "ext_ram": 2576,
+     "ext_ram": 66992,
      "fields": {
       "kcv/kc_a": "0x22010078",
       "xa4b/xb_c": "0x82000000",
@@ -3529,7 +3529,7 @@
       "0x01020101",
       "0x01010006"
      ],
-     "ext_ram": 3088,
+     "ext_ram": 67504,
      "fields": {
       "kcv/kc_a": "0x22010078",
       "xa4b/xb_c": "0x82000010",
@@ -3600,7 +3600,7 @@
         "xtrack": 1
        },
        "ram": 1202716672,
-       "sectors": 4096,
+       "sectors": 4061,
        "used": {
         "xglobal": 0,
         "xkit": 0,
@@ -3697,7 +3697,7 @@
         "xtrack": 1
        },
        "ram": 1202716672,
-       "sectors": 4096,
+       "sectors": 4061,
        "used": {
         "xglobal": 0,
         "xkit": 16,
@@ -3788,7 +3788,7 @@
       "0x01010101",
       "0x0101005e"
      ],
-     "ext_ram": 48592,
+     "ext_ram": 111680,
      "fields": {
       "wave/wave_chord": "0x1100001c",
       "wave/wave_mode": "0x1080001a",
@@ -3897,7 +3897,7 @@
         "xtrack": 1
        },
        "ram": 1202716672,
-       "sectors": 4096,
+       "sectors": 4061,
        "used": {
         "xglobal": 0,
         "xkit": 0,
@@ -4095,7 +4095,7 @@
       "0x01010101",
       "0x0101005e"
      ],
-     "ext_ram": 48592,
+     "ext_ram": 111680,
      "fields": {
       "kcv/kc_a": "0x22010078",
       "wave/wave_chord": "0x1100001c",
@@ -4217,7 +4217,7 @@
         "xtrack": 1
        },
        "ram": 1202716672,
-       "sectors": 4096,
+       "sectors": 4061,
        "used": {
         "xglobal": 0,
         "xkit": 0,
@@ -4305,7 +4305,7 @@
       "0x01010101",
       "0x0101004b"
      ],
-     "ext_ram": 38736,
+     "ext_ram": 100960,
      "fields": {
       "ka4/ka_l": "0x71000000",
       "ka4/ka_p": "0xd1800000",
@@ -4364,7 +4364,7 @@
       "0x01010101",
       "0x0101004b"
      ],
-     "ext_ram": 38736,
+     "ext_ram": 100960,
      "fields": {
       "wave/wave_chord": "0x1100001c",
       "wave/wave_mode": "0x1080001a"
@@ -4432,7 +4432,7 @@
       "0x01010101",
       "0x0101004b"
      ],
-     "ext_ram": 38736,
+     "ext_ram": 100960,
      "fields": {
       "ka4/ka_l": "0x71000000",
       "ka4/ka_p": "0xd1800000",
@@ -4489,7 +4489,7 @@
       "0x01010101",
       "0x0101004b"
      ],
-     "ext_ram": 38736,
+     "ext_ram": 100960,
      "fields": {
       "ka4/ka_l": "0x71000000",
       "ka4/ka_p": "0xd1800000",
@@ -4547,7 +4547,7 @@
         "xtrack": 1
        },
        "ram": 1202716672,
-       "sectors": 4096,
+       "sectors": 4061,
        "used": {
         "xglobal": 0,
         "xkit": 0,
@@ -4636,7 +4636,7 @@
         "xtrack": 1
        },
        "ram": 1202716672,
-       "sectors": 4096,
+       "sectors": 4061,
        "used": {
         "xglobal": 0,
         "xkit": 0,
@@ -4725,7 +4725,7 @@
         "xtrack": 1
        },
        "ram": 1202716672,
-       "sectors": 4096,
+       "sectors": 4061,
        "used": {
         "xglobal": 0,
         "xkit": 0,
@@ -4815,7 +4815,7 @@
         "xtrack": 1
        },
        "ram": 1202716672,
-       "sectors": 4096,
+       "sectors": 4061,
        "used": {
         "xglobal": 0,
         "xkit": 0,
@@ -4926,7 +4926,7 @@
         "xtrack": 1
        },
        "ram": 1202716672,
-       "sectors": 4096,
+       "sectors": 4061,
        "used": {
         "xglobal": 0,
         "xkit": 0,
@@ -5015,7 +5015,7 @@
         "xtrack": 1
        },
        "ram": 1202716672,
-       "sectors": 4096,
+       "sectors": 4061,
        "used": {
         "xglobal": 0,
         "xkit": 0,
@@ -5104,7 +5104,7 @@
         "xtrack": 1
        },
        "ram": 1202716672,
-       "sectors": 4096,
+       "sectors": 4061,
        "used": {
         "xglobal": 0,
         "xkit": 0,
@@ -5211,7 +5211,7 @@
       "0x01010101",
       "0x0101005e"
      ],
-     "ext_ram": 48592,
+     "ext_ram": 111680,
      "fields": {
       "xa4/xa_arr": "0xd1c00002",
       "xa4/xa_blob": "0xd0000003",
@@ -5270,7 +5270,7 @@
         "xtrack": 1
        },
        "ram": 1202716672,
-       "sectors": 4096,
+       "sectors": 4061,
        "used": {
         "xglobal": 0,
         "xkit": 0,
@@ -5350,7 +5350,7 @@
         "xtrack": 1
        },
        "ram": 1202716672,
-       "sectors": 4096,
+       "sectors": 4061,
        "used": {
         "xglobal": 0,
         "xkit": 0,
