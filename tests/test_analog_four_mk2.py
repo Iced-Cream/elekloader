@@ -289,7 +289,7 @@ def test_core_a4mk2_sites():
     # gives them; page copy and trig copy (0x400b933c, 0x400b8e66) keep their ev_clip sites, retargeted
     keep = [x for x in mod['sites'] if x.get('target', '').startswith(('core_pk_', 'core_st_', 'core_lib_'))
             and x['addr'] not in ('0x400b933c', '0x400b8e66')]
-    assert len(keep) == 21 and all(x['op'] == 'jmp' for x in keep)
+    assert len(keep) == 22 and all(x['op'] == 'jmp' for x in keep)
     for x in keep:
         sb(x, img)                      # asserts the stock bytes' SHA-256
     assert len(mod['sites']) == 117 + len(voice07) + 70 + len(track08) + len(drive) + len(seq_sites) \

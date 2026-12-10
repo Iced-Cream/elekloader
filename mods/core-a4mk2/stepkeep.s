@@ -10,7 +10,7 @@
         .globl  core_st_track_copy_body, core_st_track_paste_body, core_st_track_clear_body
         .globl  core_st_track_undo_body, core_st_shift_body, core_st_trig_paste_body
         .globl  core_st_page_paste_body, core_st_page_clear_body, core_st_page_undo_body
-        .globl  core_st_page_move_body, core_st_freeze_body
+        .globl  core_st_page_move_body, core_st_freeze_body, core_st_trig_clear_body
         .align  2
 
 core_st_track_copy_body:                | 0x400b7cd6 (track)
@@ -57,3 +57,7 @@ core_st_freeze_body:                    | 0x400b8ad8 (track)
         lea     -0x74(%sp),%sp
         movem.l %d2-%d7/%a2-%a6,(%sp)
         jmp     0x400b8ae0
+core_st_trig_clear_body:                | 0x400b752c (track, step, lock) (0.17)
+        lea     -0x10(%sp),%sp
+        movem.l %d2-%d5,(%sp)
+        jmp     0x400b7534

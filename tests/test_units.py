@@ -2750,7 +2750,8 @@ def test_core_a4mk2_0_15_keep_sites():
             assert s and s['op'] == 'jmp' and s['len'] in (8, 10), name
             assert 'jmp     0x%08x' % (int(s['addr'], 16) + s['len']) in body, name
             n += 1
-    assert n == 20, n
+    assert n == 21, n                   # 0.17 adds the trig clear (core_st_trig_clear)
+    assert sites['core_st_trig_clear']['addr'] == '0x400b752c'
     assert sites['core_pk_rx_site']['addr'] == '0x400f8ba0' and sites['core_pk_rx_site']['len'] == 6
     with open(os.path.join(mdir, 'store.c'), encoding='utf-8') as fh:
         assert re.search(r'#define TRACK_HOME 0x371\b', fh.read())
