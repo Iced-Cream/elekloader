@@ -1549,22 +1549,27 @@ int ext_tick(struct ext *x, const struct ext_io *io, unsigned base)
 }
 
 #ifdef EXT_RESTAMP
-/* (core-a4mk2 0.14) the header at sector base, when it carries the stamp
- * (id, count), rewritten under the stamp (nid, ncount) with home slot home:
- * a pasted project's new ID. 1 rewritten, 0 no such header, -1 the device
- * failed */
+/* (core-a4mk2 0.14) the slot copy at base, when a header of it carries the
+ * stamp (id, count), under the stamp (nid, ncount) with home slot home: a
+ * pasted project's new ID. (0.17) The header copy slot_pick takes (the
+ * newest under that stamp; sector 0 for an older format) is rewritten where
+ * it is, its sequence and map homes kept. 1 rewritten, 0 no such header, -1
+ * the device failed */
 int ext_restamp(struct ext *x, const struct ext_io *io, unsigned base, unsigned id, unsigned count, unsigned nid,
                 unsigned ncount, unsigned home)
 {
-    struct ext_geo o;
-    if (!id || io->read(io->ctx, base, x->stage))
-        return id ? -1 : 0;
-    if (!header_read(x->stage, &o, id, count))
-        return 0;
+    struct pick k;
+    unsigned pos;
+    int r = slot_pick(x, io, base, id, count, &k);
+    if (r <= 0)
+        return r;
+    pos = r == F_SLOT ? k.pos : 0;
+    if (io->read(io->ctx, base + pos, x->stage))
+        return -1;
     put32(x->stage + 8, nid);
     put32(x->stage + 12, ncount);
     put16(x->stage + 22, home);
     put32(x->stage + 508, ext_crc32(x->stage, 508));
-    return io->write(io->ctx, base, x->stage) ? -1 : 1;
+    return io->write(io->ctx, base + pos, x->stage) ? -1 : 1;
 }
 #endif

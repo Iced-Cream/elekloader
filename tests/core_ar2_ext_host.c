@@ -503,11 +503,13 @@ static void t_copy(void)
 }
 
 #ifdef EXT_RESTAMP
+static struct ext *loaded(const struct ext_geo *g, unsigned id, unsigned count, unsigned n, unsigned seed);
+
 /* core-a4mk2's paste: the copy takes a new stamp and home; the source keeps
  * its own; a header under another stamp is left alone */
 static void t_restamp(void)
 {
-    const char *name = "a pasted extension takes a new stamp and home, its records kept";
+    const char *name = "a pasted extension takes a new stamp and home, its records kept (a home-saved one too)";
     struct ext_geo g;
     struct ext *x, *y;
     factory();
@@ -524,6 +526,22 @@ static void t_restamp(void)
     CHECK(ext_load(y, &io, SLOT, 7, 2) == EXT_LOADED && holds(y, 10, 4) && y->home == 5, "source kept");
     CHECK(ext_restamp(y, &io, SLOT + 5000, 7, 2, 100, 1, 3) == 0, "another stamp: left alone");
     CHECK(ext_load(y, &io, SLOT + 5000, 99, 1) == EXT_LOADED, "still the new one");
+    gone(x);
+    gone(y);
+    /* (core-a4mk2 0.17) a slot whose newest header copy is a changed-only save's, at sector 1 */
+    factory();
+    x = loaded(&g, 7, 1, 200, 1);
+    sput(x, XS_SOUND, 1, 0, 32, 4242);
+    ext_scan_end(x);
+    ext_cleanup(x);
+    CHECK(ext_save(x, &io, SLOT, 7, 1, 7, 2) == 0, "home save");
+    y = fresh(&g);
+    CHECK(ext_copy(y, &io, SLOT, SLOT2, 7, 2) == 0, "copy of the home-saved slot");
+    CHECK(ext_restamp(y, &io, SLOT2, 7, 2, 99, 1, 9) == 1, "restamp of its newest header copy");
+    CHECK(ext_load(y, &io, SLOT2, 7, 2) == EXT_DEFAULTS, "the old stamp reads nothing there");
+    CHECK(ext_load(y, &io, SLOT2, 99, 1) == EXT_LOADED && y->home == 9 && sget(y, XS_SOUND, 1, 0, 32) == 4242 &&
+          sget(y, XS_SOUND, 2, 0, 32) == 1002, "new stamp, the saved values");
+    CHECK(ext_load(y, &io, SLOT, 7, 2) == EXT_LOADED && sget(y, XS_SOUND, 1, 0, 32) == 4242, "source kept");
     gone(x);
     gone(y);
     printf("ok %s\n", name);
