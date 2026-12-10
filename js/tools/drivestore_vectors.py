@@ -69,7 +69,9 @@ M = {'duck': T.DUCK, 'lfo': T.LFO, 'fx': T.FX, 'vdac': T.VDAC, 'a': T.A4, 'b': T
      'xoff': T.mod('xoff', T.f('xc', 'sound', 4, inline=False, init=3), T.f('xarr', 'sound', 4, count=200),
                    {'sym': 'xblob', 'scope': 'project', 'bytes': 700}),
      'xon': T.mod('xon', T.f('xi', 'sound', 16, inline=True)),
-     'xbig': T.mod('xbig', {'sym': 'huge', 'scope': 'project', 'bytes': store.MAX_BLOB})}
+     'xbig': T.mod('xbig', {'sym': 'huge', 'scope': 'project', 'bytes': store.MAX_BLOB}),
+     'xone': T.mod('xone', T.f('xq', 'kit', 2, count=40)),
+     'xoff2': T.mod('xoff', T.f('xblob', 'project', 4, inline=True), T.f('xarr', 'sound', 4, count=200))}
 LFO_CODES = [(1 << 28 | 3 << 22, 42 | store.LFO_FLAG)]
 MANY = [(1 << 28, c) for c in range(42, 126)]
 TAKEN = [(0, cc) for cc in store.DEVICES[T.DEV]['ccs'] if cc not in (84, 85)]
@@ -120,6 +122,11 @@ RUNS = [
                             (xbase_json(xused={'xsound': 8}, xgen={'xproject': 4}), ['place', ['xoff']])]),
     ('ext budget and table', [(xbase_json(), ['fit', ['xoff', 'xbig']]), (xbase_json(fspare=1), ['fit', ['xoff']]),
                               (xbase_json(nfields=3), ['place', ['xoff', 'xpref']])]),
+    ('ext parked wide past the table', [(xbase_json(fspare=2), ['place', ['xoff']]),
+                                        (xbase_json(fspare=2), ['place', ['xone']]),
+                                        (xbase_json(fspare=2), ['place', ['xoff']])]),
+    ('ext a name live and parked', [(xbase_json(), ['place', ['xoff']]), (xbase_json(), ['place', ['xoff2']]),
+                                    (xbase_json(), ['place', ['xoff']])]),
     ('ext then none', [(xbase_json(), ['place', ['xoff', 'duck']]), (base_json(), ['place', ['duck']])]),
     ('none then ext', [(base_json(), ['place', ['duck', 'xpref']]), (xbase_json(), ['place', ['duck', 'xpref', 'xoff']])]),
 ]

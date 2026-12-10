@@ -534,6 +534,7 @@ export function decode(raw: Uint8Array | null): State | null {
         if (init) f.init = init
         if (kind === store.KIND_ARRAY) f.count = more
         else if (kind === store.KIND_BLOB) f.bytes = more
+        if (off + store.span(f) > (sn > SCOPES.length ? EXT_ROOM : 1 << 16)) return null   // past any room
         list.push(f)
       }
     }
@@ -691,20 +692,20 @@ export class Placed {
     const inited = st.fields.filter(f => f.init)
     const slot = new Map(inited.map((f, i) => [K(f.mod, f.sym), base.inits + i + 1]))
     const wide = [...st.fields, ...st.parked].filter(f => isWide(f))
-    const windex = new Map(wide.map((f, i) => [keyOf(f), base.nfields + i]))
+    const windex = new Map(wide.map((f, i) => [f, base.nfields + i]))   // by the record: a field and a parked one may share a name
     this.fieldEntries = wide.map(f => new Uint8Array([
       ...be((SCOPE_NUM[f.scope] << 28 | (f.bytes ? store.KIND_BLOB : f.count ? store.KIND_ARRAY : store.KIND_FIELD) << 24) >>> 0),
       ...be(f.offset), ...be(f.bytes || f.count || 0)]))
     const dsc = (f: Field, live = true) => {
       const k = keyOf(f)
-      const where = windex.has(k) ? store.SC_TABLE * 2 ** 28 + windex.get(k)! : SCOPE_NUM[f.scope] * 2 ** 28 + f.offset
+      const where = windex.has(f) ? store.SC_TABLE * 2 ** 28 + windex.get(f)! : SCOPE_NUM[f.scope] * 2 ** 28 + f.offset
       return (where + (f.bytes ? 0 : f.bits) * 2 ** 22 + (live ? slot.get(k) ?? 0 : 0) * 2 ** 16) >>> 0
     }
     for (const f of st.fields) this.descriptors.set(K(f.mod, f.sym), dsc(f))
     this.parked = st.parked.map(f => [K(f.mod, f.sym), dsc(f, false)])
     this.initEntries = inited.map(f => be(f.init!))
     this.handleEntries = st.fields.filter(f => want.handles.has(K(f.mod, f.sym))).map(f => be(this.descriptors.get(K(f.mod, f.sym))!))
-    const scopeOf = new Map(st.fields.map(f => [K(f.mod, f.sym), f.scope]))
+    const scopeOf = new Map(st.fields.map(f => [K(f.mod, f.sym), store.baseScope(f.scope)]))   // x scopes too
     for (const s of ['sound', 'kit']) {
       const d = this.descriptors.get(K(base.core, dstSym(s)))
       if (d !== undefined) this.lfoDsts[s] = d
@@ -951,8 +952,8 @@ export function allocate(base: Base, prev: State | null, want: Want): Placed {
   st.fields = (fields as Field[]).sort((a, b) => SCOPE_NUM[a.scope] - SCOPE_NUM[b.scope] || a.offset - b.offset)
   if (base.kinds.length) kindCodes(st, base, want, new Set(kept.map(f => K(f.mod, f.sym))), back, notes)
   else codes(st, base, want.locks, new Set(kept.map(f => K(f.mod, f.sym))), back, notes)
-  ccs(st, base, want.ccs, new Set(fields.filter(f => f.scope === 'kit').map(f => K(f.mod, f.sym))), notes)
-  const scopeOf = new Map(fields.map(f => [K(f.mod, f.sym), f.scope]))
+  ccs(st, base, want.ccs, new Set(fields.filter(f => store.baseScope(f.scope!) === 'kit').map(f => K(f.mod, f.sym))), notes)
+  const scopeOf = new Map(fields.map(f => [K(f.mod, f.sym), store.baseScope(f.scope!)]))
   const placed = new Set(fields.filter(f => f.mod === base.core).map(f => f.sym))
   for (const k of [...want.lfos].sort((a, b) => cmpKey(unK(a), unK(b)))) {
     const sc = scopeOf.get(k)!
