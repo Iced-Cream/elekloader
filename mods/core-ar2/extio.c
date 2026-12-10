@@ -900,6 +900,50 @@ static unsigned char *record(unsigned scope, unsigned char *item, int index, int
     return scope == SC_XTRACK ? ext_track(&X, h, index) : ext_rec(&X, xs, h);
 }
 
+/* per-step fields (stepxio.c): track t's record of the live pattern object
+ * item, made the item's own with make (as a field's set does); and its
+ * bytes changed. Interrupts masked. */
+unsigned char *core_ext_track_rec(unsigned char *item, int t, int make)
+{
+    return record(SC_XTRACK, item, t, make);
+}
+
+/* the live project's records are in RAM, with track parts: none during a
+ * project load (its records are not in yet) or without an extension */
+int core_ext_track_ready(void)
+{
+    return ready && live && !loading && X.g.rec[XS_TRACK] && !core_store_guarded();
+}
+
+/* per-step fields: the live pattern object item has no records of its own
+ * or shared (no handle, or one past this build's), so its steps' entries are
+ * all 0; 1 too when the track records are not in */
+int core_ext_pattern_none(unsigned char *item)
+{
+    unsigned h;
+    if (!core_ext_track_ready() || !(unsigned)core_xh_pattern)
+        return 1;
+    h = core_store_get((unsigned)core_xh_pattern, item, 0);
+    return !h || h > ext_handles(&X, XS_PATTERN);
+}
+
+/* a live pattern object copied whole: its handle is named twice now, so
+ * the next write makes a record of its own (before a scan would see it) */
+void core_ext_pattern_named(unsigned char *item)
+{
+    unsigned h;
+    if (!ready || !live || !(unsigned)core_xh_pattern)
+        return;
+    h = core_store_get((unsigned)core_xh_pattern, item, 0);
+    ext_mark_shared(&X, XS_PATTERN, h);
+}
+
+void core_ext_track_touch(const unsigned char *rec, unsigned len)
+{
+    if (ready && live && rec)
+        ext_touch(&X, rec, len);
+}
+
 /* field: its descriptor (store.py's: scope 28..31, width 22..27, offset 0..15) */
 /* ---- during a project load (S5) ----
  * From st_proj_load's start to core_ext_finish the records in RAM are the
