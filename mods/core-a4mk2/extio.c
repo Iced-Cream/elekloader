@@ -72,6 +72,7 @@ int core_store_field_in(unsigned field, void *item, unsigned a, unsigned n);
 #define TRY_LOCK ((int (*)(void *))0x40001d34)     /* 1 taken, 0 held by another */
 #define BOOT_STATE (*(volatile int *)0x40219fb0)    /* the state slot the boot read: 0 A, 1 B, < 0 none */
 #define DTCN0 (*(volatile unsigned *)0xfc07000c)    /* DMA timer 0's count */
+#define TICKS_MS 132000u                        /* (0.17) DMA timer 0 a millisecond: the 132 MHz bus clock (usbdetach.c) */
 #define TASK_CREATE ((void (*)(void *, void (*)(void), int, void *, unsigned))0x4000197c) /* tcb, entry, prio, stack base, size */
 #define TASK_START ((void (*)(void *))0x400019c8)   /* ready; no switch until the next tick */
 #define EVENT_WAIT ((void (*)(void *))0x40001ace)   /* {flag, waiter}: one waiter, blocks forever, clears the flag */
@@ -126,6 +127,8 @@ static unsigned drain_ev[2] __attribute__((aligned(4)));                    /* t
 static unsigned char drain_on;                  /* the task runs: the tick no longer writes */
 unsigned core_ext_drained;                      /* card writes the drain task made (stats) */
 unsigned core_ext_busy;                         /* (0.17) 1 while changed sectors wait for the working copy (stats) */
+unsigned core_ext_wrote;                        /* (0.17, stats) data sectors the last slot save wrote */
+unsigned core_ext_save_ms;                      /* (0.17, stats) how long its extension part took, in ms (to 32 s) */
 unsigned core_ext_dropped;                      /* writes a full scope dropped (stats) */
 unsigned core_ext_junk;                         /* items the last scan saw naming no record (stats) */
 unsigned core_ext_bad;                          /* sectors the last load found bad (stats) */
@@ -717,7 +720,7 @@ void core_ext_load_failed(void)
  * as on the Rytm (decided 2026-12-08). */
 void core_ext_save(int slot)
 {
-    unsigned id, n, was;
+    unsigned id, n, was, t0;
     if (!ready || !live || slot < 0 || slot >= 128 || core_store_guarded())
         return;
     lock();
@@ -729,6 +732,7 @@ void core_ext_save(int slot)
     else
         id = mint(), n = 1;
     X.home = (unsigned)slot;
+    t0 = DTCN0;
     if (!((unsigned)slot == was ? ext_save(&X, &io, SLOT_SECTOR(slot), cur_id, cur_count, id, n)
                                 : ext_write_all(&X, &io, SLOT_SECTOR(slot), id, n)) &&
         !ext_rebase(&X, &io, work_sector(), id, n)) {
@@ -737,6 +741,8 @@ void core_ext_save(int slot)
         stamp(id, n);
     } else
         X.home = was;
+    core_ext_wrote = X.wrote;
+    core_ext_save_ms = (DTCN0 - t0) / TICKS_MS;
     unlock();
 }
 
