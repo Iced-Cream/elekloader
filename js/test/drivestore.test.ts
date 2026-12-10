@@ -95,3 +95,4 @@ test('a cold blob (core-ar2 0.29) needs a build with cold storage, as drive_stor
   assert.throws(() => ds.fit(base(j), new ds.Want([m])), (e: Error) => e instanceof ModError
     && e.message === `m: storage field 'c': a cold blob ("cold": true) needs cold storage, which the flashed build keeps none of (core-ar2 0.29)`)
 })
+
