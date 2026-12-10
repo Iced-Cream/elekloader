@@ -5,7 +5,7 @@ the new values, the old ones or defaults and never a mix; a torn tick write cost
 set while its sector is written; records grown or a scope added between builds; a generation's repack; stamps;
 handles shared, held and foreign; loads and pastes read in runs, with and without the run calls; and
 ext_geo_from's layout against store.ext_geometry. Twice: built as core-ar2 builds it (the Rytm), and as
-core-a4mk2 builds it, with its mod.json's cflags (6 tracks a pattern, an 11-bit sound handle, a pasted
+core-a4mk2 builds its own copy (mods/core-a4mk2/ext.c), with its mod.json's cflags (6 tracks a pattern, an 11-bit sound handle, a pasted
 extension's new stamp). And the cold blobs
 (mods/core-ar2/cold.c, 0.29) with tests/core_ar2_cold_host.c: the overlay, saves, SAVE AS, pastes, the boot's
 carry, and a power cut at any write of each, torn or not. And the sample scope (mods/core-ar2/slots.c, 0.29) with
@@ -33,14 +33,15 @@ def a4_cflags():
         return [c for c in json.load(f)['cflags'] if c.startswith('-D')]
 
 
-# (device, core version, extra cflags)
-BUILDS = (('analog-rytm-mk2', '0.28', []), ('analog-four-mk2', '0.14', a4_cflags()))
+# (device, core version, extra cflags, the core's folder: its ext.c and ext.h)
+BUILDS = (('analog-rytm-mk2', '0.28', [], 'core-ar2'), ('analog-four-mk2', '0.14', a4_cflags(), 'core-a4mk2'))
 
 
-def build(work, dev, flags):
+def build(work, dev, flags, core='core-ar2'):
     exe = os.path.join(work, 'core_ar2_ext_host-' + dev)
-    subprocess.run(['cc', '-O1', '-Wall', '-Werror'] + flags
-                   + ['-o', exe, os.path.join(HERE, 'core_ar2_ext_host.c'), SRC], check=True)
+    d = os.path.join(ROOT, 'mods', core)
+    subprocess.run(['cc', '-O1', '-Wall', '-Werror', '-I', d] + flags
+                   + ['-o', exe, os.path.join(HERE, 'core_ar2_ext_host.c'), os.path.join(d, 'ext.c')], check=True)
     return exe
 
 
@@ -88,9 +89,9 @@ def check_geometry(exe, dev, core):
 def main():
     bad = 0
     with tempfile.TemporaryDirectory() as work:
-        for dev, core, flags in BUILDS:
+        for dev, core, flags, cdir in BUILDS:
             print('-- %s (core %s)' % (dev, core))
-            exe = build(work, dev, flags)
+            exe = build(work, dev, flags, cdir)
             r = subprocess.run([exe], capture_output=True, text=True)
             print(r.stdout, end='')
             bad += r.stdout.count('FAIL') + (r.returncode != 0 and 'FAIL' not in r.stdout)

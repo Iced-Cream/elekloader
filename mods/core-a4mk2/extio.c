@@ -51,7 +51,7 @@
  * changed sector a run (EXT_RUN sectors) at a time, taking the mutex for
  * each run only. A boot that never reaches ev_boot_done has no task, and
  * the tick writes a run itself. */
-#include "../core-ar2/ext.h"
+#include "ext.h"
 
 extern unsigned char __ext_ram[];
 extern char __xsz1[], __xszg[], __xszp[], __xsz3[], __xgen1[], __xgen2[];

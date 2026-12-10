@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../mods/core-ar2/ext.h"
+#include "ext.h"            /* -I the core's folder (test_core_ar2_ext.py) */
 
 #define CARD 24000                      /* sectors */
 #define WORK 100                        /* the working-state mirror */
