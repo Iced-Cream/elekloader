@@ -78,6 +78,10 @@ length, u8 0, its bytes, zeros to 4. Not part of the layout ID: the ids are not 
 Format 4, format 1 with those knob runs after the CC records, as format 3 has them (the Analog Rytm MKII
 with +Drive knob ids; written only when the state holds any).
 
+Format 7, format 5's extension scopes and field records with format 3's codes per track kind and knob runs
+(the Analog Four MKII with core-a4mk2 0.16's extension; written when the build keeps extension storage). Format 6
+is the Rytm's cold scopes (core-ar2 0.29).
+
 A file that is missing, cut short, of another format (or of the other one of 1 and 2 than the device
 takes) or with a wrong CRC reads as none: a fresh placement, and the items then load those scopes at
 defaults.
@@ -95,6 +99,7 @@ FORMAT_KINDS = 2                                # lock codes per track kind (the
 FORMAT_KNOBS = 3                                # format 2 and the +Drive mods' knob ids
 FORMAT_ONE_KNOBS = 4                            # format 1 and the +Drive mods' knob ids (the Rytm)
 FORMAT_EXT = 5                                  # format 4 with the extension scopes (core-ar2 0.28)
+FORMAT_EXT_KINDS = 7                            # format 3 with the extension scopes (core-a4mk2 0.16)
 XSCOPES = store.XSCOPES
 EXT_ROOM = (store.EXT_SECTORS - 1) * store.EXT_PAYLOAD * 8   # an extension scope's room in bits (store.py's)
 SCOPE_COLD = (13, 14)                           # format 5's scope numbers held for cold blobs (cproject, cglobal)
@@ -521,8 +526,6 @@ def encode(st):
     """The state -> /mods/.store's bytes (format 2 for a state with codes per track kind)."""
     kinded = _kinded(st)
     ext = _has_ext(st)
-    if ext and kinded:                          # format 5 has no codes per track kind (the A4 keeps no extension)
-        raise ValueError('a .store with codes per track kind keeps no extension scopes')
     body = bytearray()
     for s in store.SCOPES + (XSCOPES if ext else ()):
         sc = st['scopes'][s]
@@ -552,7 +555,7 @@ def encode(st):
                 raise ModError('.store: a name of 1 to %d bytes' % NAME_MAX)
             body += _pad(struct.pack('>IHBB', r['first'], r['count'], len(m), 0) + m)
     nc = st['next_code']
-    fmt = FORMAT_EXT if ext else (FORMAT_KNOBS if kinded else FORMAT_ONE_KNOBS) if knobbed \
+    fmt = (FORMAT_EXT_KINDS if kinded else FORMAT_EXT) if ext else (FORMAT_KNOBS if kinded else FORMAT_ONE_KNOBS) if knobbed \
         else FORMAT_KINDS if kinded else FORMAT
     head = struct.pack('>4sHHII II BB 6H BB', MAGIC, fmt, 0, HEAD + len(body), 0,
                        st['flashed_id'], st['id'], nc['synth'] if kinded else nc, len(st['ids']),
@@ -571,17 +574,18 @@ def decode(raw):
     raw = bytes(raw)
     try:
         magic, fmt, _z, size, crc = struct.unpack_from('>4sHHII', raw, 0)
-        if magic != MAGIC or fmt not in (FORMAT, FORMAT_KINDS, FORMAT_KNOBS, FORMAT_ONE_KNOBS, FORMAT_EXT) \
+        if magic != MAGIC or fmt not in (FORMAT, FORMAT_KINDS, FORMAT_KNOBS, FORMAT_ONE_KNOBS, FORMAT_EXT,
+                                         FORMAT_EXT_KINDS) \
                 or size != len(raw) or size < HEAD + SCOPE_REC * 6:
             return None
         if zlib.crc32(raw[:0x0c] + bytes(4) + raw[0x10:]) & 0xFFFFFFFF != crc:
             return None
-        kinded = fmt in (FORMAT_KINDS, FORMAT_KNOBS)
+        kinded = fmt in (FORMAT_KINDS, FORMAT_KNOBS, FORMAT_EXT_KINDS)
         fid, lid, nc, nids, nf, npk, ncd, nfc, ncc, nfcc, nfx, ncv = struct.unpack_from('>II BB 6H BB', raw, 0x10)
         at = HEAD
         st = {'flashed_id': fid, 'id': lid, 'next_code': {'synth': nc, 'fx': nfx, 'cv': ncv} if kinded else nc,
               'scopes': {}}
-        ext = fmt == FORMAT_EXT
+        ext = fmt in (FORMAT_EXT, FORMAT_EXT_KINDS)
         for s in store.SCOPES + (XSCOPES if ext else ()):
             fg, g, _z3, low = struct.unpack_from('>BBHI', raw, at)
             st['scopes'][s] = {'fgen': fg, 'gen': g, 'low': low}
@@ -632,7 +636,7 @@ def decode(raw):
                         return None
                     e['kind'] = KINDS[kn - 1]
                 st[k].append(e)
-        if fmt in (FORMAT_KNOBS, FORMAT_ONE_KNOBS, FORMAT_EXT):
+        if fmt in (FORMAT_KNOBS, FORMAT_ONE_KNOBS, FORMAT_EXT, FORMAT_EXT_KINDS):
             nk, nfk, nxt = struct.unpack_from('>HHI', raw, at)
             at += 8
             if nk > MAX_KNOB_RUNS or nfk > MAX_KNOB_RUNS:
