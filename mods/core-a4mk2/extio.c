@@ -132,7 +132,6 @@ unsigned core_ext_cold_bad;                     /* (0.18, stats) cold sectors th
 unsigned core_ext_cold_last;                    /* (0.18, stats) 1 + the last load's cold result, as core_ext_last */
 unsigned core_ext_cold_copied;                  /* (0.18, stats) data sectors the last cold save wrote */
 unsigned core_ext_cold_ms;                      /* (0.18, stats) how long it took, in ms (to 32 s) */
-#define TICKS_MS 132000u                        /* DMA timer 0 a millisecond (rows.c's HELD_TICKS) */
 static unsigned mutex[3];                       /* {owner, wait head, wait tail} */
 static unsigned char ready;                     /* set up, with an extension */
 static unsigned char live;                      /* the RAM holds the live project's records */
@@ -802,7 +801,7 @@ void core_ext_load_failed(void)
  * as on the Rytm (decided 2026-12-08). */
 void core_ext_save(int slot)
 {
-    unsigned id, n, was, t0;
+    unsigned id, n, was, t0, ct = 0;
     if (!ready || !live || slot < 0 || slot >= 128 || core_store_guarded())
         return;
     lock();
@@ -819,9 +818,10 @@ void core_ext_save(int slot)
                                 : ext_write_all(&X, &io, SLOT_SECTOR(slot), id, n)) &&
         !ext_rebase(&X, &io, work_sector(), id, n)) {
         if (cold_ready) {                /* (0.18) a failed cold save leaves that slot no cold data */
-            unsigned t0 = DTCN0;
+            ct = DTCN0;
             cold_save(&C, &io, (unsigned)slot, id, n, mint());
-            core_ext_cold_ms = (DTCN0 - t0) / TICKS_MS;
+            ct = DTCN0 - ct;             /* kept out of core_ext_save_ms */
+            core_ext_cold_ms = ct / TICKS_MS;
             core_ext_cold_copied = C.copied;
         }
         cur_id = id;
@@ -830,7 +830,7 @@ void core_ext_save(int slot)
     } else
         X.home = was;
     core_ext_wrote = X.wrote;
-    core_ext_save_ms = (DTCN0 - t0) / TICKS_MS;
+    core_ext_save_ms = (DTCN0 - t0 - ct) / TICKS_MS;
     unlock();
 }
 
