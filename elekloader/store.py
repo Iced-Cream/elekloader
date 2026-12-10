@@ -390,6 +390,9 @@ DEVICES = {
                                                                           'xpattern', 'xproject')},
                 'handle_bits': {'sound': 11, 'kit': 9, 'pattern': 8},
                 'records': {'sound': 2 * 128 * 4 + 128 + 2 * 4, 'kit': 2 * 128 + 2, 'pattern': 1 + 128 + 2}},
+        # core-a4mk2 0.18: core-ar2 0.29's cold blobs (its cold.c), each slot's and working state's area from
+        # 30000000, above the slots' extensions; the same 1,000 + 4 x 64 data sectors as on the Rytm
+        'cold': {'from': '0.18', 'room': {'cproject': 1000 * COLD_PAYLOAD * 8, 'cglobal': 64 * COLD_PAYLOAD * 8}},
     },
 }
 

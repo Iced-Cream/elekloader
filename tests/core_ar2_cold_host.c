@@ -2,12 +2,17 @@
 /* core-ar2's cold blobs (mods/core-ar2/cold.c, 0.29) on a computer, against a
  * sparse fake card of the region's 130 areas that starts full of factory bytes
  * and can lose power after any write or tear the write it dies in.
- * tests/test_core_ar2_ext.py builds and runs it: "ok NAME" or "FAIL NAME: why"
+ * tests/test_core_ar2_ext.py builds and runs it, and again with -DCORE_A4MK2
+ * against core-a4mk2's copy (0.18), with that copy's own scenarios: "ok NAME" or "FAIL NAME: why"
  * for each scenario. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef CORE_A4MK2
+#include "../mods/core-a4mk2/cold.h"     /* core-a4mk2 0.18's copy, with cold_paste_as and cold_detach */
+#else
 #include "../mods/core-ar2/cold.h"
+#endif
 
 #define CARD (COLD_AREAS * COLD_AREA)
 #define WA COLD_SLOTS                   /* the working area beside state slot A */
@@ -743,6 +748,56 @@ static void t_copied_clear(void)
     printf("ok %s\n", name);
 }
 
+#ifdef CORE_A4MK2
+static void t_paste_as(void)
+{
+    const char *name = "(core-a4mk2 0.18) a paste under the pasted image's new stamp; the old stamp no longer loads it";
+    struct cold *c, *d;
+    factory();
+    c = saved5();
+    CHECK(cold_paste_as(c, &io, 5, 11, 9, 1, 77, 1) == 1, "pasted 5 to 11 under (77, 1)");
+    d = fresh(1, 1);
+    CHECK(cold_load(d, &io, WB, 11, 77, 1, 120) == EXT_LOADED && is(d, 0, PB, 1), "slot 11 loads under the new stamp");
+    CHECK(cold_load(d, &io, WB, 11, 9, 1, 121) == EXT_DEFAULTS && is(d, 0, PB, 0), "not under slot 5's");
+    CHECK(cold_load(d, &io, WB, 5, 9, 1, 122) == EXT_LOADED && is(d, 0, PB, 1), "slot 5 as it was");
+    free(d);
+    CHECK(cold_paste_as(c, &io, 5, 12, 9, 7, 78, 1) == 0, "a stamp slot 5 has no copy of: none copied");
+    d = fresh(1, 1);
+    CHECK(cold_load(d, &io, WB, 12, 78, 1, 123) == EXT_DEFAULTS, "slot 12 has none");
+    free(d);
+    CHECK(cold_paste_as(c, &io, COLD_NOBASE, 11, 0, 0, 79, 1) == 0, "the working project's copy over 11: none");
+    d = fresh(1, 1);
+    CHECK(cold_load(d, &io, WB, 11, 77, 1, 124) == EXT_DEFAULTS, "slot 11's header is gone");
+    free(d);
+    free(c);
+    printf("ok %s\n", name);
+}
+
+static void t_detach(void)
+{
+    const char *name = "(core-a4mk2 0.18) a detach moves the live base into the working area; a trimmed base then";
+    struct cold *c;
+    unsigned s;
+    factory();
+    free(saved5());
+    c = fresh(1, 1);
+    CHECK(cold_load(c, &io, WA, 5, 9, 1, 130) == EXT_LOADED && put(c, 100, 10, 2), "loaded slot 5, one change");
+    CHECK(cold_detach(c, &io) == 0 && c->base == COLD_NOBASE, "detached");
+    for (s = 0; s < COLD_AREA; s++) {        /* slot 5's area trimmed (FORMAT +DRIVE) */
+        free(card[5 * COLD_AREA + s]);
+        card[5 * COLD_AREA + s] = 0;
+    }
+    CHECK(is(c, 100, 10, 2) && is(c, 0, 100, 1) && is(c, 110, PB - 110, 1), "every byte still reads");
+    CHECK(cold_detach(c, &io) == 0, "again: nothing to do");
+    free(c);
+    c = fresh(1, 1);
+    CHECK(cold_boot(c, &io, WA, WB, 9, 1) == EXT_LOADED && is(c, 100, 10, 2) && is(c, 0, 100, 1),
+          "and the boot carries it");
+    free(c);
+    printf("ok %s\n", name);
+}
+#endif
+
 int main(void)
 {
     t_epoch();
@@ -752,6 +807,10 @@ int main(void)
     t_save_as();
     t_boot();
     t_paste();
+#ifdef CORE_A4MK2
+    t_paste_as();
+    t_detach();
+#endif
     t_cut_write();
     t_cut_save();
     t_cut_boot();

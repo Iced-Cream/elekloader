@@ -45,10 +45,14 @@ def build(work, dev, flags, core='core-ar2'):
     return exe
 
 
-def build_cold(work):
-    exe = os.path.join(work, 'core_ar2_cold_host')
-    subprocess.run(['cc', '-O1', '-Wall', '-Werror', '-o', exe, os.path.join(HERE, 'core_ar2_cold_host.c'),
-                    os.path.join(ROOT, 'mods', 'core-ar2', 'cold.c'), SRC], check=True)
+def build_cold(work, a4=False):
+    """core-ar2's cold.c, or (a4) core-a4mk2 0.18's copy with its own ext.c and scenarios."""
+    core = 'core-a4mk2' if a4 else 'core-ar2'
+    d = os.path.join(ROOT, 'mods', core)
+    exe = os.path.join(work, core + '_cold_host')
+    subprocess.run(['cc', '-O1', '-Wall', '-Werror', '-I', d] + (['-DCORE_A4MK2'] + a4_cflags() if a4 else []) +
+                   ['-o', exe, os.path.join(HERE, 'core_ar2_cold_host.c'), os.path.join(d, 'cold.c'),
+                    os.path.join(d, 'ext.c')], check=True)
     return exe
 
 
@@ -96,9 +100,11 @@ def main():
             print(r.stdout, end='')
             bad += r.stdout.count('FAIL') + (r.returncode != 0 and 'FAIL' not in r.stdout)
             bad += check_geometry(exe, dev, core)
-        r = subprocess.run([build_cold(work)], capture_output=True, text=True)
-        print(r.stdout, end='')
-        bad += r.stdout.count('FAIL') + (r.returncode != 0 and 'FAIL' not in r.stdout)
+        for a4 in (False, True):            # core-ar2's cold.c, then core-a4mk2 0.18's copy
+            print('-- cold blobs (%s)' % ('core-a4mk2' if a4 else 'core-ar2'))
+            r = subprocess.run([build_cold(work, a4)], capture_output=True, text=True)
+            print(r.stdout, end='')
+            bad += r.stdout.count('FAIL') + (r.returncode != 0 and 'FAIL' not in r.stdout)
         r = subprocess.run([build_slots(work)], capture_output=True, text=True)
         print(r.stdout, end='')
         bad += r.stdout.count('FAIL') + (r.returncode != 0 and 'FAIL' not in r.stdout)
