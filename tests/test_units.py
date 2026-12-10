@@ -2738,7 +2738,7 @@ def test_core_a4mk2_0_15_keep_sites():
     mdir = os.path.join(root, 'mods', 'core-a4mk2')
     with open(os.path.join(mdir, 'mod.json'), encoding='utf-8') as fh:
         doc = json.load(fh)
-    assert doc['version'] == '0.15'
+    assert tuple(int(x) for x in doc['version'].split('.')) >= (0, 15)
     sites = {s['target']: s for s in doc['sites'] if 'target' in s}
     n = 0
     for f in ('stepkeep', 'perfkeep', 'libkeep'):

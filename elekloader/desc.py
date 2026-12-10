@@ -64,7 +64,7 @@ into its string pool (UTF-8, NUL-terminated):
     2 data), u16 0. Main OS code and data the OS has finished with before the boot link runs, from
     the release's profile; a site there would never fire
   extension (ABI 1.4, after the pre-link ranges; 16 + 16 a scope; core-ar2 0.28's extension storage,
-    docs/DRIVE.md, "Extension fields on the +Drive"): u32 the extension's RAM (__ext_ram, where the
+    docs/DRIVE.md, "Extension storage on the +Drive"): u32 the extension's RAM (__ext_ram, where the
     Drive Loader grows it in place), u32 the bytes the flashed layout takes there (0 with no extension
     field), u32 a project's extension in sectors (the budget every scope shares), u16 scope count, u16 0,
     then per extension scope (xsound, xkit, xglobal, xtrack, xpattern, xproject): name, u32 0, u32 bits

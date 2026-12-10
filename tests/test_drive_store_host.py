@@ -40,7 +40,7 @@ WHERE = {True: 1, False: 2}                     # "inline": true, false; else "p
 
 def want_words(mods, a4=False):
     """The chosen mods' fields as the loader gives them: by mod id (bytes), each mod's in its order; the Rytm's
-    with each one's "inline", count and bytes (core-ar2 0.28)."""
+    and the A4's with each one's "inline", count and bytes (core-ar2 0.28, core-a4mk2 0.16)."""
     out = []
     for m in sorted(mods, key=lambda m: m['id'].encode('utf-8')):
         for f in m['storage']:
@@ -48,8 +48,7 @@ def want_words(mods, a4=False):
                 | (64 if f.get('track') == 'cv' else 0)
             w = '%s %s %d %d %d %d' % (m['id'].encode('utf-8').hex(), f['sym'].encode('utf-8').hex(),
                                        SCOPES.index(f['scope']) + 1, f.get('bits', 8), f.get('init', 0), flags)
-            if not a4:
-                w += ' %d %d %d' % (WHERE.get(f.get('inline'), 0), f.get('count', 0), f.get('bytes', 0))
+            w += ' %d %d %d' % (WHERE.get(f.get('inline'), 0), f.get('count', 0), f.get('bytes', 0))
             out.append(w)
     return out
 
@@ -63,13 +62,12 @@ def step_input(bj, mods, prev, op, arg, a4=False):
     words += [str(len(bj['ccs']))] + [str(x) for c in bj['ccs'] for x in c]
     words += [str(bj['inits'])] + [str(-1 if bj['room'].get(t) is None else bj['room'][t]) for t in TABLES]
     words += [str(int(bj.get('live_dst', False)))]
-    if not a4:
-        x = bj.get('ext')
-        words.append('1' if x else '0')
-        if x:
-            for xs in XSCOPES:
-                words += [str(x['used'][xs]), str(x['gen'][xs])]
-            words += [str(x['sectors']), str(bj.get('nfields', 0)), str(bj['room'].get('core_ext_fields', -1))]
+    x = bj.get('ext')
+    words.append('1' if x else '0')
+    if x:
+        for xs in XSCOPES:
+            words += [str(x['used'][xs]), str(x['gen'][xs])]
+        words += [str(x['sectors']), str(bj.get('nfields', 0)), str(bj['room'].get('core_ext_fields', -1))]
     w = want_words(mods, a4)
     words += [str(len(w))] + w
     words += [prev.hex() if prev else '-', op]
@@ -141,7 +139,7 @@ def random_runs(exe, runs, steps, seed=5, a4=False):
             ccs = [(0, c) for c in rnd.sample([8, 9, 48, 84, 85, 119, 116], rnd.choice([0, 1, 3]))]
         vers = [0] * len(names)
         live = run % 2 == 1 and not a4          # odd runs: a core with its LFO fields live (core_lfo_dsts)
-        ext = run % 4 >= 2 and not a4           # runs 3, 4 of each 4: extension storage (core-ar2 0.28)
+        ext = run % 4 >= 2                      # runs 3, 4 of each 4: extension storage (core-ar2 0.28, core-a4mk2 0.16)
         xused = {xs: 0 for xs in XSCOPES}
         xgen = {xs: 1 for xs in XSCOPES}
         for k in range(steps):

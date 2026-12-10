@@ -250,6 +250,13 @@ What it does not do:
 core-ar2 0.28's (docs/ADAPTING.md, "Extension storage"), `ext.c` built
 for 6 tracks and an 11-bit sound handle; `extio.c` has the rest.
 
+From 0.16 the layout words (`__xsz1` ... `__xgen2`) are copied into
+`core_ext_layout` at boot, where an A4 Drive Loader (drive-loader-a4mk2 0.6)
+writes its mods' layout in `ev_boot_drive`; `core_boot_drive` calls
+`core_ext_relayout` before the boot's project load, which is the call right
+after it on the A4, so the load reads the working extension under the grown
+layout (core-ar2 0.28's, docs/DRIVE.md, "Extension storage on the +Drive").
+
 ## Restarts
 
 An OS upgrade's restart builds core-ar2's `finish.s` (its README, "The OS
