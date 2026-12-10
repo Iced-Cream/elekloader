@@ -71,6 +71,62 @@
     }
    ]
   },
+  "ka4": {
+   "id": "ka4",
+   "storage": [
+    {
+     "bits": 6,
+     "scope": "perf",
+     "sym": "ka_p"
+    },
+    {
+     "bits": 5,
+     "scope": "step",
+     "sym": "ka_t"
+    },
+    {
+     "bits": 4,
+     "inline": false,
+     "lock": true,
+     "scope": "sound",
+     "sym": "ka_l"
+    }
+   ]
+  },
+  "ka4h": {
+   "id": "ka4",
+   "storage": [
+    {
+     "bits": 6,
+     "count": 12,
+     "scope": "kit",
+     "sym": "ka_p"
+    },
+    {
+     "bits": 5,
+     "count": 64,
+     "scope": "track",
+     "sym": "ka_t"
+    },
+    {
+     "bits": 4,
+     "inline": false,
+     "lock": true,
+     "scope": "sound",
+     "sym": "ka_l"
+    }
+   ]
+  },
+  "ka4s": {
+   "id": "ka4s",
+   "storage": [
+    {
+     "bits": 3,
+     "scope": "scene",
+     "sym": "ks_s"
+    }
+   ]
+  },
   "kcv": {
    "id": "kcv",
    "storage": [
@@ -4220,6 +4276,898 @@
        "wave",
        "kcv",
        "xa4"
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "a4 keyed perf and step",
+   "results": [
+    {
+     "ancestors": [
+      "0x5a17c0de",
+      "0x00001234"
+     ],
+     "ccs": [],
+     "codes": [
+      "710000000000007f"
+     ],
+     "ext_fields": [
+      "81200006000000000000000c",
+      "a11000050000000000000040"
+     ],
+     "ext_layout": [
+      "0x00010009",
+      "0x00000000",
+      "0x00000000",
+      "0x00280000",
+      "0x01010101",
+      "0x0101004b"
+     ],
+     "ext_ram": 38736,
+     "fields": {
+      "ka4/ka_l": "0x71000000",
+      "ka4/ka_p": "0xd1800000",
+      "ka4/ka_t": "0xd1400001"
+     },
+     "generations": {
+      "global": 1,
+      "kit": 1,
+      "pattern": 1,
+      "project": 1,
+      "sound": 1,
+      "track": 1,
+      "xglobal": 1,
+      "xkit": 1,
+      "xpattern": 1,
+      "xproject": 1,
+      "xsound": 1,
+      "xtrack": 1
+     },
+     "handles": [],
+     "id": "0x9550e0e5",
+     "inits": [],
+     "lfo_dsts": {},
+     "notes": [
+      "ka4 ka_l: 4 bits in its sound extension record at bit 0",
+      "ka4 ka_p: 72 bits in its kit extension record at bit 0",
+      "ka4 ka_t: 320 bits in its track extension record at bit 0",
+      "ka4 ka_l: lock code 127 (synth tracks)",
+      "layout ID 0x9550e0e5 (from 0x5a17c0de, whose projects it still reads)"
+     ],
+     "parked": [],
+     "store": "444c535400070000000000f4c377e61d5a17c0de9550e0e57e010003000000010000000000007f7f0101000000000020010100000000008001010000000000400101000000000010010100000000002001010000000047300101000000000004010100000000004801010000000000000101000000000140010100000000000001010000000000005a17c0de07040000000000000000000000000000030400006b61346b615f6c000806010200000000000000000000000c030400006b61346b615f70000a050104000000000000000000000040030400006b61346b615f74007f0304016b61346b615f6c000000000000000000"
+    },
+    {
+     "ancestors": [
+      "0x9550e0e5",
+      "0x5a17c0de",
+      "0x00001234"
+     ],
+     "ccs": [
+      "1100001c00000065"
+     ],
+     "codes": [
+      "1080001a0000007d",
+      "1100001c0000067e"
+     ],
+     "ext_fields": [
+      "81000000000000000000000c",
+      "a10000000000000000000040"
+     ],
+     "ext_layout": [
+      "0x00010009",
+      "0x00000000",
+      "0x00000000",
+      "0x00280000",
+      "0x01010101",
+      "0x0101004b"
+     ],
+     "ext_ram": 38736,
+     "fields": {
+      "wave/wave_chord": "0x1100001c",
+      "wave/wave_mode": "0x1080001a"
+     },
+     "generations": {
+      "global": 1,
+      "kit": 1,
+      "pattern": 1,
+      "project": 1,
+      "sound": 1,
+      "track": 1,
+      "xglobal": 1,
+      "xkit": 1,
+      "xpattern": 1,
+      "xproject": 1,
+      "xsound": 1,
+      "xtrack": 1
+     },
+     "handles": [],
+     "id": "0x2a3e02c5",
+     "inits": [],
+     "lfo_dsts": {},
+     "notes": [
+      "ka4 ka_l (xsound): parked; its bits and values are kept for when it comes back",
+      "ka4 ka_p (xkit): parked; its bits and values are kept for when it comes back",
+      "ka4 ka_t (xtrack): parked; its bits and values are kept for when it comes back",
+      "wave wave_chord: 4 bits of sound storage at bit 28",
+      "wave wave_mode: 2 bits of sound storage at bit 26",
+      "ka4 ka_l: lock code 127 (synth tracks) kept for it while it is out",
+      "wave wave_chord: lock code 126 (synth tracks)",
+      "wave wave_mode: lock code 125 (synth tracks)",
+      "wave wave_chord: CC 101",
+      "layout ID 0x2a3e02c5 (from 0x9550e0e5, whose projects it still reads)"
+     ],
+     "parked": [
+      "ka4/ka_l 0x71000000",
+      "ka4/ka_p 0xd1800000",
+      "ka4/ka_t 0xd1400001"
+     ],
+     "store": "444c5354000700000000017c3be530055a17c0de2a3e02c57c020002000300020001000100007f7f010100000000001a010100000000008001010000000000400101000000000010010100000000002001010000000047300101000000000004010100000000004801010000000000000101000000000140010100000000000001010000000000009550e0e55a17c0de010200000000001a00000000000000000409000077617665776176655f6d6f6465000000010400000000001c0000000000000000040a000077617665776176655f63686f7264000007040000000000000000000000000000030400006b61346b615f6c000806010200000000000000000000000c030400006b61346b615f70000a050104000000000000000000000040030400006b61346b615f74007d04090177617665776176655f6d6f64650000007e040a0177617665776176655f63686f726400007f0304016b61346b615f6c0065040a0077617665776176655f63686f726400000000000000000000"
+    },
+    {
+     "ancestors": [
+      "0x9550e0e5",
+      "0x5a17c0de",
+      "0x00001234"
+     ],
+     "ccs": [
+      "1100001c00000065"
+     ],
+     "codes": [
+      "1080001a0000007d",
+      "1100001c0000067e",
+      "710000000000007f"
+     ],
+     "ext_fields": [
+      "81200006000000000000000c",
+      "a11000050000000000000040"
+     ],
+     "ext_layout": [
+      "0x00010009",
+      "0x00000000",
+      "0x00000000",
+      "0x00280000",
+      "0x01010101",
+      "0x0101004b"
+     ],
+     "ext_ram": 38736,
+     "fields": {
+      "ka4/ka_l": "0x71000000",
+      "ka4/ka_p": "0xd1800000",
+      "ka4/ka_t": "0xd1400001",
+      "wave/wave_chord": "0x1100001c",
+      "wave/wave_mode": "0x1080001a"
+     },
+     "generations": {
+      "global": 1,
+      "kit": 1,
+      "pattern": 1,
+      "project": 1,
+      "sound": 1,
+      "track": 1,
+      "xglobal": 1,
+      "xkit": 1,
+      "xpattern": 1,
+      "xproject": 1,
+      "xsound": 1,
+      "xtrack": 1
+     },
+     "handles": [],
+     "id": "0x2a3e02c5",
+     "inits": [],
+     "lfo_dsts": {},
+     "notes": [
+      "ka4 ka_l: back at bit 0 of xsound storage, with the values it had",
+      "ka4 ka_p: back at bit 0 of xkit storage, with the values it had",
+      "ka4 ka_t: back at bit 0 of xtrack storage, with the values it had",
+      "ka4 ka_l: back with lock code 127 (synth tracks)"
+     ],
+     "parked": [],
+     "store": "444c5354000700000000017c5d3a53415a17c0de2a3e02c57c020005000000030000000100007f7f010100000000001a010100000000008001010000000000400101000000000010010100000000002001010000000047300101000000000004010100000000004801010000000000000101000000000140010100000000000001010000000000009550e0e55a17c0de010200000000001a00000000000000000409000077617665776176655f6d6f6465000000010400000000001c0000000000000000040a000077617665776176655f63686f7264000007040000000000000000000000000000030400006b61346b615f6c000806010200000000000000000000000c030400006b61346b615f70000a050104000000000000000000000040030400006b61346b615f74007d04090177617665776176655f6d6f64650000007e040a0177617665776176655f63686f726400007f0304016b61346b615f6c0065040a0077617665776176655f63686f726400000000000000000000"
+    },
+    {
+     "ancestors": [
+      "0x9550e0e5",
+      "0x5a17c0de",
+      "0x00001234"
+     ],
+     "ccs": [],
+     "codes": [
+      "710000000000007f"
+     ],
+     "ext_fields": [
+      "81000000000000000000000c",
+      "a10000000000000000000040"
+     ],
+     "ext_layout": [
+      "0x00010009",
+      "0x00000000",
+      "0x00000000",
+      "0x00280000",
+      "0x01010101",
+      "0x0101004b"
+     ],
+     "ext_ram": 38736,
+     "fields": {
+      "ka4/ka_l": "0x71000000",
+      "ka4/ka_p": "0xd1800000",
+      "ka4/ka_t": "0xd1400001"
+     },
+     "generations": {
+      "global": 1,
+      "kit": 1,
+      "pattern": 1,
+      "project": 1,
+      "sound": 1,
+      "track": 1,
+      "xglobal": 1,
+      "xkit": 1,
+      "xpattern": 1,
+      "xproject": 1,
+      "xsound": 1,
+      "xtrack": 1
+     },
+     "handles": [],
+     "id": "0x2a3e02c5",
+     "inits": [],
+     "lfo_dsts": {},
+     "notes": [
+      "wave wave_mode (sound): parked; its bits and values are kept for when it comes back",
+      "wave wave_chord (sound): parked; its bits and values are kept for when it comes back",
+      "wave wave_mode: lock code 125 (synth tracks) kept for it while it is out",
+      "wave wave_chord: lock code 126 (synth tracks) kept for it while it is out",
+      "wave wave_chord: CC 101 kept for it until the unused CCs run out"
+     ],
+     "parked": [
+      "wave/wave_mode 0x1080001a",
+      "wave/wave_chord 0x1100001c"
+     ],
+     "store": "444c5354000700000000017cb71a8f6e5a17c0de2a3e02c57c020003000200010002000000017f7f010100000000001a010100000000008001010000000000400101000000000010010100000000002001010000000047300101000000000004010100000000004801010000000000000101000000000140010100000000000001010000000000009550e0e55a17c0de07040000000000000000000000000000030400006b61346b615f6c000806010000000000000000000000000c030400006b61346b615f70000a050100000000000000000000000040030400006b61346b615f7400010200000000001a00000000000000000409000077617665776176655f6d6f6465000000010400000000001c0000000000000000040a000077617665776176655f63686f726400007f0304016b61346b615f6c007d04090177617665776176655f6d6f64650000007e040a0177617665776176655f63686f7264000065040a0077617665776176655f63686f726400000000000000000000"
+    }
+   ],
+   "steps": [
+    [
+     {
+      "ancestors": [
+       4660
+      ],
+      "ccs": [],
+      "codes": [],
+      "device": "analog-four-mk2",
+      "ext": {
+       "bytes": 0,
+       "gen": {
+        "xglobal": 1,
+        "xkit": 1,
+        "xpattern": 1,
+        "xproject": 1,
+        "xsound": 1,
+        "xtrack": 1
+       },
+       "ram": 1202716672,
+       "sectors": 4096,
+       "used": {
+        "xglobal": 0,
+        "xkit": 0,
+        "xpattern": 0,
+        "xproject": 0,
+        "xsound": 0,
+        "xtrack": 0
+       }
+      },
+      "flashed_id": 1511506142,
+      "flashed_keys": {
+       "perf": 0,
+       "sample": 0,
+       "scene": 0,
+       "step": 0
+      },
+      "inits": 0,
+      "keeps": [
+       "perf",
+       "step"
+      ],
+      "nfields": 0,
+      "room": {
+       "core_ext_fields": 64,
+       "core_field_inits": 32,
+       "core_handles": 32,
+       "core_lock_ccs": 32,
+       "core_lock_codes": 32
+      },
+      "scopes": {
+       "global": [
+        64,
+        0,
+        1
+       ],
+       "kit": [
+        128,
+        0,
+        1
+       ],
+       "pattern": [
+        32,
+        0,
+        1
+       ],
+       "project": [
+        18224,
+        0,
+        1
+       ],
+       "sound": [
+        32,
+        0,
+        1
+       ],
+       "track": [
+        16,
+        0,
+        1
+       ]
+      }
+     },
+     [
+      "place",
+      [
+       "ka4"
+      ]
+     ]
+    ],
+    [
+     {
+      "ancestors": [
+       4660
+      ],
+      "ccs": [],
+      "codes": [],
+      "device": "analog-four-mk2",
+      "ext": {
+       "bytes": 0,
+       "gen": {
+        "xglobal": 1,
+        "xkit": 1,
+        "xpattern": 1,
+        "xproject": 1,
+        "xsound": 1,
+        "xtrack": 1
+       },
+       "ram": 1202716672,
+       "sectors": 4096,
+       "used": {
+        "xglobal": 0,
+        "xkit": 0,
+        "xpattern": 0,
+        "xproject": 0,
+        "xsound": 0,
+        "xtrack": 0
+       }
+      },
+      "flashed_id": 1511506142,
+      "flashed_keys": {
+       "perf": 0,
+       "sample": 0,
+       "scene": 0,
+       "step": 0
+      },
+      "inits": 0,
+      "keeps": [
+       "perf",
+       "step"
+      ],
+      "nfields": 0,
+      "room": {
+       "core_ext_fields": 64,
+       "core_field_inits": 32,
+       "core_handles": 32,
+       "core_lock_ccs": 32,
+       "core_lock_codes": 32
+      },
+      "scopes": {
+       "global": [
+        64,
+        0,
+        1
+       ],
+       "kit": [
+        128,
+        0,
+        1
+       ],
+       "pattern": [
+        32,
+        0,
+        1
+       ],
+       "project": [
+        18224,
+        0,
+        1
+       ],
+       "sound": [
+        32,
+        0,
+        1
+       ],
+       "track": [
+        16,
+        0,
+        1
+       ]
+      }
+     },
+     [
+      "place",
+      [
+       "wave"
+      ]
+     ]
+    ],
+    [
+     {
+      "ancestors": [
+       4660
+      ],
+      "ccs": [],
+      "codes": [],
+      "device": "analog-four-mk2",
+      "ext": {
+       "bytes": 0,
+       "gen": {
+        "xglobal": 1,
+        "xkit": 1,
+        "xpattern": 1,
+        "xproject": 1,
+        "xsound": 1,
+        "xtrack": 1
+       },
+       "ram": 1202716672,
+       "sectors": 4096,
+       "used": {
+        "xglobal": 0,
+        "xkit": 0,
+        "xpattern": 0,
+        "xproject": 0,
+        "xsound": 0,
+        "xtrack": 0
+       }
+      },
+      "flashed_id": 1511506142,
+      "flashed_keys": {
+       "perf": 0,
+       "sample": 0,
+       "scene": 0,
+       "step": 0
+      },
+      "inits": 0,
+      "keeps": [
+       "perf",
+       "step"
+      ],
+      "nfields": 0,
+      "room": {
+       "core_ext_fields": 64,
+       "core_field_inits": 32,
+       "core_handles": 32,
+       "core_lock_ccs": 32,
+       "core_lock_codes": 32
+      },
+      "scopes": {
+       "global": [
+        64,
+        0,
+        1
+       ],
+       "kit": [
+        128,
+        0,
+        1
+       ],
+       "pattern": [
+        32,
+        0,
+        1
+       ],
+       "project": [
+        18224,
+        0,
+        1
+       ],
+       "sound": [
+        32,
+        0,
+        1
+       ],
+       "track": [
+        16,
+        0,
+        1
+       ]
+      }
+     },
+     [
+      "place",
+      [
+       "ka4",
+       "wave"
+      ]
+     ]
+    ],
+    [
+     {
+      "ancestors": [
+       4660
+      ],
+      "ccs": [],
+      "codes": [],
+      "device": "analog-four-mk2",
+      "ext": {
+       "bytes": 0,
+       "gen": {
+        "xglobal": 1,
+        "xkit": 1,
+        "xpattern": 1,
+        "xproject": 1,
+        "xsound": 1,
+        "xtrack": 1
+       },
+       "ram": 1202716672,
+       "sectors": 4096,
+       "used": {
+        "xglobal": 0,
+        "xkit": 0,
+        "xpattern": 0,
+        "xproject": 0,
+        "xsound": 0,
+        "xtrack": 0
+       }
+      },
+      "flashed_id": 1511506142,
+      "flashed_keys": {
+       "perf": 0,
+       "sample": 0,
+       "scene": 0,
+       "step": 0
+      },
+      "inits": 0,
+      "keeps": [
+       "perf",
+       "step"
+      ],
+      "nfields": 0,
+      "room": {
+       "core_ext_fields": 64,
+       "core_field_inits": 32,
+       "core_handles": 32,
+       "core_lock_ccs": 32,
+       "core_lock_codes": 32
+      },
+      "scopes": {
+       "global": [
+        64,
+        0,
+        1
+       ],
+       "kit": [
+        128,
+        0,
+        1
+       ],
+       "pattern": [
+        32,
+        0,
+        1
+       ],
+       "project": [
+        18224,
+        0,
+        1
+       ],
+       "sound": [
+        32,
+        0,
+        1
+       ],
+       "track": [
+        16,
+        0,
+        1
+       ]
+      }
+     },
+     [
+      "place",
+      [
+       "ka4h"
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "a4 keyed room and cores",
+   "results": [
+    {
+     "fit": [
+      [
+       "ka4",
+       "step-fields",
+       1
+      ]
+     ]
+    },
+    {
+     "error": "ka4s: storage field 'ks_s': a scene-scope field (\"scope\": \"scene\") needs a flashed core that keeps them for loaded mods (core_scene_moved), which this build's does not"
+    },
+    {
+     "error": "ka4: storage field 'ka_p': a perf-scope field (\"scope\": \"perf\") needs a flashed core that keeps them for loaded mods (core_scene_moved or core_perf_moved), which this build's does not"
+    }
+   ],
+   "steps": [
+    [
+     {
+      "ancestors": [
+       4660
+      ],
+      "ccs": [],
+      "codes": [],
+      "device": "analog-four-mk2",
+      "ext": {
+       "bytes": 0,
+       "gen": {
+        "xglobal": 1,
+        "xkit": 1,
+        "xpattern": 1,
+        "xproject": 1,
+        "xsound": 1,
+        "xtrack": 1
+       },
+       "ram": 1202716672,
+       "sectors": 4096,
+       "used": {
+        "xglobal": 0,
+        "xkit": 0,
+        "xpattern": 0,
+        "xproject": 0,
+        "xsound": 0,
+        "xtrack": 0
+       }
+      },
+      "flashed_id": 1511506142,
+      "flashed_keys": {
+       "perf": 0,
+       "sample": 0,
+       "scene": 0,
+       "step": 32
+      },
+      "inits": 0,
+      "keeps": [
+       "perf",
+       "step"
+      ],
+      "nfields": 0,
+      "room": {
+       "core_ext_fields": 64,
+       "core_field_inits": 32,
+       "core_handles": 32,
+       "core_lock_ccs": 32,
+       "core_lock_codes": 32
+      },
+      "scopes": {
+       "global": [
+        64,
+        0,
+        1
+       ],
+       "kit": [
+        128,
+        0,
+        1
+       ],
+       "pattern": [
+        32,
+        0,
+        1
+       ],
+       "project": [
+        18224,
+        0,
+        1
+       ],
+       "sound": [
+        32,
+        0,
+        1
+       ],
+       "track": [
+        16,
+        0,
+        1
+       ]
+      }
+     },
+     [
+      "fit",
+      [
+       "ka4"
+      ]
+     ]
+    ],
+    [
+     {
+      "ancestors": [
+       4660
+      ],
+      "ccs": [],
+      "codes": [],
+      "device": "analog-four-mk2",
+      "ext": {
+       "bytes": 0,
+       "gen": {
+        "xglobal": 1,
+        "xkit": 1,
+        "xpattern": 1,
+        "xproject": 1,
+        "xsound": 1,
+        "xtrack": 1
+       },
+       "ram": 1202716672,
+       "sectors": 4096,
+       "used": {
+        "xglobal": 0,
+        "xkit": 0,
+        "xpattern": 0,
+        "xproject": 0,
+        "xsound": 0,
+        "xtrack": 0
+       }
+      },
+      "flashed_id": 1511506142,
+      "flashed_keys": {
+       "perf": 0,
+       "sample": 0,
+       "scene": 0,
+       "step": 0
+      },
+      "inits": 0,
+      "keeps": [
+       "perf",
+       "step"
+      ],
+      "nfields": 0,
+      "room": {
+       "core_ext_fields": 64,
+       "core_field_inits": 32,
+       "core_handles": 32,
+       "core_lock_ccs": 32,
+       "core_lock_codes": 32
+      },
+      "scopes": {
+       "global": [
+        64,
+        0,
+        1
+       ],
+       "kit": [
+        128,
+        0,
+        1
+       ],
+       "pattern": [
+        32,
+        0,
+        1
+       ],
+       "project": [
+        18224,
+        0,
+        1
+       ],
+       "sound": [
+        32,
+        0,
+        1
+       ],
+       "track": [
+        16,
+        0,
+        1
+       ]
+      }
+     },
+     [
+      "place",
+      [
+       "ka4s"
+      ]
+     ]
+    ],
+    [
+     {
+      "ancestors": [
+       4660
+      ],
+      "ccs": [],
+      "codes": [],
+      "device": "analog-four-mk2",
+      "ext": {
+       "bytes": 0,
+       "gen": {
+        "xglobal": 1,
+        "xkit": 1,
+        "xpattern": 1,
+        "xproject": 1,
+        "xsound": 1,
+        "xtrack": 1
+       },
+       "ram": 1202716672,
+       "sectors": 4096,
+       "used": {
+        "xglobal": 0,
+        "xkit": 0,
+        "xpattern": 0,
+        "xproject": 0,
+        "xsound": 0,
+        "xtrack": 0
+       }
+      },
+      "flashed_id": 1511506142,
+      "flashed_keys": {
+       "perf": 0,
+       "sample": 0,
+       "scene": 0,
+       "step": 0
+      },
+      "inits": 0,
+      "keeps": [],
+      "nfields": 0,
+      "room": {
+       "core_ext_fields": 64,
+       "core_field_inits": 32,
+       "core_handles": 32,
+       "core_lock_ccs": 32,
+       "core_lock_codes": 32
+      },
+      "scopes": {
+       "global": [
+        64,
+        0,
+        1
+       ],
+       "kit": [
+        128,
+        0,
+        1
+       ],
+       "pattern": [
+        32,
+        0,
+        1
+       ],
+       "project": [
+        18224,
+        0,
+        1
+       ],
+       "sound": [
+        32,
+        0,
+        1
+       ],
+       "track": [
+        16,
+        0,
+        1
+       ]
+      }
+     },
+     [
+      "place",
+      [
+       "ka4"
       ]
      ]
     ]

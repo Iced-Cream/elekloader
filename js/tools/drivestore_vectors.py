@@ -56,9 +56,10 @@ def cbase_json(cused=None, cgen=None, **kw):
     return out
 
 
-def kbase_json(keeps=('scene', 'perf', 'sample', 'step'), fkeys=None, **kw):
-    """A build whose core keeps keyed fields for loaded mods: the keys, and its flashed entries' keys."""
-    out = cbase_json(**kw)
+def kbase_json(keeps=('scene', 'perf', 'sample', 'step'), fkeys=None, cold=True, **kw):
+    """A build whose core keeps keyed fields for loaded mods: the keys, and its flashed entries' keys; cold False:
+    without cold storage (the A4's)."""
+    out = cbase_json(**kw) if cold else xbase_json(**kw)
     out['keeps'] = list(keeps)
     out['flashed_keys'] = {k: (fkeys or {}).get(k, 0) for k in ds.KEYS}
     return out
@@ -193,6 +194,15 @@ def xa4(**kw):
     return xbase_json(dev=A4, **kw)
 
 
+def ka4(**kw):
+    """core-a4mk2 0.15/0.16: the extension, and perf and step fields kept for loaded mods (no scenes)"""
+    return kbase_json(keeps=('perf', 'step'), cold=False, dev=A4, **kw)
+
+
+def a4x_nokeys():
+    return kbase_json(keeps=(), cold=False, dev=A4)
+
+
 SYN, FXT, CVT = 1 << 28, 2 << 28, 2 << 28                    # a flashed entry's scope: synth, FX and CV
 A4M = {'dist': T.mod('dist', T.f('dist_dig', 'sound', 1, lock=True), T.f('dist_chr', 'sound', 2, lock=True),
                      *[T.f('dist_' + x, 'sound', 7, lock=True, mod=True, cc=True) for x in ('drv', 'bit', 'srr', 'lev')],
@@ -210,6 +220,12 @@ A4M = {'dist': T.mod('dist', T.f('dist_dig', 'sound', 1, lock=True), T.f('dist_c
        'xa4': T.mod('xa4', T.f('xa_p', 'sound', 12), T.f('xa_o', 'sound', 6, inline=False),
                     T.f('xa_k', 'kit', 8, lock=True, inline=False), T.f('xa_arr', 'track', 7, count=64),
                     {'sym': 'xa_blob', 'scope': 'project', 'bytes': 40}),
+       # core-a4mk2 0.15: perf and step fields, keyed (format 7's record byte), beside a lockable extension field
+       'ka4': T.mod('ka4', T.f('ka_p', 'perf', 6), T.f('ka_t', 'step', 5), T.f('ka_l', 'sound', 4, lock=True,
+                                                                               inline=False)),
+       'ka4h': T.mod('ka4', T.f('ka_p', 'kit', 6, count=12), T.f('ka_t', 'track', 5, count=64),
+                     T.f('ka_l', 'sound', 4, lock=True, inline=False)),
+       'ka4s': T.mod('ka4s', T.f('ks_s', 'scene', 3)),
        'xa4b': T.mod('xa4b', T.f('xb_s', 'sound', 4, lock=True, inline=False), T.f('xb_c', 'kit', 8, lock=True,
                                                                                     track='cv', inline=False))}
 A4_FLASHED = [(SYN, 0x70), (SYN | 1, 0x71), (FXT, 0x70), (CVT | 2, 0x70 | store.CV_FLAG)]
@@ -244,6 +260,11 @@ A4_RUNS = [
                                          (xa4(codes=A4_FLASHED, xused={'xkit': 16}), ['place', ['xa4b', 'kcv']])]),
     ('a4 ext then none', [(xa4(), ['place', ['xa4', 'wave']]), (a4(), ['place', ['wave']])]),
     ('a4 none then ext', [(a4(), ['place', ['wave', 'kcv']]), (xa4(), ['place', ['wave', 'kcv', 'xa4']])]),
+    # core-a4mk2 0.15's perf and step scopes for loaded mods (core_perf_moved, core_step_moved; no scenes)
+    ('a4 keyed perf and step', [(ka4(), ['place', ['ka4']]), (ka4(), ['place', ['wave']]),
+                                (ka4(), ['place', ['ka4', 'wave']]), (ka4(), ['place', ['ka4h']])]),
+    ('a4 keyed room and cores', [(ka4(fkeys={'step': 32}), ['fit', ['ka4']]), (ka4(), ['place', ['ka4s']]),
+                                 (a4x_nokeys(), ['place', ['ka4']])]),
     ('a4 ext budget and table', [(xa4(fspare=1), ['fit', ['xa4', 'xa4b']]), (xa4(nfields=2), ['place', ['xa4']])]),
 ]
 
