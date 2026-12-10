@@ -237,6 +237,16 @@ int core_st_freeze_body(void *t)
     return 1;
 }
 
+/* a trig's clear: lock 0 empties the step (stock resets it), lock 1 makes
+ * a note trig a lock trig and moves nothing; past the length stock returns */
+int core_st_trig_clear_body(void *t, int step, int lock)
+{
+    struct tobj *o = t;
+    if (step < o->len && !(lock & 255))
+        model[o->p][o->t][step] = 0;
+    return 1;
+}
+
 /* ---- checks ---- */
 
 static void fill(void)
@@ -335,6 +345,17 @@ int main(void)
         pats[0][TRACK_SIZE * 1 + EUCLID_MAP + t] = (unsigned char)(t % 3 == 2 ? -1 : (t * 5) % 16);
     core_st_freeze(a);
     check("FREEZE TRACK through the euclid map");
+
+    fill();
+    a->len = 16;
+    core_st_trig_clear(a, 5, 0);
+    check("a trig cleared: its step fields go");
+    core_st_trig_clear(a, 6, 0x100);            /* only the low byte is the flag */
+    check("a trig cleared, the flag's upper bytes set");
+    core_st_trig_clear(a, 7, 1);
+    check("a note trig made a lock trig keeps them");
+    core_st_trig_clear(a, 20, 0);
+    check("past the track's length nothing moves");
 
     printf(bad ? "%d failed\n" : "", bad);
     return bad != 0;

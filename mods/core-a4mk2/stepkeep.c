@@ -34,6 +34,15 @@
  *                              change's page fill goes through it too)
  *   FREEZE TRACK (t)           step d takes step euclid map[d] (none: the
  *                              default) for d = length-1 down to 0
+ *   trig clear (t, s, lock)    (0.17) lock 0: step s -> defaults, when
+ *                              s is below the track's length, as stock
+ *                              resets an emptied step (a trig released in
+ *                              grid record, NO at the step cursor, a live
+ *                              record erase, a lock trig's last lock gone);
+ *                              lock 1 turns a note trig into a lock trig
+ *                              and moves nothing. Held trigs + CLEAR
+ *                              (0x400b6a66) is a lock clear and keeps them,
+ *                              as it keeps the step's note
  *
  * Clipboard records hold no track or pattern, so a copy in one track pastes
  * into another, as stock's steps do. An element is moved raw (the value XOR
@@ -92,6 +101,7 @@ int core_st_page_clear_body(void *t, int undo);
 int core_st_page_undo_body(void *t, int key);
 int core_st_page_move_body(void *t, int src, int dst);
 int core_st_freeze_body(void *t);
+int core_st_trig_clear_body(void *t, int step, int lock);
 
 unsigned core_step_moved;                       /* (stats) step operations followed; the linker's mark too */
 
@@ -459,5 +469,18 @@ int core_st_freeze(void *t)
         }
     if (len > 0)
         write(a, 0, (unsigned)len, pend, 0);
+    return r;
+}
+
+int core_st_trig_clear(void *t, int step, int lock)
+{
+    struct at a = at_of(t);
+    int r, len;
+    if (!ok(a) || (lock & 255) || step < 0 || step >= STEPS)
+        return core_st_trig_clear_body(t, step, lock);
+    len = TRACK_LENGTH(t);                      /* stock returns at once past it */
+    r = core_st_trig_clear_body(t, step, lock);
+    if (step < len)
+        write(a, (unsigned)step, 1, 0, 0);
     return r;
 }
