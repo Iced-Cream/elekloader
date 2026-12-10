@@ -252,7 +252,13 @@ static int ext_geo(const struct ds_base *b, const u32 *ends, struct xgeo *g)
     t = g->size[4] + X_TRACKS * g->size[3];
     if (t > clip)
         clip = t;
-    g->ram = g->sectors <= DS_EXT_SECTORS ? 512 * g->sectors + ((clip + 15) & ~15u) : NOWHERE;
+    /* core-ar2 packs the records tight in RAM (ext.c place, ext_ram_bytes): the records, then the sector map
+     * (2 bytes a sector), each from a 16-byte boundary, then the clip, then the write runs' staging
+     * (store.ext_geometry's 'ram') */
+    t = g->size[5] + 4 * g->size[2] + X_RECORDS[0] * g->size[0] + X_RECORDS[1] * g->size[1]
+        + X_RECORDS[2] * g->size[4] + X_RECORDS[2] * X_TRACKS * g->size[3];
+    g->ram = g->sectors <= DS_EXT_SECTORS
+        ? ((t + 15) & ~15u) + ((2 * g->sectors + 15) & ~15u) + ((clip + 15) & ~15u) + 512 * DS_EXT_RUN : NOWHERE;
     return 1;
 }
 

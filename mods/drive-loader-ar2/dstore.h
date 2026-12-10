@@ -44,7 +44,8 @@ enum { DS_LOCK = 1, DS_CC = 2, DS_LFO = 4, DS_ROUGH = 8, DS_ROUTE = 16, DS_HANDL
 
 /* the extension (store.py: EXT_PAYLOAD, EXT_SECTORS, WIDE, SC_TABLE, MAX_BLOB, MAX_COUNT, FIELDS_TABLE's kinds) */
 #define DS_EXT_PAYLOAD 504               /* a sector's bytes before its footer */
-#define DS_EXT_SECTORS 4096
+#define DS_EXT_SECTORS 4061              /* a slot's 2 MiB less its 2 header copies and 34 map sectors (ext.h EXT_SLOTSEC) */
+#define DS_EXT_RUN 128                   /* sectors core-ar2 writes in one call: their staging after the clip (ext.h EXT_RUN) */
 #define DS_PAGE (8 * DS_EXT_PAYLOAD)     /* the bits no extension field but a blob crosses */
 #define DS_EXT_ROOM ((DS_EXT_SECTORS - 1) * DS_PAGE)   /* an extension scope's room in bits */
 #define DS_WIDE 0x10000                  /* an extension field from this bit on takes a core_ext_fields entry */
