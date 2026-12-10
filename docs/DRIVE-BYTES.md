@@ -5,7 +5,7 @@ What they are for: [DRIVE.md](DRIVE.md).
 
 ## /mods/.store
 
-The +Drive storage allocator's state ([DRIVE.md](DRIVE.md), "+Drive storage") is `/mods/.store` (format 1, big-endian, records 4-aligned; format 2 or 3 on
+The +Drive storage allocator's state ([DRIVE.md](DRIVE.md), "+Drive storage") is `/mods/.store` (format 1, big-endian, records 4-aligned; format 2, 3 or 7 on
 the A4, 4 to 6 on the Rytm), rewritten only when its bytes change; a missing, short or bad file
 (magic, format, size, CRC) reads as none, a fresh placement:
 
@@ -57,7 +57,13 @@ and the two cold generations once a cold blob exists or a cold generation
 moved, a cold blob's record in it in the 16-byte form. A loader that reads
 format 5 but not 6 reads a format 6 file as none.
 
-In formats 5 and 6 a field record's fourth byte is its key (core-ar2 0.29):
+Format 7 (the A4 with extension storage, drive-loader-a4mk2 0.6 and
+core-a4mk2 0.16; written when format 5 would be) is format 3 with format 5's
+extension scope records and 20-byte field records; the knob runs are always
+there. The layout ID is format 5's. The A4 keeps no cold blobs, so there is
+no A4 form of format 6. A loader before 0.6 reads a format 7 file as none.
+
+In formats 5, 6 and 7 a field record's fourth byte is its key (core-ar2 0.29):
 0 none, 1 scene, 2 perf, 3 sample, 4 step, for a field declared in that
 scope and kept expanded (DRIVE.md, "Scene, perf, step and sample fields on
 the +Drive"). A loader before it reads the byte as 0; the layout ID leaves

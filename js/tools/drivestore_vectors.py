@@ -189,6 +189,10 @@ def a4(**kw):
     return base_json(dev=A4, **kw)
 
 
+def xa4(**kw):
+    return xbase_json(dev=A4, **kw)
+
+
 SYN, FXT, CVT = 1 << 28, 2 << 28, 2 << 28                    # a flashed entry's scope: synth, FX and CV
 A4M = {'dist': T.mod('dist', T.f('dist_dig', 'sound', 1, lock=True), T.f('dist_chr', 'sound', 2, lock=True),
                      *[T.f('dist_' + x, 'sound', 7, lock=True, mod=True, cc=True) for x in ('drv', 'bit', 'srr', 'lev')],
@@ -201,7 +205,13 @@ A4M = {'dist': T.mod('dist', T.f('dist_dig', 'sound', 1, lock=True), T.f('dist_c
        'kcv2': T.mod('kcv', T.f('kc_a', 'kit', 8, lock=True, cc=True, init=3)),     # the same field, now the FX track's
        'syn1': T.mod('syn1', T.f('y1', 'sound', 1, lock=True)),
        'syn2': T.mod('syn2', T.f('y2', 'sound', 1, lock=True), T.f('y3', 'sound', 1, lock=True)),
-       'hand': T.mod('hand', T.f('hd', 'project', 16, handle=True), T.f('hg', 'global', 3, init=5))}
+       'hand': T.mod('hand', T.f('hd', 'project', 16, handle=True), T.f('hg', 'global', 3, init=5)),
+       # core-a4mk2 0.16: extension fields beside lock codes per track kind (format 7)
+       'xa4': T.mod('xa4', T.f('xa_p', 'sound', 12), T.f('xa_o', 'sound', 6, inline=False),
+                    T.f('xa_k', 'kit', 8, lock=True, inline=False), T.f('xa_arr', 'track', 7, count=64),
+                    {'sym': 'xa_blob', 'scope': 'project', 'bytes': 40}),
+       'xa4b': T.mod('xa4b', T.f('xb_s', 'sound', 4, lock=True, inline=False), T.f('xb_c', 'kit', 8, lock=True,
+                                                                                    track='cv', inline=False))}
 A4_FLASHED = [(SYN, 0x70), (SYN | 1, 0x71), (FXT, 0x70), (CVT | 2, 0x70 | store.CV_FLAG)]
 A4_SYN_FULL = [(SYN | i, c) for i, c in enumerate(range(0x70, 0x7f))]         # 15 synth codes: one left
 
@@ -225,6 +235,16 @@ A4_RUNS = [
     ('a4 ccs', [(a4(ccs=[(0, 101)]), ['place', ['wave', 'kfx', 'kcv']]),
                 (a4(spare=0), ['fit', ['hand', 'wave']])]),
     ('a4 handles and inits', [(a4(inits=2), ['place', ['hand', 'kcv']])]),
+    # core-a4mk2 0.16: the extension, format 7
+    ('a4 ext prefer, false, arrays, blobs', [(xa4(used={'sound': 24}), ['place', ['xa4']]),
+                                            (xa4(used={'sound': 24}), ['place', ['xa4', 'xa4b', 'wave']]),
+                                            (xa4(used={'sound': 24}), ['place', ['xa4b']]),
+                                            (xa4(used={'sound': 24}), ['place', ['xa4', 'xa4b']])]),
+    ('a4 ext kinds and flashed growth', [(xa4(codes=A4_FLASHED), ['place', ['xa4b', 'kcv']]),
+                                         (xa4(codes=A4_FLASHED, xused={'xkit': 16}), ['place', ['xa4b', 'kcv']])]),
+    ('a4 ext then none', [(xa4(), ['place', ['xa4', 'wave']]), (a4(), ['place', ['wave']])]),
+    ('a4 none then ext', [(a4(), ['place', ['wave', 'kcv']]), (xa4(), ['place', ['wave', 'kcv', 'xa4']])]),
+    ('a4 ext budget and table', [(xa4(fspare=1), ['fit', ['xa4', 'xa4b']]), (xa4(nfields=2), ['place', ['xa4']])]),
 ]
 
 

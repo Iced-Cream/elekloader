@@ -467,7 +467,7 @@ placement. Its formats: [DRIVE-BYTES.md](DRIVE-BYTES.md), "/mods/.store".
 
 ### Extension storage on the +Drive
 
-With core-ar2 0.28 a +Drive mod's field goes where it would go flashed
+With core-ar2 0.28 (core-a4mk2 0.16 on the A4) a +Drive mod's field goes where it would go flashed
 (FORMAT.md, "Mod storage"; decided 2026-12-09): `"inline": true` in its
 item's spare bits (refused without room there), `false` in its item's
 extension record, and `"prefer"` (the default) in the spare bits while they
