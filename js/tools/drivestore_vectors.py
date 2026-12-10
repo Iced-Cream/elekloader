@@ -203,6 +203,11 @@ def a4x_nokeys():
     return kbase_json(keeps=(), cold=False, dev=A4)
 
 
+def ca4(**kw):
+    """core-a4mk2 0.18: ka4's build with cold storage too (format 8)"""
+    return kbase_json(keeps=('perf', 'step'), cold=True, dev=A4, **kw)
+
+
 SYN, FXT, CVT = 1 << 28, 2 << 28, 2 << 28                    # a flashed entry's scope: synth, FX and CV
 A4M = {'dist': T.mod('dist', T.f('dist_dig', 'sound', 1, lock=True), T.f('dist_chr', 'sound', 2, lock=True),
                      *[T.f('dist_' + x, 'sound', 7, lock=True, mod=True, cc=True) for x in ('drv', 'bit', 'srr', 'lev')],
@@ -226,6 +231,11 @@ A4M = {'dist': T.mod('dist', T.f('dist_dig', 'sound', 1, lock=True), T.f('dist_c
        'ka4h': T.mod('ka4', T.f('ka_p', 'kit', 6, count=12), T.f('ka_t', 'track', 5, count=64),
                      T.f('ka_l', 'sound', 4, lock=True, inline=False)),
        'ka4s': T.mod('ka4s', T.f('ks_s', 'scene', 3)),
+       # core-a4mk2 0.18: cold blobs beside a lockable extension field and a step field (format 8)
+       'ca4': T.mod('ca4', {'sym': 'cd', 'scope': 'project', 'bytes': 53000, 'cold': True},
+                    {'sym': 'cg', 'scope': 'global', 'bytes': 100, 'cold': True}, T.f('ca_t', 'step', 3),
+                    T.f('ca_l', 'sound', 4, lock=True, inline=False)),
+       'ca4z': T.mod('ca4z', {'sym': 'cz', 'scope': 'global', 'bytes': 31950, 'cold': True}),
        'xa4b': T.mod('xa4b', T.f('xb_s', 'sound', 4, lock=True, inline=False), T.f('xb_c', 'kit', 8, lock=True,
                                                                                     track='cv', inline=False))}
 A4_FLASHED = [(SYN, 0x70), (SYN | 1, 0x71), (FXT, 0x70), (CVT | 2, 0x70 | store.CV_FLAG)]
@@ -266,6 +276,10 @@ A4_RUNS = [
     ('a4 keyed room and cores', [(ka4(fkeys={'step': 32}), ['fit', ['ka4']]), (ka4(), ['place', ['ka4s']]),
                                  (a4x_nokeys(), ['place', ['ka4']])]),
     ('a4 ext budget and table', [(xa4(fspare=1), ['fit', ['xa4', 'xa4b']]), (xa4(nfields=2), ['place', ['xa4']])]),
+    # core-a4mk2 0.18: cold blobs, format 8; a build without cold storage drops the cold scopes
+    ('a4 cold park and return', [(ca4(cused={'cproject': 800}), ['place', ['ca4', 'kcv']]), (ca4(), ['place', ['kcv']]),
+                                 (ca4(), ['place', ['kcv', 'ca4']]), (ca4(), ['fit', ['ca4', 'ca4z']])]),
+    ('a4 cold then none', [(ca4(), ['place', ['ca4', 'wave']]), (ka4(), ['place', ['wave']])]),
 ]
 
 

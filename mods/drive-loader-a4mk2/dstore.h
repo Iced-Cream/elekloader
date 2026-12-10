@@ -17,7 +17,7 @@
 
 #define DS_SCOPES 6                      /* sound, kit, global, track, pattern, project (1..6) */
 #define DS_ALL 14                        /* and their extension scopes, xsound .. xproject (7..12; core-a4mk2 0.16),
-                                          * and the cold scopes (core-ar2 0.29's; the A4 keeps none): */
+                                          * and the cold scopes (core-ar2 0.29's; core-a4mk2 0.18): */
 #define DS_CPROJECT 13                   /* cproject and cglobal here, 14 and 15 in .store and the layout ID */
 #define DS_CGLOBAL 14                    /* (store.py SCOPE_NUM; 13 is SC_TABLE) */
 #define DS_FIRST_CODE 0x70               /* the Analog Four MKII's lock codes, 0x70..0x7f a kind */
@@ -26,6 +26,7 @@
 #define DS_FORMAT 2                      /* /mods/.store with codes per kind */
 #define DS_FORMAT_KNOBS 3                /* and the +Drive mods' knob runs (written only when it has any) */
 #define DS_FORMAT_EXT 7                  /* format 3 with the extension scopes (written when the build keeps them) */
+#define DS_FORMAT_COLD 8                 /* (0.8) format 7 with the cold scopes (written when the build keeps them) */
 #define DS_MAX_KNOBS 512                 /* knob runs, and again freed runs, a .store keeps */
 #define DS_KNOB_TOP 0xFFFF               /* store.KNOB_TOP */
 #define DS_MAX_IDS 15                    /* ancestors kept */
@@ -46,7 +47,7 @@
 
 /* a declared field's flags (mod.json "storage") */
 enum { DS_LOCK = 1, DS_CC = 2, DS_LFO = 4, DS_ROUGH = 8, DS_ROUTE = 16, DS_HANDLE = 32, DS_CV = 64,
-       DS_COLD = 128 };                  /* a cold blob ("cold": true, core-ar2 0.29; the A4 keeps none) */
+       DS_COLD = 128 };                  /* a cold blob ("cold": true, core-ar2 0.29; core-a4mk2 0.18) */
 
 /* the extension (store.py: EXT_PAYLOAD, EXT_SECTORS, WIDE, SC_TABLE, MAX_BLOB, MAX_COUNT, FIELDS_TABLE's kinds) */
 #define DS_EXT_PAYLOAD 504               /* a sector's bytes before its footer */

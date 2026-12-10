@@ -717,7 +717,7 @@ u8 *ds_encode(const struct ds_state *st, u32 *n)
     if (!p)
         return 0;
     dl_memcpy(p, MAGIC, 4);
-    dl_wr16(p + 4, st->ext ? DS_FORMAT_EXT : knobbed ? DS_FORMAT_KNOBS : DS_FORMAT);
+    dl_wr16(p + 4, st->cold ? DS_FORMAT_COLD : st->ext ? DS_FORMAT_EXT : knobbed ? DS_FORMAT_KNOBS : DS_FORMAT);
     dl_wr32(p + 8, size);
     dl_wr32(p + 0x10, st->flashed_id);
     dl_wr32(p + 0x14, st->id);
@@ -822,10 +822,10 @@ struct ds_state *ds_decode(const u8 *p, u32 n)
     size = dl_rd32(p + 8);
     fmt = dl_rd16(p + 4);
     if (p[0] != 'D' || p[1] != 'L' || p[2] != 'S' || p[3] != 'T'
-        || (fmt != DS_FORMAT && fmt != DS_FORMAT_KNOBS && fmt != DS_FORMAT_EXT) || size != n)
+        || (fmt != DS_FORMAT && fmt != DS_FORMAT_KNOBS && fmt != DS_FORMAT_EXT && fmt != DS_FORMAT_COLD) || size != n)
         return 0;
-    nsc = fmt == DS_FORMAT_EXT ? 2 * DS_SCOPES : DS_SCOPES;
-    frec = fmt == DS_FORMAT_EXT ? 20 : 12;
+    nsc = fmt == DS_FORMAT_COLD ? DS_ALL : fmt == DS_FORMAT_EXT ? 2 * DS_SCOPES : DS_SCOPES;
+    frec = fmt == DS_FORMAT_EXT || fmt == DS_FORMAT_COLD ? 20 : 12;
     if (n < HEAD + SCOPE_REC * nsc)
         return 0;
     if (crc_of(p, n) != dl_rd32(p + 0x0c))
@@ -849,7 +849,8 @@ struct ds_state *ds_decode(const u8 *p, u32 n)
     st->nfcd = dl_rd16(p + 0x20);
     st->ncc = dl_rd16(p + 0x22);
     st->nfcc = dl_rd16(p + 0x24);
-    st->ext = fmt == DS_FORMAT_EXT;
+    st->ext = fmt == DS_FORMAT_EXT || fmt == DS_FORMAT_COLD;
+    st->cold = fmt == DS_FORMAT_COLD;
     if (st->nf > DS_MAX_FIELDS || st->npk > DS_MAX_FIELDS || st->ncd > DS_MAX_TAGS || st->nfcd > DS_MAX_TAGS
         || st->ncc > DS_MAX_TAGS || st->nfcc > DS_MAX_TAGS)
         goto bad;
@@ -936,7 +937,7 @@ struct ds_state *ds_decode(const u8 *p, u32 n)
                 goto bad;
             at += 4 + pad4(lm + ls);
         }
-    if (fmt == DS_FORMAT_KNOBS || fmt == DS_FORMAT_EXT) {   /* the knob runs */
+    if (fmt == DS_FORMAT_KNOBS || fmt == DS_FORMAT_EXT || fmt == DS_FORMAT_COLD) {   /* the knob runs */
         if (at + 8 > n)
             goto bad;
         st->nkn = dl_rd16(p + at);
