@@ -11,10 +11,10 @@
 // the Analog Four MKII) and CCs from the pool's end. drive_store.py's docstring has the rules and the file's layout.
 import { sha256 } from './bytes.ts'
 import { ModError } from './elemod.ts'
+import { repr } from './py.ts'
 import * as store from './store.ts'
 import type { Build } from './drive.ts'
 import { crc32 } from './zip.ts'
-import { repr } from './py.ts'
 
 export const MAGIC = 'DLST'
 export const FORMAT = 1

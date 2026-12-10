@@ -6,7 +6,7 @@ import { ANALOG_FOUR_MK2, ANALOG_RYTM_MK2, DIGITONE_MK2, DIGITAKT_MK1, DIGITONE_
 import { sha } from '../src/bytes.ts'
 import { Mod, check as check1, withDevice } from '../src/elemod.ts'
 import { Mod2, check, ddrFor, imageProblems, link, payloadId } from '../src/link.ts'
-import { fieldEntries } from '../src/store.ts'
+import { EXT_RUN, fieldEntries } from '../src/store.ts'
 
 test('a parameter slot claims its sound slot (soundslot:<n>), from its own bytes or the stock image', () => {
   const dn = DIGITONE_MK1, r = dn.releases.find(x => x.version === '1.43')!
@@ -488,10 +488,11 @@ test('extension fields (core-ar2 0.28): each field in its item\'s extension unle
       ['core', 'core_xh_pattern', 'pattern', 0, 8], ['core', 'core_x_id', 'project', 0, 32],
       ['core', 'core_x_count', 'project', 32, 32], ['m', 'st_x', 'xsound', 0, 4]])
     assert.equal(out.store!.elekloader_store, 3)
-    // the extension's RAM after .bss, 16-aligned: 8 sectors (a 1-byte record for each of 3224 sounds, and the header),
-    // then the clipboard's stash (a kit's 12 sounds, rounded to 16)
+    // the extension's RAM after .bss, 16-aligned: the records packed (a 1-byte record for each of 3224 sounds, rounded
+    // to 16), the map of 8 sectors (2 bytes each), the clipboard's stash (a kit's 12 sounds, rounded to 16), then the
+    // write runs'
     const [b0, b1] = out.layout.bss
-    assert.equal(b1, ((b0 + 8 + 15) & ~15) + 8 * 512 + 16)
+    assert.equal(b1, ((b0 + 8 + 15) & ~15) + 3232 + 16 + 16 + EXT_RUN * 512)
     const plain = link(mods(core(true), { ...mod, storage: [mod.storage[1]] }), image)
     // inline fields alone: no extension, but every handle and the stamp all the same (decided 2026-12-09: a +Drive
     // mod's extension fields find them)
@@ -534,6 +535,12 @@ test('extension fields (core-ar2 0.28): each field in its item\'s extension unle
     assert.deepEqual(e4, ['81200005', 'a1100009'])   // xtrack is scope 10
     assert.throws(() => link(mods(a4Core, sc), image),
       { message: 'm declares scene- or perf-scope storage ("scope": "scene" or "perf"), which core 1 does not keep (core-ar2 0.28 does)' })
+    // "steps": true is "scope": "step" (test_link_refusals.py, test_steps_true_is_the_step_scope_field_laid_out_and_flagged_the_same)
+    const st1 = { ...mod, storage: [{ sym: 'st_t', scope: 'step', bits: 9 }] }
+    const st2 = { ...mod, storage: [{ sym: 'st_t', scope: 'track', bits: 9, steps: true }] }
+    assert.deepEqual(link(mods(a4Core, st2), image).store, link(mods(a4Core, st1), image).store)
+    assert.throws(() => new Mod2(structuredClone({ ...mod, storage: [{ sym: 'st_x', scope: 'kit', bits: 4, steps: true }] }), 'm'),
+      { message: "m: storage field 'st_x': \"steps\": true is \"scope\": \"step\" (a track field, one element a step)" })
   } finally {
     ar.releases.splice(ar.releases.indexOf(rel), 1)
   }
