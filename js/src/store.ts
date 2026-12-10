@@ -70,6 +70,12 @@ export const SAMPLE_FLAG = 1 << 23             // (0.29) in a FIELDS_TABLE entry
                                                // an array's element width in bits 0..5
 export const SAMPLE_IDS = 'core_sample_ids'    // (0.29) the core's blob: a header, then each slot's 16-byte identity
 export const SAMPLE_IDS_BYTES = 16 * (SAMPLE_SLOTS + 1)
+export const SCENE_ELEMS = 12                  // (0.28) a scene- or perf-scope field's elements: one a scene or performance
+export const SCENE_FLAG = 1 << 22             // (0.28) in a FIELDS_TABLE entry: an array of a kit keyed by scene,
+export const PERF_FLAG = 1 << 21              // or by performance; the element width in bits 0..5
+export const SCENE_SCOPES: Record<string, number> = { scene: SCENE_FLAG, perf: PERF_FLAG }
+export const MAX_SCENE_FIELDS = 32            // (0.28) scene- and perf-scope fields a build keeps, each (scenekeep.c SK_MAX)
+export const SCENE_SYM = 'core_scene_moved'   // (0.28) a core that keeps scene- and perf-scope fields exports it
 export const MAX_ANCESTORS = 15
 const MAX_BITS = 32
 export const MAX_COUNT = 1 << 16                // an array's elements at most (core-ar2 0.28)
@@ -384,6 +390,24 @@ export function parseBlobs(m: Record<string, any>): Map<string, number> {
 export function parseCold(m: Record<string, any>): string[] {
   const st = Object.hasOwn(m, 'storage') && Array.isArray(m.storage) ? m.storage : []
   return st.filter((f: unknown) => isDict(f) && f.cold === true).map((f: Record<string, any>) => f.sym)
+}
+
+/** A mod document -> [a copy whose "storage" has each scene- or perf-scope field ("scope": "scene" or "perf", core-ar2
+ * 0.28) as the kit array of 12 it is laid out as, scene or performance n's element at n; {sym: 'scene' or 'perf'} of
+ * those fields]. The document itself when it has none. store.expand_scenes. */
+export function expandScenes(m: Record<string, any>): [Record<string, any>, Map<string, string>] {
+  const st = isDict(m) && Object.hasOwn(m, 'storage') ? m.storage : null
+  const per = (f: unknown) => isDict(f) && typeof f.scope === 'string' && Object.hasOwn(SCENE_SCOPES, f.scope)
+  if (!Array.isArray(st) || !st.some(per)) return [m, new Map()]
+  const out: unknown[] = [], syms = new Map<string, string>()
+  for (const f of st) {
+    if (!per(f)) { out.push(f); continue }
+    if (['count', 'bytes', 'lock', 'handle', 'offset'].some(k => Object.hasOwn(f, k)) || f.inline === true)
+      throw new ModError(`storage field ${repr(f.sym ?? null)}: a ${f.scope}-scope field ("scope": "${f.scope}") has one element a ${f.scope === 'scene' ? 'scene' : 'performance'}: no "count", "bytes" or "offset", not lockable, a handle or inline`)
+    out.push({ ...f, scope: 'kit', count: SCENE_ELEMS })
+    syms.set(f.sym, f.scope)
+  }
+  return [{ ...m, storage: out }, syms]
 }
 
 /** A mod document's "storage" -> {sym: elements} of its arrays ("count", core-ar2 0.28). store.parse_counts. */
@@ -1548,18 +1572,22 @@ export function descriptors(lock: Lock): Map<string, number> {
 
 /** -> the table FIELDS_TABLE's entries (core-ar2 0.28), 12 bytes each, by index: the field's scope in bits 28..31 and
  * its kind (KIND_FIELD, KIND_ARRAY, KIND_BLOB, KIND_COLD) in 24..27; its first bit; an array's elements, a blob's bytes,
- * else 0. A cold blob's scope is its x scope's number, its first bit in the cold area's part of that scope.
- * store.field_entries. */
+ * else 0. A cold blob's scope is its x scope's number, its first bit in the cold area's part of that scope. SAMPLE_FLAG
+ * for a sample-scope field (samples), and SCENE_FLAG or PERF_FLAG for a scene- or perf-scope field (scenes: mod + '\0' +
+ * sym -> 'scene' or 'perf'), each with an array's element width in bits 0..5. store.field_entries. */
 export const KIND_FIELD = 0, KIND_ARRAY = 1, KIND_BLOB = 2, KIND_COLD = 3   // FIELDS_TABLE's kinds (KIND_COLD: core-ar2 0.29)
 
-export function fieldEntries(lock: Lock, samples: [string, string][] = []): Uint8Array[] {
+export function fieldEntries(lock: Lock, samples: [string, string][] = [],
+                             scenes: Map<string, string> = new Map()): Uint8Array[] {
   const smp = new Set(samples.map(([m, s]) => m + ' ' + s))
   return wideFields(lock).map(f => {
     const e = new Uint8Array(12), v = new DataView(e.buffer)
     const c = CSCOPES.includes(f.scope)
+    const sc = scenes.get(f.mod + '\0' + f.sym)
+    const per = sc !== undefined && f.count ? SCENE_SCOPES[sc] | f.bits : 0
     v.setUint32(0, ((SCOPE_NUM[c ? 'x' + baseScope(f.scope) : f.scope] << 28)
       | ((c ? KIND_COLD : f.bytes ? KIND_BLOB : f.count ? KIND_ARRAY : KIND_FIELD) << 24)
-      | (smp.has(f.mod + ' ' + f.sym) ? SAMPLE_FLAG | (f.count ? f.bits : 0) : 0)) >>> 0)
+      | (smp.has(f.mod + ' ' + f.sym) ? SAMPLE_FLAG | (f.count ? f.bits : 0) : 0) | per) >>> 0)
     v.setUint32(4, f.offset)
     v.setUint32(8, f.bytes || f.count || 0)
     return e

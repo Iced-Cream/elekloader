@@ -292,6 +292,12 @@ SAMPLE_FLAG = 1 << 23                            # (0.29) in a FIELDS_TABLE entr
                                                  # an array's element width in bits 0..5
 SAMPLE_IDS = 'core_sample_ids'                   # (0.29) the core's blob: a header, then each slot's 16-byte identity
 SAMPLE_IDS_BYTES = 16 * (SAMPLE_SLOTS + 1)
+SCENE_ELEMS = 12                                 # (0.28) a scene- or perf-scope field's elements: one a scene or performance
+SCENE_FLAG = 1 << 22                             # (0.28) in a FIELDS_TABLE entry: an array of a kit keyed by scene,
+PERF_FLAG = 1 << 21                              # or by performance; the element width in bits 0..5
+SCENE_SCOPES = {'scene': SCENE_FLAG, 'perf': PERF_FLAG}
+MAX_SCENE_FIELDS = 32                            # (0.28) scene- and perf-scope fields a build keeps, each (scenekeep.c SK_MAX)
+SCENE_SYM = 'core_scene_moved'                   # (0.28) a core that keeps scene- and perf-scope fields exports it
 MAX_ANCESTORS = 15
 MAX_BITS = 32
 MAX_COUNT = 1 << 16                             # an array's elements at most (core-ar2 0.28)
@@ -611,6 +617,27 @@ def expand_samples(m):
             g['count'] = SAMPLE_SLOTS
         out.append(g)
         syms.append(f.get('sym'))
+    return dict(m, storage=out), syms
+
+
+def expand_scenes(m):
+    """A mod document -> (a copy whose "storage" has each scene- or perf-scope field ("scope": "scene" or
+    "perf", core-ar2 0.28) as the kit array of 12 it is laid out as, scene or performance n's element at n;
+    {sym: 'scene' or 'perf'} of those fields). The document itself when it has none. Raises ModError."""
+    st = m.get('storage') if isinstance(m, dict) else None
+    if not isinstance(st, list) or not any(isinstance(f, dict) and f.get('scope') in SCENE_SCOPES for f in st):
+        return m, {}
+    out, syms = [], {}
+    for f in st:
+        if not isinstance(f, dict) or f.get('scope') not in SCENE_SCOPES:
+            out.append(f)
+            continue
+        if any(k in f for k in ('count', 'bytes', 'lock', 'handle', 'offset')) or f.get('inline') is True:
+            raise ModError('storage field %r: a %s-scope field ("scope": "%s") has one element a %s: no "count", '
+                           '"bytes" or "offset", not lockable, a handle or inline'
+                           % (f.get('sym'), f['scope'], f['scope'], 'scene' if f['scope'] == 'scene' else 'performance'))
+        out.append(dict(f, scope='kit', count=SCENE_ELEMS))
+        syms[f.get('sym')] = f['scope']
     return dict(m, storage=out), syms
 
 
@@ -1856,13 +1883,14 @@ def descriptors(lock):
 KIND_FIELD, KIND_ARRAY, KIND_BLOB, KIND_COLD = 0, 1, 2, 3      # FIELDS_TABLE's kinds (KIND_COLD: core-ar2 0.29)
 
 
-def field_entries(lock, samples=()):
+def field_entries(lock, samples=(), scenes=None):
     """-> the table FIELDS_TABLE's entries (core-ar2 0.28), 12 bytes each, by index: the field's scope in
-    bits 28..31 and its kind in 24..27 (KIND_FIELD, KIND_ARRAY, KIND_BLOB, KIND_COLD), and SAMPLE_FLAG for a
-    sample-scope field (samples: [(mod, sym)], core-ar2 0.29) with an array's element width in bits 0..5; its first bit; an array's elements, a blob's
-    bytes, else 0. A cold blob's scope is its x scope's number, its first bit in the cold area's part of that
-    scope."""
-    samples = set(samples)
+    bits 28..31 and its kind in 24..27 (KIND_FIELD, KIND_ARRAY, KIND_BLOB, KIND_COLD); SAMPLE_FLAG for a
+    sample-scope field (samples: [(mod, sym)], core-ar2 0.29) with an array's element width in bits 0..5, and
+    SCENE_FLAG or PERF_FLAG for a scene- or perf-scope field (scenes: {(mod, sym): 'scene' or 'perf'}, core-ar2
+    0.28) with its element width in bits 0..5; its first bit; an array's elements, a blob's bytes, else 0. A cold
+    blob's scope is its x scope's number, its first bit in the cold area's part of that scope."""
+    samples, scenes = set(samples), scenes or {}
     def kind(f):
         return KIND_COLD if f['scope'] in CSCOPES else KIND_BLOB if f.get('bytes') else KIND_ARRAY if f.get('count')             else KIND_FIELD
 
@@ -1870,7 +1898,11 @@ def field_entries(lock, samples=()):
         return SCOPE_NUM['x' + base_scope(f['scope']) if f['scope'] in CSCOPES else f['scope']]
     def smp(f):
         return SAMPLE_FLAG | (f['bits'] if f.get('count') else 0) if (f['mod'], f['sym']) in samples else 0
-    return [(num(f) << 28 | kind(f) << 24 | smp(f)).to_bytes(4, 'big')
+
+    def per(f):
+        k = (f['mod'], f['sym'])
+        return SCENE_SCOPES[scenes[k]] | f['bits'] if k in scenes and f.get('count') else 0
+    return [(num(f) << 28 | kind(f) << 24 | smp(f) | per(f)).to_bytes(4, 'big')
             + f['offset'].to_bytes(4, 'big')
             + (f.get('bytes') or f.get('count', 0)).to_bytes(4, 'big') for f in _wide(lock)]
 
