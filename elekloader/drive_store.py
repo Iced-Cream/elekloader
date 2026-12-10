@@ -312,6 +312,9 @@ class Want:
                 raise ModError('%s: storage field %r: +Drive storage keeps no sample-scope fields ("scope": "sample")'
                                % (mid, sym))
             self.cold.update((mid, s) for s in store.parse_cold(m))
+            for sym in store.expand_scenes(m)[1]:   # core-ar2 0.28's scene and perf scopes: a flashed build's only
+                raise ModError('%s: storage field %r: +Drive storage keeps no scene- or perf-scope fields '
+                               '("scope": "scene" or "perf")' % (mid, sym))
             for sym, scope, bits in store.parse_decls(m):
                 self.decls.append((mid, sym, scope, bits))
             self.inline.update({(mid, s): v for s, v in store.parse_inline(m).items()})

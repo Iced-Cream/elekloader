@@ -95,3 +95,12 @@ test('a cold blob (core-ar2 0.29) needs a build with cold storage, as drive_stor
   assert.throws(() => ds.fit(base(j), new ds.Want([m])), (e: Error) => e instanceof ModError
     && e.message === `m: storage field 'c': a cold blob ("cold": true) needs cold storage, which the flashed build keeps none of (core-ar2 0.29)`)
 })
+
+test('a scene- or perf-scope field (core-ar2 0.28) is refused, as drive_store.Want refuses it', () => {
+  for (const scope of ['scene', 'perf']) {
+    const m = { id: 'm', storage: [{ sym: 's', scope, bits: 4 }] }
+    assert.throws(() => new ds.Want([m]), (e: Error) => e instanceof ModError
+      && e.message === `m: storage field 's': +Drive storage keeps no scene- or perf-scope fields ("scope": "scene" or "perf")`)
+  }
+})
+
