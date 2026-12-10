@@ -1259,9 +1259,9 @@ static int codes(struct ds_state *st, const struct ds_base *b, struct work *W, c
         if (flashed[c->kind][c->v])
             continue;
         if (x && (x->flags & DS_LOCK) && in_kept(W, nkept, c->mod, c->sym) && want_kind(x) == c->kind)
-            W->t[nt++] = *c;
+            dl_memcpy(&W->t[nt++], c, sizeof *c);    /* not a struct copy: GCC calls memcpy for one */
         else
-            W->fr[nfr++] = *c;
+            dl_memcpy(&W->fr[nfr++], c, sizeof *c);
     }
     for (k = 0; k < DS_KINDS; k++)
         nxt[k] = st->next_code[k];
@@ -1903,10 +1903,9 @@ static int allocate(const struct ds_base *b, const u8 *prev, u32 nprev, const st
         st->nkn = ds_knobs_in->n;
         st->nfkn = ds_knobs_in->nf;
         st->next_knob = ds_knobs_in->next;
-        for (i = 0; i < st->nkn; i++)
-            st->kn[i] = ds_knobs_in->kn[i];
-        for (i = 0; i < st->nfkn; i++)
-            st->fkn[i] = ds_knobs_in->fkn[i];
+        /* dl_memcpy, not a loop: GCC turns the loop into a call of memcpy, which no mod exports */
+        dl_memcpy(st->kn, ds_knobs_in->kn, st->nkn * sizeof st->kn[0]);
+        dl_memcpy(st->fkn, ds_knobs_in->fkn, st->nfkn * sizeof st->fkn[0]);
     }
     out->bytes = ds_encode(st, &out->nbytes);
     rc = out->bytes ? 0 : -1;
