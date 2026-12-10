@@ -3,14 +3,16 @@
 fields back after ticks, a save and a power cycle; a power cut at any write of a save, torn or not, reading
 the new values, the old ones or defaults and never a mix; a torn tick write costing its own sector; a field
 set while its sector is written; records grown or a scope added between builds; a generation's repack; stamps;
-handles shared, held and foreign; and ext_geo_from's layout against store.ext_geometry. And the cold blobs
-(mods/core-ar2/cold.c, 0.29) with tests/core_ar2_cold_host.c: the overlay, saves, SAVE AS, pastes, the boot's
-carry, and a power cut at any write of each, torn or not. And the sample scope (mods/core-ar2/slots.c, 0.29) with
+handles shared, held and foreign; and ext_geo_from's layout against store.ext_geometry. Twice: built as
+core-ar2 builds it (the Rytm), and as core-a4mk2 0.14 does, with its mod.json's cflags (6 tracks a pattern, an
+11-bit sound handle, a pasted extension's new stamp). And the cold blobs (mods/core-ar2/cold.c, 0.29) with
+tests/core_ar2_cold_host.c: the overlay, saves, SAVE AS, pastes, the boot's carry, and a power cut at any write of each, torn or not. And the sample scope (mods/core-ar2/slots.c, 0.29) with
 tests/core_ar2_slots_host.c: identities taken, a changed slot's fields cleared and no other's.
 
     python tests/test_core_ar2_ext.py
 
 Needs a C compiler (cc)."""
+import json
 import os
 import subprocess
 import sys
@@ -22,13 +24,21 @@ sys.path.insert(0, ROOT)
 from elekloader import store  # noqa: E402
 
 SRC = os.path.join(ROOT, 'mods', 'core-ar2', 'ext.c')
-DEV = 'analog-rytm-mk2'
 
 
-def build(work):
-    exe = os.path.join(work, 'core_ar2_ext_host')
-    subprocess.run(['cc', '-O1', '-Wall', '-Werror', '-o', exe, os.path.join(HERE, 'core_ar2_ext_host.c'), SRC],
-                   check=True)
+def a4_cflags():
+    with open(os.path.join(ROOT, 'mods', 'core-a4mk2', 'mod.json')) as f:
+        return [c for c in json.load(f)['cflags'] if c.startswith('-D')]
+
+
+# (device, core version, extra cflags)
+BUILDS = (('analog-rytm-mk2', '0.28', []), ('analog-four-mk2', '0.14', a4_cflags()))
+
+
+def build(work, dev, flags):
+    exe = os.path.join(work, 'core_ar2_ext_host-' + dev)
+    subprocess.run(['cc', '-O1', '-Wall', '-Werror'] + flags
+                   + ['-o', exe, os.path.join(HERE, 'core_ar2_ext_host.c'), SRC], check=True)
     return exe
 
 
@@ -55,12 +65,12 @@ def geometry_cases():
         + [F('a', 'p%d' % i, 'xpattern', 32) for i in range(192)] + [F('a', 't%d' % i, 'xtrack', 32) for i in range(24)]
 
 
-def check_geometry(exe):
+def check_geometry(exe, dev, core):
     bad = 0
     for decls in geometry_cases():
-        lock, _ = store.allocate(None, decls, DEV, '0.28')
-        syms, _ = store.symbols(lock, DEV)
-        geo = store.ext_geometry(lock, DEV)
+        lock, _ = store.allocate(None, decls, dev, core)
+        syms, _ = store.symbols(lock, dev)
+        geo = store.ext_geometry(lock, dev)
         args = [str(syms[k]) for k in store.EXT_GEO_SYMS]
         out = subprocess.run([exe, 'geo'] + args, capture_output=True, text=True, check=True).stdout.split('\n')
         got = [tuple(int(v) for v in ln.split()) for ln in out[:6]]
@@ -69,17 +79,20 @@ def check_geometry(exe):
             bad += 1
             print('FAIL geometry %s: got %s %s, want %s %s' % (decls[:2], got, out[6], want, geo['sectors']))
     if not bad:
-        print('ok ext_geo_from gives store.ext_geometry\'s layout')
+        print('ok ext_geo_from gives store.ext_geometry\'s layout (%s)' % dev)
     return bad
 
 
 def main():
+    bad = 0
     with tempfile.TemporaryDirectory() as work:
-        exe = build(work)
-        r = subprocess.run([exe], capture_output=True, text=True)
-        print(r.stdout, end='')
-        bad = r.stdout.count('FAIL') + (r.returncode != 0 and 'FAIL' not in r.stdout)
-        bad += check_geometry(exe)
+        for dev, core, flags in BUILDS:
+            print('-- %s (core %s)' % (dev, core))
+            exe = build(work, dev, flags)
+            r = subprocess.run([exe], capture_output=True, text=True)
+            print(r.stdout, end='')
+            bad += r.stdout.count('FAIL') + (r.returncode != 0 and 'FAIL' not in r.stdout)
+            bad += check_geometry(exe, dev, core)
         r = subprocess.run([build_cold(work)], capture_output=True, text=True)
         print(r.stdout, end='')
         bad += r.stdout.count('FAIL') + (r.returncode != 0 and 'FAIL' not in r.stdout)

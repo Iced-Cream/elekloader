@@ -39,11 +39,9 @@
 #define FORMAT 3                        /* 3: a map of the sectors written; 2: a record's bytes in 32 bits; 1: 16 (2 and 1 still read, every sector written) */
 #define MAPAT 96                        /* the map's first byte in the header */
 
-static const unsigned bits_of[XS_N] = {0, 0, 12, 9, 8, 0};   /* store.py's handle_bits; none for the fixed scopes */
-/* store.py's records: as many as the live items name at once (extio.c's scan): the 2 kit sets' 3072
- * sounds, the pool's 128 and 12 in each of the copy and undo; 256 kits and 2; the working pattern, the
- * 128 and 2 */
-static const unsigned real_of[XS_N] = {0, 0, 2 * 128 * 12 + 128 + 2 * 12, 2 * 128 + 2, 1 + 128 + 2, 0};
+static const unsigned bits_of[XS_N] = {0, 0, EXT_BITS_SOUND, EXT_BITS_KIT, EXT_BITS_PATTERN, 0};   /* store.py's handle_bits; none for the fixed scopes */
+/* store.py's records: as many as the live items name at once (extio.c's scan); ext.h's EXT_RECORDS_ */
+static const unsigned real_of[XS_N] = {0, 0, EXT_RECORDS_SOUND, EXT_RECORDS_KIT, EXT_RECORDS_PATTERN, 0};
 static const unsigned hbase[XS_N] = {0, 0, EXT_HSOUND, EXT_HKIT, EXT_HPATTERN, 0};
 static const unsigned gen_of[XS_N] = {XG_PROJECT, XG_GLOBAL, XG_SOUND, XG_KIT, XG_PATTERN, XG_TRACK};
 
@@ -166,7 +164,7 @@ unsigned char *ext_rec(struct ext *x, unsigned scope, unsigned h)
     return x->pay + rec_at(&x->g, scope, h - 1);
 }
 
-/* track t (0..12) of the pattern whose handle is h */
+/* track t (0..EXT_TRACKS - 1) of the pattern whose handle is h */
 unsigned char *ext_track(struct ext *x, unsigned h, unsigned t)
 {
     if (!h || t >= EXT_TRACKS)
@@ -784,3 +782,24 @@ int ext_tick(struct ext *x, const struct ext_io *io, unsigned base)
         return pend_header(x, io, base);
     return 0;
 }
+
+#ifdef EXT_RESTAMP
+/* (core-a4mk2 0.14) the header at sector base, when it carries the stamp
+ * (id, count), rewritten under the stamp (nid, ncount) with home slot home:
+ * a pasted project's new ID. 1 rewritten, 0 no such header, -1 the device
+ * failed */
+int ext_restamp(struct ext *x, const struct ext_io *io, unsigned base, unsigned id, unsigned count, unsigned nid,
+                unsigned ncount, unsigned home)
+{
+    struct ext_geo o;
+    if (!id || io->read(io->ctx, base, x->stage))
+        return id ? -1 : 0;
+    if (!header_read(x->stage, &o, id, count))
+        return 0;
+    put32(x->stage + 8, nid);
+    put32(x->stage + 12, ncount);
+    put16(x->stage + 22, home);
+    put32(x->stage + 508, ext_crc32(x->stage, 508));
+    return io->write(io->ctx, base, x->stage) ? -1 : 1;
+}
+#endif

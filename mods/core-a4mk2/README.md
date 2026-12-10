@@ -162,7 +162,7 @@ stock function gives up space:
 | sound | live sound +0xd4, +0xd5, +0xe0, +0xe1 (32 bits) | stored sound +0xdc, +0xdd, +0xe8, +0xe9 (stock's raw copy of the live bytes), the layout ID at +0xea, +0xeb, +0xf1, +0xf2 and the generation at +0xf3 |
 | kit | live kit +0x950..+0x95f (128 bits) | stored kit +0x5b0..+0x5bf (its FX block's +0x18, never saved or loaded), the ID at +0x5c0, the generation at +0x5c4 |
 | global | `core_store_globals` (8 bytes a slot) | stored slot: bytes +3..+7 of its first three 16-byte entries (+0xd1), which stock writes as 0 and never reads, with the ID and generation after the data |
-| pattern track | live track +0x2ea (64 bytes) | the tagged store |
+| pattern track | live track +0x371 (64 bytes) | the tagged store |
 | pattern | live pattern +0x16eda (64 bytes) | the tagged store |
 | project | the tagged store | the tagged store |
 
@@ -227,11 +227,8 @@ What differs from core-ar2 0.3:
   global slot sent and received as SysEx keeps its mod data in the same
   layout (the Rytm's slot has no room for one and drops it).
 - **The kit keeps 128 bits**, and a kit init site clears them.
-- **The current kit's write-through, and the copy into the stored project
-  after SAVE PROJECT AS** (above).
-- **Six tracks a pattern**: the pattern-track scope is 129 x 6 items, so a
-  track field of up to 2 bytes each fits the default split and 3 bytes fit
-  too (the Rytm's 13 tracks don't).
+- **Six tracks a pattern**: the pattern-track scope is 129 x 6 items, so 3
+  bytes a track fit (the Rytm's 13 tracks don't).
 
 What it does not do:
 
@@ -247,6 +244,18 @@ What it does not do:
   pushes, into the slot every unused parameter goes to; that nothing reads
   that slot is inferred from the code; on a unit (21 Oct 2026) a pattern
   sounded the same with store-check's markers in every sound.
+
+## Extension storage (0.14)
+
+core-ar2 0.28's (docs/ADAPTING.md, "Extension storage"), `ext.c` built
+for 6 tracks and an 11-bit sound handle; `extio.c` has the rest.
+
+From 0.16 the layout words (`__xsz1` ... `__xgen2`) are copied into
+`core_ext_layout` at boot, where an A4 Drive Loader (drive-loader-a4mk2 0.6)
+writes its mods' layout in `ev_boot_drive`; `core_boot_drive` calls
+`core_ext_relayout` before the boot's project load, which is the call right
+after it on the A4, so the load reads the working extension under the grown
+layout (core-ar2 0.28's, docs/DRIVE.md, "Extension storage on the +Drive").
 
 ## Restarts
 
