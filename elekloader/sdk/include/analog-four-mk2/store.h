@@ -139,6 +139,10 @@ int core_store_write(unsigned field, void *item, int index, const void *buf, uns
  * for the working copy and 0 once it is up to date. */
 extern volatile unsigned core_ext_junk, core_ext_bad, core_ext_last, core_ext_hf[3], core_ext_hn[3];
 extern volatile unsigned core_ext_busy;
+/* core-a4mk2 0.17 save timers (stats): the last slot save's extension part
+ * in ms and the data sectors it wrote, and the last whole-image serialize
+ * (stock's project save into an image) in ms. */
+extern volatile unsigned core_ext_save_ms, core_ext_wrote, core_ser_ms;
 
 /* core-a4mk2 0.6: after a mod's own keys, encoders or settings change a field
  * of the live project, so that a project load asks first, as after a stock

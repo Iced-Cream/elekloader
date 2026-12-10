@@ -206,6 +206,8 @@ volatile unsigned char core_store_globals[4][GLOBAL_BYTES];
  * version loads */
 static unsigned char *st_image = S;
 extern unsigned core_follow_img;     /* (0.17) extio.c */
+volatile unsigned core_ser_ms;               /* (0.17, stats) the last st_file_save's serialize (PROJECT_SAVE) time, in ms */
+#define SER_DTCN0 (*(volatile unsigned *)0xfc07000c)   /* DMA timer 0, the 132 MHz bus clock */
 
 /* the live generations, one byte a scope (sound .. project): this
  * build's from .boot, which the Drive Loader may change in ev_boot_drive to
@@ -1151,9 +1153,12 @@ static void from_stored(unsigned char *img, int flags)
 int st_file_save(unsigned char *dst, void *live, int flags, void *progress)
 {
     int r;
+    unsigned t0;
     st_image = dst;
     core_follow_img = dst != S ? (unsigned)dst : 0;   /* (0.17) its copies carry no handle (extio.c) */
+    t0 = SER_DTCN0;
     r = PROJECT_SAVE(dst, live, flags, progress);
+    core_ser_ms = (SER_DTCN0 - t0) / 132000u;
     core_follow_img = 0;
     st_image = S;
     if (r && dst != S && live == LIVE_PROJECT && is_image(dst)) {

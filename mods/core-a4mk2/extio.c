@@ -127,8 +127,8 @@ static unsigned drain_ev[2] __attribute__((aligned(4)));                    /* t
 static unsigned char drain_on;                  /* the task runs: the tick no longer writes */
 unsigned core_ext_drained;                      /* card writes the drain task made (stats) */
 unsigned core_ext_busy;                         /* (0.17) 1 while changed sectors wait for the working copy (stats) */
-unsigned core_ext_wrote;                        /* (0.17, stats) data sectors the last slot save wrote */
-unsigned core_ext_save_ms;                      /* (0.17, stats) how long its extension part took, in ms (to 32 s) */
+volatile unsigned core_ext_wrote;                        /* (0.17, stats) data sectors the last slot save wrote */
+volatile unsigned core_ext_save_ms;                      /* (0.17, stats) how long its extension part took, in ms (to 32 s) */
 unsigned core_ext_dropped;                      /* writes a full scope dropped (stats) */
 unsigned core_ext_junk;                         /* items the last scan saw naming no record (stats) */
 unsigned core_ext_bad;                          /* sectors the last load found bad (stats) */
