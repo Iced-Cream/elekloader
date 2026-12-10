@@ -521,8 +521,8 @@ extension's.
 ### Scene, perf, step and sample fields on the +Drive
 
 With core-ar2 0.29 a loaded mod's field of scope `"scene"`, `"perf"`,
-`"step"` or `"sample"` (ADAPTING.md) goes where it would go flashed: the
-loader expands it as the linker does (a kit array of 12, a track array of 64,
+`"step"` (or its alias `"steps": true`) or `"sample"` (ADAPTING.md) goes where
+it would go flashed: the loader expands it as the linker does (a kit array of 12, a track array of 64,
 a project array of 127 or a project blob of 127 times its bytes, cold where
 the field is), places it in the extension, and flags its `core_ext_fields`
 entry (bit 22 scene, 21 perf, 20 step, 23 sample), so the core moves it with

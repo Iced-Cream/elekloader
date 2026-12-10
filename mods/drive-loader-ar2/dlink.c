@@ -996,7 +996,7 @@ static int storage(struct dmod *m, const char *p, const u8 *buf, u32 len)
     if (!js_open(&j, '['))
         return DL_R_FORMAT;
     while (js_next(&j, ']', &first)) {
-        int f2 = 1, v, has_smooth = 0, has_init = 0, scope = -1, has_bits = 0, cold = 0, key = 0;
+        int f2 = 1, v, has_smooth = 0, has_init = 0, scope = -1, has_bits = 0, cold = 0, key = 0, steps = 0;
         s32 bits = -1, count = 0, bytes = 0;
         u32 init = 0, where = DS_PREFER;
         u16 sym = NONE;
@@ -1047,6 +1047,10 @@ static int storage(struct dmod *m, const char *p, const u8 *buf, u32 len)
                         return DL_R_FORMAT;
                     where = v ? DS_INLINE : DS_OUTLINE;
                 }
+            } else if (js_eq(s, n, "steps")) {      /* "steps": true, an alias of "scope": "step" */
+                if (!js_bool(&j, &v) || !v)
+                    return DL_R_FORMAT;
+                steps = 1;
             } else if (js_eq(s, n, "cold")) {       /* core-ar2 0.29: a byte blob in the cold area */
                 if (!js_bool(&j, &cold))
                     return DL_R_FORMAT;
@@ -1076,6 +1080,14 @@ static int storage(struct dmod *m, const char *p, const u8 *buf, u32 len)
             } else {
                 return DL_R_FORMAT;      /* "track" too: the Rytm has no CV track */
             }
+        }
+        if (steps) {                     /* a track field, or one with no scope (store._steps_alias) */
+            if (scope >= 0 && scope != KEY_SCOPE[DS_KEY_STEP])
+                return DL_R_FORMAT;
+            if (key && key != DS_KEY_STEP)
+                return DL_R_FORMAT;
+            key = DS_KEY_STEP;
+            scope = KEY_SCOPE[DS_KEY_STEP];
         }
         if (key) {                       /* one element a scene, perf, sample slot or step: no "count", not
                                           * lockable, a handle or inline; a "bytes" only of a sample's */

@@ -2034,7 +2034,7 @@ def test_the_descriptor_names_the_extension_for_the_drive_loader():
             return out, desc.decode(out.image, desc.find(out.image)[0])
         out, d = build(True)
         x = d['ext']
-        assert d['abi'] == (1, 4) and x['ram'] == out.map['__ext_ram'] and x['sectors'] == 4096
+        assert d['abi'] == (1, 4) and x['ram'] == out.map['__ext_ram'] and x['sectors'] == store.EXT_SECTORS
         assert x['bytes'] == out.layout['bss'][1] - x['ram'] > 0
         assert dict((nm, (used, gen)) for nm, used, gen in x['scopes'])['xsound'][0] == 4
         assert [nm for nm, _u, _g in x['scopes']] == list(store.XSCOPES)

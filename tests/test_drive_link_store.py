@@ -363,7 +363,8 @@ def main():
             {'sym': 'ka_m', 'scope': 'sample', 'bits': 9}]})
         kb = storage_mod(B, {'id': 'kb', 'storage': [
             {'sym': 'kb_c', 'scope': 'sample', 'bytes': 300, 'cold': True},
-            {'sym': 'kb_x', 'scope': 'kit', 'bits': 2}]})
+            {'sym': 'kb_x', 'scope': 'kit', 'bits': 2},
+            {'sym': 'kb_t', 'steps': True, 'bits': 3}]})     # the alias of "scope": "step"
         kbad = storage_mod(B, {'id': 'kc', 'storage': [{'sym': 'kc_s', 'scope': 'scene', 'bits': 4, 'count': 3}]})
         prev = None
         for name, chosen in (('keyed fields placed', [ka, kb]),
@@ -383,8 +384,8 @@ def main():
             if name.startswith('keyed fields placed'):
                 p = r.placed
                 flags = sorted(int.from_bytes(e[:4], 'big') & (15 << 20) for e in p.field_entries)
-                check('keyed fields placed: one entry each flagged (step, perf, scene, sample x2 + the core\'s ids)',
-                      flags == sorted([1 << 20, 1 << 21, 1 << 22, 1 << 23, 1 << 23, 0])
+                check('keyed fields placed: one entry each flagged (step x2, perf, scene, sample x2 + the core\'s ids)',
+                      flags == sorted([1 << 20, 1 << 20, 1 << 21, 1 << 22, 1 << 23, 1 << 23, 0])
                       and p.sample_ids and p.descriptors[('ka', 'ka_t')] >> 28 == mstore.SC_TABLE,
                       ([hex(f) for f in flags], p.sample_ids, hex(p.descriptors[('ka', 'ka_t')])))
             if name.startswith('a scene field'):

@@ -572,6 +572,7 @@ def _storage(v, fields, exports, state, build, keep):
         where, count, nbytes = mstore.PREFER, 0, 0      # core-ar2 0.28
         cold = False                            # core-ar2 0.29
         key = None                              # core-ar2 0.29: a keyed scope (drive_store.KEYS)
+        steps = False
         on = {}
         for k, x in f.items():                  # in the file's order, as the boot linker reads it
             if k == 'sym':
@@ -604,6 +605,10 @@ def _storage(v, fields, exports, state, build, keep):
                 if type(x) is not bool and x != mstore.PREFER:
                     return 'format', 'storage'
                 where = x
+            elif k == 'steps':                  # "steps": true, an alias of "scope": "step" (store._steps_alias)
+                if x is not True:
+                    return 'format', 'storage'
+                steps = True
             elif k == 'cold':                   # core-ar2 0.29: a byte blob in the cold area
                 if type(x) is not bool:
                     return 'format', 'storage'
@@ -620,6 +625,10 @@ def _storage(v, fields, exports, state, build, keep):
                 cv = True
             else:
                 return 'format', 'storage'      # "track" too where the device has no CV track
+        if steps:                               # a track field, or one with no scope
+            if (scope is not None and mstore.SCOPES[scope - 1] != 'track') or key not in (None, 'step'):
+                return 'format', 'storage'
+            key, scope = 'step', mstore.SCOPES.index('track') + 1
         if key:                                 # one element a scene, perf, sample slot or step (store.expand_scenes,
             # expand_samples): no "count", not lockable, a handle or inline; a "bytes" only of a sample's
             if count or on.get('lock') or on.get('handle') or where is True or (nbytes and key != 'sample') \
