@@ -581,7 +581,7 @@ def _storage(v, fields, exports, state, build, keep):
                     return 'limit', 'storage'
                 sym = x
             elif k == 'scope':
-                key = x if x in ds.KEYS and not kinded else None
+                key = x if x in ds.KEYS else None      # the core's exports decide which it keeps (b.keeps)
                 if x not in mstore.SCOPES and key is None:
                     return 'format', 'storage'
                 scope = mstore.SCOPES.index(KEY_SCOPE[key] if key else x) + 1

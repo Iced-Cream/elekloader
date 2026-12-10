@@ -43,25 +43,23 @@ WHERE = {True: 1, False: 2}                     # "inline": true, false; else "p
 
 def want_words(mods, a4=False):
     """The chosen mods' fields as the loader gives them: by mod id (bytes), each mod's in its order; the Rytm's
-    with each one's "inline", count and bytes (core-ar2 0.28)."""
+    and the A4's with each one's "inline", count, bytes and key (core-ar2 0.28 and 0.29, core-a4mk2 0.16)."""
     out = []
     for m in sorted(mods, key=lambda m: m['id'].encode('utf-8')):
-        keys = {}
-        if not a4:                                  # keyed fields, expanded as dlink.c gives them (core-ar2 0.29)
-            sys.path.insert(0, ROOT)
-            from elekloader import store
-            m, smp = store.expand_samples(m)
-            keys = dict.fromkeys(smp, 'sample')
-            m, sc = store.expand_scenes(m)
-            keys.update(sc)
+        sys.path.insert(0, ROOT)                    # keyed fields, expanded as dlink.c gives them (core-ar2 0.29)
+        from elekloader import store
+        m, smp = store.expand_samples(m)
+        keys = dict.fromkeys(smp, 'sample')
+        m, sc = store.expand_scenes(m)
+        keys.update(sc)
         for f in m['storage']:
             flags = sum(v for k, v in FLAGS if f.get(k) is True) | (8 if f.get('smooth') is False else 0) \
-                | (64 if f.get('track') == 'cv' or (f.get('cold') is True and not a4) else 0)
+                | (64 if f.get('track') == 'cv' or (f.get('cold') is True and not a4) else 0) \
+                | (128 if f.get('cold') is True and a4 else 0)
             w = '%s %s %d %d %d %d' % (m['id'].encode('utf-8').hex(), f['sym'].encode('utf-8').hex(),
                                        SCOPES.index(f['scope']) + 1, f.get('bits', 8), f.get('init', 0), flags)
-            if not a4:
-                w += ' %d %d %d %d' % (WHERE.get(f.get('inline'), 0), f.get('count', 0), f.get('bytes', 0),
-                                       KEY_NUM.get(keys.get(f['sym']), 0))
+            w += ' %d %d %d %d' % (WHERE.get(f.get('inline'), 0), f.get('count', 0), f.get('bytes', 0),
+                                   KEY_NUM.get(keys.get(f['sym']), 0))
             out.append(w)
     return out
 
@@ -75,21 +73,20 @@ def step_input(bj, mods, prev, op, arg, a4=False):
     words += [str(len(bj['ccs']))] + [str(x) for c in bj['ccs'] for x in c]
     words += [str(bj['inits'])] + [str(-1 if bj['room'].get(t) is None else bj['room'][t]) for t in TABLES]
     words += [str(int(bj.get('live_dst', False)))]
-    if not a4:
-        x = bj.get('ext')
-        words.append('1' if x else '0')
-        if x:
-            for xs in XSCOPES:
-                words += [str(x['used'][xs]), str(x['gen'][xs])]
-            words += [str(x['sectors']), str(bj.get('nfields', 0)), str(bj['room'].get('core_ext_fields', -1))]
-            c = bj.get('cold')
-            words.append('1' if c else '0')
-            if c:
-                for cs in CSCOPES:
-                    words += [str(c['used'][cs]), str(c['gen'][cs])]
-            fk = bj.get('flashed_keys') or {}
-            words += [str(sum(1 << KEY_NUM[k] for k in bj.get('keeps', ())))]
-            words += [str(fk.get(k, 0)) for k in KEYS]
+    x = bj.get('ext')
+    words.append('1' if x else '0')
+    if x:
+        for xs in XSCOPES:
+            words += [str(x['used'][xs]), str(x['gen'][xs])]
+        words += [str(x['sectors']), str(bj.get('nfields', 0)), str(bj['room'].get('core_ext_fields', -1))]
+        c = bj.get('cold')
+        words.append('1' if c else '0')
+        if c:
+            for cs in CSCOPES:
+                words += [str(c['used'][cs]), str(c['gen'][cs])]
+        fk = bj.get('flashed_keys') or {}
+        words += [str(sum(1 << KEY_NUM[k] for k in bj.get('keeps', ())))]
+        words += [str(fk.get(k, 0)) for k in KEYS]
     w = want_words(mods, a4)
     words += [str(len(w))] + w
     words += [prev.hex() if prev else '-', op]
@@ -166,10 +163,10 @@ def random_runs(exe, runs, steps, seed=5, a4=False):
             ccs = [(0, c) for c in rnd.sample([8, 9, 48, 84, 85, 119, 116], rnd.choice([0, 1, 3]))]
         vers = [0] * len(names)
         live = run % 2 == 1 and not a4          # odd runs: a core with its LFO fields live (core_lfo_dsts)
-        ext = run % 4 >= 2 and not a4           # runs 3, 4 of each 4: extension storage (core-ar2 0.28)
+        ext = run % 4 >= 2                      # runs 3, 4 of each 4: extension storage (core-ar2 0.28, core-a4mk2 0.16)
         xused = {xs: 0 for xs in XSCOPES}
         xgen = {xs: 1 for xs in XSCOPES}
-        cold = ext and run % 8 >= 4             # and of those, half with cold storage (core-ar2 0.29)
+        cold = ext and run % 8 >= 4 and not a4  # and of those, half with cold storage (core-ar2 0.29; none on the A4)
         cused = {cs: 0 for cs in CSCOPES}
         cgen = {cs: 1 for cs in CSCOPES}
         for k in range(steps):

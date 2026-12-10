@@ -62,7 +62,11 @@ def flashed(B, pad=0, store=False, stage_top=False, payload_skip=False, abs16=Fa
                 core['sections']['.bss']['size'] = 48
                 core['symbols']['core_ext_cold'] = ['.bss', 40]
                 core['exports'].append('core_ext_cold')
-            if keyed:                           # and core-ar2 0.29's keyed fields for loaded mods
+            if keyed == 'a4':                   # core-a4mk2 0.15's: perf and step fields, no scenes or samples
+                core['sections']['.bss']['size'] = 56
+                core['symbols'].update({'core_perf_moved': ['.bss', 48], 'core_step_moved': ['.bss', 52]})
+                core['exports'] += ['core_perf_moved', 'core_step_moved']
+            elif keyed:                         # and core-ar2 0.29's keyed fields for loaded mods
                 core['sections']['.bss']['size'] = 56
                 core['symbols'].update({'core_sample_field': ['.bss', 48], 'core_scene_moved': ['.bss', 52],
                                         'core_step_moved': ['.bss', 52]})

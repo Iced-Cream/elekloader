@@ -178,6 +178,12 @@ the ids its entries name are checked as the build's linker checks them (docs/DRI
 the +Drive"): `dlink.c` with `DL_KNOBS` (`dl.h`), the flashed ids from the descriptor's claims of
 kind 4. `F_KNOBS` (`drive_knobs` in `route.s`) tells host tools (tests/test_drive_knobs.py).
 
+## Extension storage
+
+From 0.6 (core-a4mk2 0.16) a loaded mod's field, perf and step fields too, goes where it would go flashed
+(docs/DRIVE.md, "Extension storage on the +Drive"): drive-loader-ar2 0.19's code with the A4's geometry
+(`ext_geo`) and `.store` format 7.
+
 ## Files
 
 | file | from drive-loader-ar2 | what |
@@ -187,9 +193,9 @@ kind 4. `F_KNOBS` (`drive_knobs` in `route.s`) tells host tools (tests/test_driv
 | `boot.c` | logic kept, glue retraced | the boot, the crash guard |
 | `json.c`, `json.h`, `sha256.c` | unchanged (tests/test_drive_a4_store.py checks) | JSON, hashes |
 | `names.inc` | `.units` (drive-loader-ar2 0.15's) | the route's names |
-| `park.c`, `park.h` | `.store` formats 2 and 3 (tests/test_drive_a4_park.py) | parked mods, the build list's saved data `*` |
+| `park.c`, `park.h` | `.store` formats 2, 3 and 7 (tests/test_drive_a4_park.py) | parked mods, the build list's saved data `*` |
 | `dlink.c` | storage fields as the A4 takes them: `"track": "cv"`, `"mod"` on a kit field, no `"lfo"`; `abs16`; std1; +Drive collections with `DL_COLLECTIONS`; knob ids with `DL_KNOBS`; the payload skip is built only with `DL_PAYLOAD_SKIP` | the linker |
-| `dstore.c`, `dstore.h` | lock codes per track kind (0x70..0x7f each), the A4's CC pool, `.store` formats 2 and 3 (tests/test_drive_a4_dstore_host.py) | +Drive storage |
+| `dstore.c`, `dstore.h` | lock codes per track kind (0x70..0x7f each), the A4's CC pool, `.store` formats 2, 3 and 7 (tests/test_drive_a4_dstore_host.py) | +Drive storage |
 | `dl.h`, `flush.s` | comments, `DL_PAYLOAD_SKIP` and `DL_COLLECTIONS` | the linker's interface; the site writes and cache push, by line address (the A4 sets the Rytm's CACR and ACR0) |
 | `skip.c`, `skip.h`, `payload.c` | `payload.c` checks the file's sector too | payload skip while staging (tests/test_drive_payload_skip.py), the Drive payload table, its API and reader (tests/test_drive_a4_payload.py) |
 | `page.c`, `page.s`, `clip.inc` | model kept, view new (std1; stock addresses only for the row's label and icon, `page.s`) | the MODS page ([PAGE.md](PAGE.md); tests/test_drive_a4_page.py) |

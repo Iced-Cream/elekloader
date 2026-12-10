@@ -4,7 +4,8 @@ Drive Loader's linker (mods/drive-loader-a4mk2/dlink.c, dstore.c) built for the 
 made-up Analog Four MKII build of the A4 loader's kind whose core keeps extension storage, step by step
 with /mods/.store carried from one boot to the next, against the twin (elekloader/drive.py): the same
 verdicts, area bytes, tables, core_store_gens, core_ext_layout, grown extension RAM and .store bytes
-(format 7: codes per track kind beside the extension scopes), and the MODS page's check of each set.
+(format 7: codes per track kind beside the extension scopes), and the MODS page's check of each set; and
+perf- and step-scope fields (core-a4mk2 0.15) on loaded mods as flashed, a scene field refused.
 
     python tests/test_drive_a4_link_store.py
 
@@ -30,8 +31,9 @@ class Built:
     """The A4 loader's kind of flashed build (staged at the top, payload skip, abs16, +Drive collections),
     keeping +Drive storage and, with ext, extension storage."""
 
-    def __init__(self, B, ext=True):
-        mods = TD.flashed(B, store=True, stage_top=True, payload_skip=True, abs16=True, collections=True, ext=ext)
+    def __init__(self, B, ext=True, keyed=False):
+        mods = TD.flashed(B, store=True, stage_top=True, payload_skip=True, abs16=True, collections=True, ext=ext,
+                          keyed='a4' if keyed else False)
         out = link.link([link.Mod2(d, d['id']) for d in mods], B.img)
         self.B, self.out = B, out
         self.build = drive.load_build(out.image)
@@ -93,6 +95,47 @@ def main():
                       kinds)
             print('    %s: ext_ram %d, loads %s' % (name, r.placed.ext_ram if r.placed else -1,
                                                     [c.id for c in r.live]))
+            prev = st
+    # core-a4mk2 0.15: perf- and step-scope fields on loaded mods, as flashed: expanded, flagged in their
+    # core_ext_fields entries; no scenes on the A4, so a scene field is refused for its mod
+    with Bench('analog-four-mk2') as B:
+        F = Built(B, keyed=True)
+        check('the made-up A4 build keeps perf and step fields', F.build.base.keeps == {'perf', 'step'},
+              F.build.base.keeps)
+        ka = storage_mod(B, {'id': 'ka', 'storage': [
+            {'sym': 'ka_p', 'scope': 'perf', 'bits': 6, 'init': 2},
+            {'sym': 'ka_t', 'scope': 'step', 'bits': 5},
+            {'sym': 'ka_x', 'scope': 'kit', 'bits': 2}]})
+        kb = storage_mod(B, {'id': 'kb', 'storage': [{'sym': 'kb_t', 'scope': 'step', 'bits': 3}]})
+        ks = storage_mod(B, {'id': 'ks', 'storage': [{'sym': 'ks_s', 'scope': 'scene', 'bits': 4}]})
+        prev = None
+        for name, chosen in (('keyed fields placed', [ka, kb]),
+                             ('ka out: its keyed fields park', [kb]),
+                             ('ka back to its places', [ka, kb]),
+                             ('a scene field: refused, the others load', [ka, kb, ks]),
+                             ('nothing chosen: every keyed field parks', [])):
+            sm, ram, st = boot(exe, F, chosen, prev, work)
+            r = twin(F, chosen, prev)
+            bad = compare(F, sm, ram, st, r)
+            check(name + ': C and twin agree', not bad, '; '.join(bad))
+            cm, _r, _s = boot(exe, F, chosen, prev, work, check=True)
+            got = [(x['code'], x['detail']) for x in cm['status']]
+            check(name + ': the MODS page check agrees with the boot',
+                  got == [(c.code, drive._cut(c.detail, drive.DETAIL).decode('utf-8', 'replace')) for c in r.choices],
+                  (got, [(c.code, c.detail) for c in r.choices]))
+            if st is not None:
+                fmt = int.from_bytes(st[4:6], 'big')
+                check(name + ': .store is format 7', fmt == ds.FORMAT_EXT_KINDS, fmt)
+            if name.startswith('keyed fields placed'):
+                flags = sorted(int.from_bytes(e[:4], 'big') & (15 << 20) for e in r.placed.field_entries)
+                check('keyed fields placed: one entry each flagged (step x2, perf)',
+                      flags == [1 << 20, 1 << 20, 1 << 21], [hex(f) for f in flags])
+            if name.startswith('a scene field'):
+                why = {c.id: drive.CODES[c.code][0] for c in r.choices}
+                check('a scene field: ks refused, ka and kb load', why['ka'] == why['kb'] == 'ok' and why['ks'] != 'ok',
+                      why)
+            print('    %s: loads %s, codes %s' % (name, [c.id for c in r.live],
+                                                  [(c.id, drive.CODES[c.code][0], c.detail) for c in r.choices]))
             prev = st
     if fails:
         print('%d failed' % len(fails))

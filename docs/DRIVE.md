@@ -531,7 +531,10 @@ flashed one. The build keeps them when it keeps extension storage and its
 core exports `core_scene_moved` (scenes and perfs), `core_perf_moved`
 (perfs), `core_step_moved` (steps) or `core_sample_field` (samples); else
 the field is a `store` refusal (`scene-fields 1 0`, `perf-fields`,
-`step-fields`, `sample-fields`), the others loading. A core keeps at most 32
+`step-fields`, `sample-fields`), the others loading. On the A4
+(drive-loader-a4mk2 0.6) core-a4mk2 0.16 exports `core_perf_moved` and
+`core_step_moved`: perf and step fields load, scene and sample fields are
+refused. A core keeps at most 32
 scene, perf and step fields each, flashed ones included (`scene-fields NEED
 HAVE`). When a loaded mod has a sample field and the flashed build has none,
 the loader also places the core's sample identities (`core_sample_ids`, a
