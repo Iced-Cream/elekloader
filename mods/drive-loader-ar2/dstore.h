@@ -222,7 +222,7 @@ struct ds_out {
     /* core-ar2 0.29, with has_cold: the cold layout words (core_ext_cold) */
     u32 has_cold;
     u32 cold_layout[2];
-    /* core-ar2 0.29: the core's sample identities the +Drive placed, for core_sample_field; 0 none */
+    /* core-ar2 0.30: the core's sample identities the +Drive placed, for core_sample_field; 0 none */
     u32 sample_ids;
     u8 *bytes;                           /* the new /mods/.store */
     u32 nbytes;

@@ -298,10 +298,10 @@ PERF_SYM = 'core_perf_moved'                     # (core-a4mk2 0.15) a core that
 STEP_SYM = 'core_step_moved'                     # (core-a4mk2 0.15) a core that keeps step-scope fields exports it
 COLD_PAYLOAD = 500                               # (0.29) a cold data sector's bytes before its 12 B footer
 COLD_GEO_SYMS = ('__xcold1', '__xcold2')         # (0.29) the cold layout (symbols)
-SAMPLE_SLOTS = 127                               # (0.29) a sample-scope field's elements: one a project sample slot
-SAMPLE_FLAG = 1 << 23                            # (0.29) in a FIELDS_TABLE entry: the field is keyed by sample slot,
+SAMPLE_SLOTS = 127                               # (0.30) a sample-scope field's elements: one a project sample slot
+SAMPLE_FLAG = 1 << 23                            # (0.30) in a FIELDS_TABLE entry: the field is keyed by sample slot,
                                                  # an array's element width in bits 0..5
-SAMPLE_IDS = 'core_sample_ids'                   # (0.29) the core's blob: a header, then each slot's 16-byte identity
+SAMPLE_IDS = 'core_sample_ids'                   # (0.30) the core's blob: a header, then each slot's 16-byte identity
 SAMPLE_IDS_BYTES = 16 * (SAMPLE_SLOTS + 1)
 MAX_ANCESTORS = 15
 MAX_BITS = 32
@@ -597,7 +597,7 @@ def parse_cold(m):
 
 
 def expand_samples(m):
-    """A mod document -> (a copy whose "storage" has each sample-scope field ("scope": "sample", core-ar2 0.29)
+    """A mod document -> (a copy whose "storage" has each sample-scope field ("scope": "sample", core-ar2 0.30)
     as the project-scope field it is laid out as: "bits" an array of 127 ("count"), "bytes" a blob of 127 times
     its bytes, slot n's element or part at n - 1; [sym] of those fields). The document itself when it has none.
     Raises ModError."""
@@ -1909,7 +1909,7 @@ KIND_FIELD, KIND_ARRAY, KIND_BLOB, KIND_COLD = 0, 1, 2, 3      # FIELDS_TABLE's 
 def field_entries(lock, samples=(), scenes=None):
     """-> the table FIELDS_TABLE's entries (core-ar2 0.28), 12 bytes each, by index: the field's scope in
     bits 28..31 and its kind in 24..27 (KIND_FIELD, KIND_ARRAY, KIND_BLOB, KIND_COLD); SAMPLE_FLAG for a
-    sample-scope field (samples: [(mod, sym)], core-ar2 0.29) with an array's element width in bits 0..5, or
+    sample-scope field (samples: [(mod, sym)], core-ar2 0.30) with an array's element width in bits 0..5, or
     SCENE_FLAG, PERF_FLAG or STEP_FLAG for a scene-, perf- or step-scope field (scenes: {(mod, sym): 'scene',
     'perf' or 'step'}) with its element width in bits 0..5; its first bit; an array's elements, a blob's bytes,
     else 0. A cold blob's scope is its x scope's number, its first bit in the cold area's part of that scope."""

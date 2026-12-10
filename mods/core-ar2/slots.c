@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* core-ar2 0.29: the sample scope (docs/ADAPTING.md, "Sample-scope fields").
+/* core-ar2 0.30: the sample scope (docs/ADAPTING.md, "Sample-scope fields").
  * A storage field declared "scope": "sample" is laid out by elekloader as a
  * project array of 127 elements ("bits") or a project blob of 127 equal parts
  * ("bytes", cold or not), slot n's element or part at n - 1, the same layout
@@ -14,7 +14,7 @@
  * reference stored as its identity:
  *   - core_sample_sync, after every project load (store.c, after
  *     core_ext_finish, before ev_project): a project whose blob has no header
- *     (saved before 0.29, or before its first sample-scope field) takes the
+ *     (saved before 0.30, or before its first sample-scope field) takes the
  *     slots' references as they are and clears nothing, so data a mod kept
  *     in the same fields declared as project arrays reads unchanged;
  *   - core_sample_check, every slot against the pool table, right after each

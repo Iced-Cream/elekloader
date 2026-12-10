@@ -399,7 +399,7 @@ DECLS = {
     'cold without bytes': {'storage': [{'sym': 'a', 'scope': 'project', 'bits': 8, 'cold': True}]},
     'cold in a sound': {'storage': [{'sym': 'a', 'scope': 'sound', 'bytes': 8, 'cold': True}]},
     'cold type': {'storage': [{'sym': 'a', 'scope': 'project', 'bytes': 8, 'cold': 1}]},
-    # core-ar2 0.29: a sample-scope field is the project array or blob of 127 it lays out as
+    # core-ar2 0.30: a sample-scope field is the project array or blob of 127 it lays out as
     'sample scope': {'storage': [{'sym': 'a', 'scope': 'sample', 'bits': 15},
                                  {'sym': 'b', 'scope': 'sample', 'bytes': 600, 'cold': True},
                                  {'sym': 'c', 'scope': 'project', 'bits': 4}]},
@@ -744,7 +744,7 @@ def main():
                                   'offsets': store.parse_offsets(doc)}
         except ModError as e:
             out['decls'][name] = {'doc': doc0, 'error': str(e)}
-    # core-ar2 0.29: a sample-scope field's core_ext_fields entry carries SAMPLE_FLAG
+    # core-ar2 0.30: a sample-scope field's core_ext_fields entry carries SAMPLE_FLAG
     lock, _ = store.allocate(None, [('m', 'a', 'xproject', 15), ('m', 'b', 'cproject', 8), ('m', 'c', 'xproject', 4),
                                     ('core', store.SAMPLE_IDS, 'xproject', 8)], DEV, '0.29',
                              counts={('m', 'a'): 127, ('m', 'c'): 3},

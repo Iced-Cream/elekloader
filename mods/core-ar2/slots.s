@@ -1,5 +1,5 @@
 | SPDX-License-Identifier: GPL-2.0-or-later
-| core-ar2 0.29: the sample scope's sites on stock's slot functions (slots.c).
+| core-ar2 0.30: the sample scope's sites on stock's slot functions (slots.c).
 | Every address is OS 1.74's. A function's site is its first whole
 | instructions, which its _stock body re-emits before jumping back in.
 | (0x400b719a, the slot load, is drive.s's core_drive_load_stock.)

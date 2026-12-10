@@ -415,7 +415,7 @@ function extNeed(base: Base, w: Want): [number, number] {
 
 /** core-ar2 0.14: the core's LFO destinations' fields, live (sound, kit). */
 export const LFO_DSTS = 'core_lfo_dsts'
-export const SAMPLE_FIELD = 'core_sample_field'   // core-ar2 0.29: the sample identities' descriptor, live (slots.c)
+export const SAMPLE_FIELD = 'core_sample_field'   // core-ar2 0.30: the sample identities' descriptor, live (slots.c)
 /** A keyed field's keys, their .store numbers (a field record's fourth byte), core_ext_fields flags, the exports of a
  *  core that keeps them for loaded mods, and the scopes they lay out in. drive_store.KEYS and the rest. */
 export const KEYS = ['scene', 'perf', 'sample', 'step']
@@ -791,7 +791,7 @@ export class Placed {
   extRam = 0
   /** core-ar2 0.29: the cold layout words (core_ext_cold); null without cold storage. */
   coldLayout: number[] | null = null
-  /** core-ar2 0.29: the core's sample identities the +Drive placed, for core_sample_field; null where the flashed build's stay. */
+  /** core-ar2 0.30: the core's sample identities the +Drive placed, for core_sample_field; null where the flashed build's stay. */
   sampleIds: number | null = null
 
   constructor(base: Base, st: State, notes: string[], want: Want) {

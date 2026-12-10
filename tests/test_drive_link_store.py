@@ -145,7 +145,7 @@ def compare(F, sm, ram, st, r):
                                                         r.ext_layout and r.ext_layout.hex()))
         if r.ext_grown and at(*r.ext_grown) != bytes(r.ext_grown[1]):
             bad.append('the grown extension RAM is not zero')
-    sa = F.out.map.get('core_sample_field')    # core-ar2 0.29: the sample identities the boot placed, else the build's
+    sa = F.out.map.get('core_sample_field')    # core-ar2 0.30: the sample identities the boot placed, else the build's
     if sa is not None:
         d = r.placed.sample_ids if r.placed is not None and r.placed.sample_ids else None
         want = d.to_bytes(4, 'big') if d else F.ram[sa - F.ram_base:sa - F.ram_base + 4].ljust(4, b'\0')
@@ -350,7 +350,7 @@ def main():
                                                                [c.id for c in r.live],
                                                                [(c.id, drive.CODES[c.code][0], c.detail) for c in r.choices]))
             prev = st
-    # core-ar2 0.29: scene-, perf-, step- and sample-scope fields on loaded mods, as flashed: expanded, flagged
+    # core-ar2 0.30: scene-, perf-, step- and sample-scope fields on loaded mods, as flashed: expanded, flagged
     # in their core_ext_fields entries, the core's sample identities placed with the first sample field
     with Bench('analog-rytm-mk2') as B:
         F = Built(B, ext=True, stage_top=True, cold=True, keyed=True)

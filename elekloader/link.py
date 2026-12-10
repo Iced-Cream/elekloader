@@ -340,7 +340,7 @@ class Mod2:
                                    'mod\'s "events"' % what)
                 self.contribute[-1]['event'] = str(c['to'])
         try:
-            doc, self.samples = store.expand_samples(doc)   # core-ar2 0.29: as the project arrays they are
+            doc, self.samples = store.expand_samples(doc)   # core-ar2 0.30: as the project arrays they are
             doc, self.scenes = store.expand_scenes(doc)     # core-ar2 0.28: as the kit arrays they are
             self.storage = store.parse_decls(doc)
             self.locks = store.parse_locks(doc)
@@ -1108,11 +1108,11 @@ def link(mods, image, lock=None, *, sharc_stream=None, drive=None):
                            % (', '.join(users), 's' if len(users) == 1 else '', what, core.label()))
     decls = [(m.id, sym, scope, bits) for m in order for sym, scope, bits in m.storage]
     samples = [(m.id, sym) for m in order for sym in (getattr(m, 'samples', None) or ())]
-    if samples:                                 # core-ar2 0.29: the core keeps each slot's identity in a blob
+    if samples:                                 # core-ar2 0.30: the core keeps each slot's identity in a blob
         if store.SAMPLE_IDS not in core.imports or store.ext_spec(dev.key, core.version) is None:
             users = sorted({k[0] for k in samples})
             raise ModError('%s declare%s sample-scope storage ("scope": "sample"), which %s does not keep '
-                           '(core-ar2 0.29 does)' % (', '.join(users), 's' if len(users) == 1 else '', core.label()))
+                           '(core-ar2 0.30 does)' % (', '.join(users), 's' if len(users) == 1 else '', core.label()))
         decls.append((core.id, store.SAMPLE_IDS, 'project', 8))
         blobs[(core.id, store.SAMPLE_IDS)] = store.SAMPLE_IDS_BYTES
         where[(core.id, store.SAMPLE_IDS)] = False

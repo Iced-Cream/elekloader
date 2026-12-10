@@ -543,8 +543,8 @@ void core_ext_new(int boot_wait);
 int core_ext_relayout(void);
 int core_ext_cold_relayout(void);
 void core_ext_finish(int boot, int slot);
-void core_sample_sync(void);             /* (0.29) slots.c */
-void core_sample_boot_init(void);       /* (0.29) slots.c */
+void core_sample_sync(void);             /* (0.30) slots.c */
+void core_sample_boot_init(void);       /* (0.30) slots.c */
 void core_ext_load_begin(void);
 int core_ext_loading(void);
 void core_ext_save(int slot);
@@ -1264,7 +1264,7 @@ static void proj_finish(unsigned char *from)
         stored_clear();
     moved_set(pmv, nmv, 0, 0);
     core_ext_finish(ext_boot, proj_slot);    /* (0.28) the loaded project's extension */
-    core_sample_sync();                  /* (0.29) its sample slots' identities: fields of a changed slot cleared */
+    core_sample_sync();                  /* (0.30) its sample slots' identities: fields of a changed slot cleared */
     boot_done = 1;
     project_event(1, dropped);
 }
@@ -1319,7 +1319,7 @@ void core_store_boot_init(void)
     core_lfo_dsts[0] = (unsigned)core_lfo_dst;
     core_lfo_dsts[1] = (unsigned)core_fx_lfo_dst;
     core_ext_boot_init();               /* (0.28) */
-    core_sample_boot_init();            /* (0.29) the sample identities' descriptor */
+    core_sample_boot_init();            /* (0.30) the sample identities' descriptor */
     boot_wait = 1;
 }
 

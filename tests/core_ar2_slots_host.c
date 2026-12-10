@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* core-ar2's sample scope (mods/core-ar2/slots.c, 0.29) on a computer, against
+/* core-ar2's sample scope (mods/core-ar2/slots.c, 0.30) on a computer, against
  * a fake store of four fields and a fake pool table. tests/test_core_ar2_ext.py
  * builds and runs it: "ok NAME" or "FAIL NAME: why" for each scenario. */
 #include <stdio.h>

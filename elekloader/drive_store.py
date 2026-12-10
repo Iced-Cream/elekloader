@@ -298,7 +298,7 @@ class Base:
 
 
 LFO_DSTS = 'core_lfo_dsts'                      # core-ar2 0.14: the LFO destinations' fields, live (sound, kit)
-SAMPLE_FIELD = 'core_sample_field'              # core-ar2 0.29: the sample identities' descriptor, live (slots.c)
+SAMPLE_FIELD = 'core_sample_field'              # core-ar2 0.30: the sample identities' descriptor, live (slots.c)
 # a keyed field: one value per scene, performance, sample slot or step, laid out as the array (or, for a sample,
 # the blob) it stands for (store.expand_samples, store.expand_scenes); its key in a .store field record's fourth
 # byte (format 5 and 6: 0 none), its flag in its core_ext_fields entry (store.py's), and the exports of a core
@@ -965,7 +965,7 @@ class Placed:
         # core_lfo_dsts ([0] sound, [1] kit); a scope with none keeps the flashed build's
         self.lfo_dsts = {s: self.descriptors.get((base.core, _dst_sym(s))) for s in ('sound', 'kit')}
         self.lfo_dsts = {s: d for s, d in self.lfo_dsts.items() if d is not None}
-        # core-ar2 0.29: the core's sample identities the +Drive placed (_with_core): the loader writes the descriptor
+        # core-ar2 0.30: the core's sample identities the +Drive placed (_with_core): the loader writes the descriptor
         # into core_sample_field; None where the flashed build's stays
         self.sample_ids = self.descriptors.get((base.core, store.SAMPLE_IDS))
         self.code_entries = []

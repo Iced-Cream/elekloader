@@ -57,7 +57,7 @@ and the two cold generations once a cold blob exists or a cold generation
 moved, a cold blob's record in it in the 16-byte form. A loader that reads
 format 5 but not 6 reads a format 6 file as none.
 
-In formats 5 and 6 a field record's fourth byte is its key (core-ar2 0.29):
+In formats 5 and 6 a field record's fourth byte is its key (core-ar2 0.30):
 0 none, 1 scene, 2 perf, 3 sample, 4 step, for a field declared in that
 scope and kept expanded (DRIVE.md, "Scene, perf, step and sample fields on
 the +Drive"). A loader before it reads the byte as 0; the layout ID leaves

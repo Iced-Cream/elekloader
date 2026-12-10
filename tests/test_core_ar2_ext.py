@@ -6,7 +6,7 @@ set while its sector is written; records grown or a scope added between builds; 
 handles shared, held and foreign; loads and pastes read in runs, with and without the run calls; and
 ext_geo_from's layout against store.ext_geometry. And the cold blobs
 (mods/core-ar2/cold.c, 0.29) with tests/core_ar2_cold_host.c: the overlay, saves, SAVE AS, pastes, the boot's
-carry, and a power cut at any write of each, torn or not. And the sample scope (mods/core-ar2/slots.c, 0.29) with
+carry, and a power cut at any write of each, torn or not. And the sample scope (mods/core-ar2/slots.c, 0.30) with
 tests/core_ar2_slots_host.c: identities taken, a changed slot's fields cleared and no other's.
 
     python tests/test_core_ar2_ext.py

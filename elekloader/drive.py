@@ -571,7 +571,7 @@ def _storage(v, fields, exports, state, build, keep):
         init, has_init, has_smooth, flags, cv = 0, False, False, 0, False
         where, count, nbytes = mstore.PREFER, 0, 0      # core-ar2 0.28
         cold = False                            # core-ar2 0.29
-        key = None                              # core-ar2 0.29: a keyed scope (drive_store.KEYS)
+        key = None                              # core-ar2 0.30: a keyed scope (drive_store.KEYS)
         steps = False
         on = {}
         for k, x in f.items():                  # in the file's order, as the boot linker reads it

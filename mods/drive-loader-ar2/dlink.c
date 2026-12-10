@@ -117,7 +117,7 @@ struct fld {                             /* a +Drive storage field a mod declare
     u8 scope, bits, flags, where;        /* where: its "inline" (DS_PREFER, DS_INLINE, DS_OUTLINE) */
     u32 init;
     u32 count, bytes;                    /* core-ar2 0.28: an array's elements, a blob's bytes */
-    u8 key;                              /* DS_KEY_*: declared in a keyed scope, expanded (core-ar2 0.29) */
+    u8 key;                              /* DS_KEY_*: declared in a keyed scope, expanded (core-ar2 0.30) */
 };
 
 struct dsite {                           /* a site, or a copied block or a claim (data NONE32) */
@@ -220,7 +220,7 @@ static struct {
     u32 xram, xbytes;                    /* __ext_ram and the bytes the flashed layout takes there */
     u32 xneed;                           /* the bytes the living set's placement takes there (area_floor) */
     u32 dsts_at;                         /* core_lfo_dsts (core-ar2 0.14), 0 without */
-    u32 sample_at;                       /* core_sample_field (core-ar2 0.29), 0 without */
+    u32 sample_at;                       /* core_sample_field (core-ar2 0.30), 0 without */
     struct fld *fld;
     u32 nfld;
     u32 *fdesc;                          /* each field's descriptor, once placed */
@@ -1018,7 +1018,7 @@ static int storage(struct dmod *m, const char *p, const u8 *buf, u32 len)
                 for (scope = DS_SCOPES - 1; scope >= 0 && !js_eq(s, n, SCOPE_NAMES[scope]); scope--)
                     ;
                 key = 0;
-                if (scope < 0)           /* core-ar2 0.29: a keyed scope */
+                if (scope < 0)           /* core-ar2 0.30: a keyed scope */
                     for (key = DS_KEYS - 1; key > 0 && !js_eq(s, n, KEY_NAMES[key]); key--)
                         ;
                 if (scope < 0 && !key)
@@ -4070,7 +4070,7 @@ static void write_store(void)
     for (i = 0; i < 2; i++)              /* the core's LFO fields the +Drive placed; else the build's */
         if (L.dsts_at && o->lfo_dst[i])
             dl_wr32(DL_MEM(L.dsts_at + 4 * i), o->lfo_dst[i]);
-    if (L.sample_at && o->sample_ids)    /* core-ar2 0.29: the sample identities the loader placed */
+    if (L.sample_at && o->sample_ids)    /* core-ar2 0.30: the sample identities the loader placed */
         dl_wr32(DL_MEM(L.sample_at), o->sample_ids);
     put_entries(L.t_codes, o->codes, 0, o->ncodes);
     put_entries(L.t_ccs, o->ccs, 0, o->nccs);

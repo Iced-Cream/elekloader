@@ -981,17 +981,17 @@ def _(B):
              [ext, cold])], [both, cold]
 
 
-@row('link', '<> declare<> sample-scope storage ("scope": "sample"), which <> does not keep (core-ar2 0.29 does)',
+@row('link', '<> declare<> sample-scope storage ("scope": "sample"), which <> does not keep (core-ar2 0.30 does)',
      device='analog-rytm-mk2')
 def _(B):
-    # core-ar2 0.29: a sample-scope field needs a core that imports core_sample_ids, its slots' identities
+    # core-ar2 0.30: a sample-scope field needs a core that imports core_sample_ids, its slots' identities
     smp = B.other('m', storage=[{'sym': 'st_s', 'scope': 'sample', 'bits': 4}])
     ext = keeper(B)
     ext['imports'] = ext['imports'] + ['__ext_ram']
     ext['collections']['core_ext_fields'] = {'entry': 12}
     both = copy.deepcopy(ext)
     both['imports'] = both['imports'] + ['core_sample_ids']
-    return [('m declares sample-scope storage ("scope": "sample"), which core 1 does not keep (core-ar2 0.29 does)',
+    return [('m declares sample-scope storage ("scope": "sample"), which core 1 does not keep (core-ar2 0.30 does)',
              [ext, smp])], [both, smp]
 
 
@@ -1977,7 +1977,7 @@ def test_cold_blobs_go_to_their_cold_scopes_with_a_kind_3_entry_and_the_cold_lay
 
 
 def test_sample_scope_fields_are_the_project_arrays_they_lay_out_as_flagged_with_the_identities_blob():
-    """core-ar2 0.29: a "sample" field is placed as a project array of 127 ("bits") or a project blob of 127 times
+    """core-ar2 0.30: a "sample" field is placed as a project array of 127 ("bits") or a project blob of 127 times
     its bytes ("bytes", cold too), with the same layout ID as those declared by hand; its core_ext_fields entry
     carries SAMPLE_FLAG, and the core's core_sample_ids, 127 identities of 16 bytes, is placed with it
     (js/test/link.test.ts)."""
