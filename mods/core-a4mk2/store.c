@@ -597,6 +597,7 @@ unsigned core_ext_get_at(unsigned field, void *item, int index, unsigned elem);
 void core_ext_set_at(unsigned field, void *item, int index, unsigned elem, unsigned value);
 int core_ext_blob(unsigned field, void *item, int index, unsigned char *buf, unsigned at, unsigned n, int write);
 void core_ext_new(void);
+int core_ext_relayout(void);
 void core_ext_finish(int boot, int slot);
 void core_ext_load_failed(void);
 void core_ext_load_begin(void);
@@ -1877,6 +1878,7 @@ void core_boot_drive(void)
     const ev_boot_drive_t *f;
     for (f = ev_boot_drive; *f; f++)
         (*f)();
+    core_ext_relayout();                /* (0.16) the +Drive mods' extension layout, before the boot's load reads it */
     slot_next = ACTIVE_BYTE;            /* (0.12) the boot's load: stock's active slot, kept from its last load or save */
     if ((unsigned)slot_next >= 128)
         slot_next = -1;
