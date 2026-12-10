@@ -122,6 +122,7 @@ static const u32 X_RECORDS[3] = {2 * 128 * 4 + 128 + 2 * 4, 2 * 128 + 2, 1 + 128
 #define X_TRACKS 6
 #define X_KIT_SOUNDS 4
 #define X_TRACK_COPIES 2
+#define X_RUN 128                        /* core's write runs: sectors a run's staging holds (ext.h EXT_RUN) */
 #define NOWHERE 0xFFFFFFFFu
 
 static u32 span_of(u32 bits, u32 count)
@@ -270,8 +271,15 @@ static int ext_geo(const struct ds_base *b, const u32 *ends, struct xgeo *g)
     t = g->size[4] + X_TRACKS * g->size[3];
     if (t > clip)
         clip = t;
+    /* (0.7, core-a4mk2 0.17, core-ar2 0.28's) the records packed tight in RAM (ext.c place, ext_ram_bytes):
+     * the records, then the sector map (2 bytes a sector), each from a 16-byte boundary, then the clip, the
+     * track records and the write runs' staging (store.ext_geometry's 'ram') */
+    t = g->size[5] + 4 * g->size[2] + X_RECORDS[0] * g->size[0] + X_RECORDS[1] * g->size[1]
+        + X_RECORDS[2] * g->size[4] + X_RECORDS[2] * X_TRACKS * g->size[3];
     g->ram = g->sectors <= DS_EXT_SECTORS
-                 ? 512 * g->sectors + ((clip + 15) & ~15u) + X_TRACK_COPIES * ((g->size[3] + 15) & ~15u) : NOWHERE;
+                 ? ((t + 15) & ~15u) + ((2 * g->sectors + 15) & ~15u) + ((clip + 15) & ~15u)
+                       + X_TRACK_COPIES * ((g->size[3] + 15) & ~15u) + 512 * X_RUN
+                 : NOWHERE;
     return 1;
 }
 
