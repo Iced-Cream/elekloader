@@ -407,6 +407,14 @@ int core_step_delay(int pattern, int track, int step)
 #define TR_EU_TRO 0x2cfu
 #define TR_EU_OP 0x2d0u
 
+int core_euclid_on(int pattern, int track)
+{
+    if ((unsigned)pattern >= 128 || (unsigned)track >= TRACKS)
+        return 0;
+    return ((volatile unsigned char *)(PATTERNS + PATTERN_SIZE * (unsigned)pattern))
+               [TRACK_REC * (unsigned)track + TR_EUCLID] == 1;
+}
+
 int core_euclid(int pattern, int track, struct core_euclid *e)
 {
     volatile unsigned char *r;

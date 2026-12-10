@@ -293,6 +293,8 @@ static void build(void)
 
 /* ev_tick: the pages and faces once, and the
  * track cache the render reads */
+static void enow_bump(void);
+
 void smpl_tick(void)
 {
     const unsigned char *kit;
@@ -305,14 +307,19 @@ void smpl_tick(void)
         const struct smpl_machine *m = kit ? machine_of(kit + KIT_SOUNDS + SOUND_SIZE * t, t) : 0;
         track_entry[t] = (uint8_t)(index_of(m) + 1);
     }
+    enow_bump();
 }
 
 /* gate.s, at the entry of the audio side's routine that puts a sound on a
  * track (0x4011f60a: a kit's sound, or a sound lock's pool sound) */
+static void enow_drop(int32_t track);
+
 void smpl_apply(const unsigned char *sound, int32_t track)
 {
-    if ((uint32_t)track < 12)
+    if ((uint32_t)track < 12) {
         applied[track] = sound;
+        enow_drop(track);
+    }
 }
 
 /* the machine track t plays now: the sound the audio side put on it, while
@@ -324,6 +331,50 @@ static int entry_now(unsigned t)
     if (s && n_machines > 0 && (signed char)s[SOUND_MACHINE] == PLAYING[t])
         return index_of(machine_of(s, (int)t)) + 1;
     return track_entry[t];
+}
+
+/* entry_now for the audio side's every block (smpl_gate): kept per track
+ * while the sound put on it, the SRC machine playing and the generation
+ * are the same, so machine_of's store reads run once a UI tick at most, not
+ * for every voice every block. The generation moves at every UI tick
+ * (smpl_tick) and at every machine choice the UI makes; smpl_apply (the
+ * audio side putting a sound on the track) drops the track's. Written by
+ * the audio side only. */
+static volatile uint32_t enow_gen = 1;
+static struct {
+    const unsigned char *s;
+    uint32_t gen;
+    int8_t src;
+    uint8_t entry;
+} enow[12];
+
+static int entry_now_block(unsigned t)
+{
+    const unsigned char *s = applied[t];
+    int8_t src;
+    int e;
+    if (!s || n_machines <= 0 || (signed char)s[SOUND_MACHINE] != (src = PLAYING[t]))
+        return track_entry[t];
+    if (enow[t].gen == enow_gen && enow[t].s == s && enow[t].src == src)
+        return enow[t].entry;
+    e = index_of(machine_of(s, (int)t)) + 1;
+    enow[t].s = s;
+    enow[t].src = src;
+    enow[t].entry = (uint8_t)e;
+    enow[t].gen = enow_gen;
+    return e;
+}
+
+static void enow_drop(int32_t track)
+{
+    enow[track].gen = 0;                /* the audio side, as smpl_gate */
+}
+
+/* the UI side: every kept entry is worked out again at its next block */
+static void enow_bump(void)
+{
+    uint32_t g = enow_gen + 1;
+    enow_gen = g ? g : 1;
 }
 
 const struct smpl_machine *smpl_track_machine(int32_t track)
@@ -401,6 +452,28 @@ static int16_t unsmoothed(unsigned t, int k)
     return (int16_t)(v < 0 ? 0 : v > 0x7fff ? 0x7fff : v);
 }
 
+/* knob k's word for the engine of machine m on track t, as a trig block
+ * gives it */
+static int16_t engine_word(const struct smpl_machine *m, unsigned t, int k)
+{
+    int c;
+    if (k == KNOB_C && own_c(m) && (c = core_param_value((int)t, smpl_knob_c.field)) != CORE_PARAM_NONE)
+        return (int16_t)c;
+    return m->unsmoothed & (1u << k) ? unsmoothed(t, k) : WORDS(t)[17 + k];
+}
+
+/* exported (smpl.h): the same for track's machine now, mid-note */
+int16_t smpl_engine_word(int32_t track, int32_t k)
+{
+    int e;
+    if ((uint32_t)track >= 12 || (uint32_t)k >= 8)
+        return 0;
+    e = entry_now_block((unsigned)track);
+    if (e <= 0 || e > n_machines)
+        return WORDS(track)[17 + k];
+    return engine_word(smpl_machines[e - 1], (unsigned)track, (int)k);
+}
+
 /* ev_sample_intake (core-ar2 0.23), at the render's call of the sample
  * layer's trig intake: masks[0] the voices that start a sample this block,
  * masks[1] those that stop */
@@ -412,19 +485,22 @@ void smpl_gate(uint32_t *masks)
     join = 0;
     for (v = 0; v < 8; v++) {
         unsigned t = OWNERS[v];
-        int e = t < 12 ? entry_now(t) : 0;
+        int e = t < 12 ? entry_now_block(t) : 0;
         const struct smpl_machine *m;
         if (e <= 0 || e > n_machines)
             continue;
         m = smpl_machines[e - 1];
         if (m->engine) {
-            int16_t w[8];
-            int k, c;
-            for (k = 0; k < 8; k++)
-                w[k] = m->unsmoothed & (1u << k) ? unsmoothed(t, k) : WORDS(t)[17 + k];
-            if (own_c(m) && (c = core_param_value((int)t, smpl_knob_c.field)) != CORE_PARAM_NONE)
-                w[KNOB_C] = (int16_t)c;
-            m->engine(v, (int32_t)t, w, (int32_t)(masks[0] >> v & 1));
+            int trig = (int)(masks[0] >> v & 1);
+            if ((m->flags & SMPL_TRIG_WORDS) && !trig) {
+                m->engine(v, (int32_t)t, WORDS(t) + 17, 0);    /* stock's words as they stand */
+            } else {
+                int16_t w[8];
+                int k;
+                for (k = 0; k < 8; k++)
+                    w[k] = engine_word(m, t, k);
+                m->engine(v, (int32_t)t, w, (int32_t)trig);
+            }
         }
         if ((m->flags & SMPL_STOCK_PLAY) && !(trig_drop & (1u << v))) {
             if (restart & (1u << v))
@@ -698,6 +774,7 @@ static void choice_set(unsigned char *s, int t, unsigned c)
 {
     const struct smpl_machine *before = machine_of(s, t), *after;
     core_store_set(STORE(smpl_choice), s, 0, c);
+    enow_bump();
     after = machine_of(s, t);
     if (after != before)
         write_defaults(s, t, after);
@@ -745,6 +822,7 @@ void smpl_src_after(void *sound, int32_t track, int32_t before)
     s = (unsigned char *)SOUND_ITEM(sound);
     if (!s)
         return;
+    enow_bump();
     after = machine_of(s, (int)track);
     if (index_of(after) + 1 != before)
         write_defaults(s, (int)track, after);
