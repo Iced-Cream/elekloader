@@ -1,11 +1,11 @@
 {
  "id": "store-check",
- "version": "1.3",
+ "version": "1.4",
  "title": "Store check",
  "category": "Examples",
  "license": "GPL-2.0-or-later",
  "author": "Iced-Cream",
- "description": "The smallest user of core-a4mk2's mod storage: it declares a field in every scope, and STORE CHECK in SETTINGS writes a marker into each of them, in every pattern track, pattern, sound, kit and global slot and in the project. Columns on the screen show how many markers no longer read back; from 1.1 a readout shows the extension's junk count, the last load's result and the record handles of the current kit and working pattern, and from 1.2 an eighth column counts an array's, a byte blob's and a wide field's markers.",
+ "description": "The smallest user of core-a4mk2's mod storage: it declares a field in every scope, and STORE CHECK in SETTINGS writes a marker into each of them, in every pattern track, pattern, sound, kit and global slot and in the project. Columns on the screen show how many markers no longer read back; from 1.1 a readout shows the extension's junk count and the last load's result, and from 1.2 an eighth column counts an array's, a byte blob's and a wide field's markers. From 1.4 (core-a4mk2 0.18, store-check-ar2 1.5's cold blobs) it also keeps a project cold blob of 500,000 bytes and a 32,000-byte cold blob in each global slot, with salted markers in a spread of their sectors; a ninth column and a readout (in place of 1.1's record handles) show how many no longer read back, whether all read as zeros, the last cold load, a bad cold sector, and the sectors the last save copied with its time. COLD FILL writes the marker into every cold data sector; COLD CLEAR zeroes the cold areas of slots 121-128 and both working areas, for a test's cleanup.",
  "device": "analog-four-mk2",
  "os": "1.56",
  "sources": ["check.c", "label.s"],
@@ -23,7 +23,10 @@
   {"sym": "sc_project_b", "scope": "project", "bits": 7},
   {"sym": "sc_array", "scope": "project", "bits": 20, "count": 300},
   {"sym": "sc_blob", "scope": "project", "bytes": 1000},
-  {"sym": "sc_wide", "scope": "project", "bits": 32, "inline": false, "offset": 70000}
+  {"sym": "sc_wide", "scope": "project", "bits": 32, "inline": false, "offset": 70000},
+  {"sym": "sc_salt", "scope": "project", "bits": 32},
+  {"sym": "sc_cold", "scope": "project", "bytes": 500000, "cold": true},
+  {"sym": "sc_cold_g", "scope": "global", "bytes": 32000, "cold": true}
  ],
  "subscribe": [
   {"event": "ev_tick", "fn": "sc_tick", "order": 60},
@@ -31,7 +34,7 @@
   {"event": "ev_settings", "fn": "sc_settings", "order": 60},
   {"event": "ev_project", "fn": "sc_project", "order": 60}
  ],
- "weak": ["core_ext_junk", "core_ext_bad", "core_ext_last", "core_ext_hf", "core_ext_hn"],
- "resources": {"names": ["settings:STORE CHECK"]},
+ "weak": ["core_ext_dropped", "core_ext_junk", "core_ext_bad", "core_ext_last", "core_ext_cold_bad", "core_ext_cold_last", "core_ext_cold_copied", "core_ext_cold_ms"],
+ "resources": {"names": ["settings:STORE CHECK", "settings:COLD FILL", "settings:COLD CLEAR"], "core": "0.18"},
  "requires": ["core"]
 }
