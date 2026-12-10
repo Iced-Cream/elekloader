@@ -308,9 +308,6 @@ class Want:
         self.cold = set()                       # core-ar2 0.29: the cold blobs ("cold": true)
         for m in sorted(mods, key=lambda m: _b(m['id'])):
             mid = m['id']
-            for sym in store.expand_samples(m)[1]:  # core-ar2 0.29's sample scope: a flashed build's only
-                raise ModError('%s: storage field %r: +Drive storage keeps no sample-scope fields ("scope": "sample")'
-                               % (mid, sym))
             self.cold.update((mid, s) for s in store.parse_cold(m))
             for sym in store.expand_scenes(m)[1]:   # core-ar2 0.28's scene and perf scopes: a flashed build's only
                 raise ModError('%s: storage field %r: +Drive storage keeps no scene- or perf-scope fields '
