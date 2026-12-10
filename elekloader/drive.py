@@ -550,6 +550,12 @@ def _is_c_name(s):
         all(ch.isascii() and (ch.isalnum() or ch == '_') for ch in s)
 
 
+# the keyed scopes (dlink.c KEY_SCOPE, KEY_ELEMS): the scope each is laid out in, its elements
+KEY_SCOPE = {'scene': 'kit', 'perf': 'kit', 'sample': 'project', 'step': 'track'}
+KEY_ELEMS = {'scene': mstore.SCENE_ELEMS, 'perf': mstore.SCENE_ELEMS, 'sample': mstore.SAMPLE_SLOTS,
+             'step': mstore.STEP_ELEMS}
+
+
 def _storage(v, fields, exports, state, build, keep):
     """A mod's "storage", as the boot linker reads it (dlink.c storage()): each field into fields,
     its symbol a global name (in exports). -> None, or (code, note)."""
@@ -565,6 +571,7 @@ def _storage(v, fields, exports, state, build, keep):
         init, has_init, has_smooth, flags, cv = 0, False, False, 0, False
         where, count, nbytes = mstore.PREFER, 0, 0      # core-ar2 0.28
         cold = False                            # core-ar2 0.29
+        key = None                              # core-ar2 0.29: a keyed scope (drive_store.KEYS)
         on = {}
         for k, x in f.items():                  # in the file's order, as the boot linker reads it
             if k == 'sym':
@@ -574,9 +581,10 @@ def _storage(v, fields, exports, state, build, keep):
                     return 'limit', 'storage'
                 sym = x
             elif k == 'scope':
-                if x not in mstore.SCOPES:
+                key = x if x in ds.KEYS and not kinded else None
+                if x not in mstore.SCOPES and key is None:
                     return 'format', 'storage'
-                scope = mstore.SCOPES.index(x) + 1
+                scope = mstore.SCOPES.index(KEY_SCOPE[key] if key else x) + 1
             elif k == 'bits':
                 if type(x) is not int or not -0x80000000 <= x <= 0x7FFFFFFF:
                     return 'format', 'storage'
@@ -612,6 +620,12 @@ def _storage(v, fields, exports, state, build, keep):
                 cv = True
             else:
                 return 'format', 'storage'      # "track" too where the device has no CV track
+        if key:                                 # one element a scene, perf, sample slot or step (store.expand_scenes,
+            # expand_samples): no "count", not lockable, a handle or inline; a "bytes" only of a sample's
+            if count or on.get('lock') or on.get('handle') or where is True or (nbytes and key != 'sample') \
+                    or nbytes > mstore.MAX_BLOB // mstore.SAMPLE_SLOTS:
+                return 'format', 'storage'
+            kbytes, nbytes, count = nbytes, nbytes * KEY_ELEMS[key], 0 if nbytes else KEY_ELEMS[key]
         if nbytes:                              # a byte blob: bytes, no bits, nothing else (dlink.c storage)
             if bits is not None or count or on.get('lock') or on.get('handle') or has_init or where is True:
                 return 'format', 'storage'
@@ -635,12 +649,12 @@ def _storage(v, fields, exports, state, build, keep):
             return 'format', 'storage'
         if state['fields'] + len(fields) >= MAX_FIELDS or state['syms'] + len(exports) >= build.pools['syms']:
             return 'limit', 'storage'
-        doc = {'sym': sym, 'scope': mstore.SCOPES[scope - 1]}
+        doc = {'sym': sym, 'scope': key or mstore.SCOPES[scope - 1]}
         if nbytes:
-            doc['bytes'] = nbytes
+            doc['bytes'] = kbytes if key else nbytes
         else:
             doc['bits'] = bits
-        if count:
+        if count and not key:                   # a keyed field's elements: drive_store.Want expands it
             doc['count'] = count
         if cold:
             doc['cold'] = True
@@ -1258,10 +1272,18 @@ def _fit(build, order):
             d = mine[-1]
             [c for c in order if c.alive and c.id == d[0]][-1].refuse('store', '%s 1 0' % ('c' + d[2] if cold else 'extension'))
             return 1
+    mine = [k for k, key in w.keys.items() if key not in b.keeps]     # a keyed field the core keeps none of
+    if mine:
+        d = [k for k in w.decls if k[:2] in mine][-1]
+        [c for c in order if c.alive and c.id == d[0]][-1].refuse('store', '%s-fields 1 0' % w.keys[d[:2]])
+        return 1
+    w = ds._with_core(b, w)
     for what, n, have, uses in ds._needs(build.base, w):
         if n <= have:
             continue
         users = {d[0] for d in w.decls if uses((d[0], d[1]))}
+        if not users & {c.id for c in order if c.alive}:   # only the core's sample identities: its mods
+            users = {k[0] for k, v in w.keys.items() if v == 'sample'}
         last = [c for c in order if c.alive and c.id in users]
         if not last:
             continue

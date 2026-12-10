@@ -65,12 +65,13 @@ const toHex = (b: Uint8Array) => Array.from(b, x => x.toString(16).padStart(2, '
 const bump = (g: number) => (g >= 255 ? 1 : g + 1)
 
 export type Field = { mod: string; sym: string; scope: string; offset: number; bits: number; init?: number
-  count?: number; bytes?: number }       // core-ar2 0.28: an array's elements, a blob's bytes
+  count?: number; bytes?: number         // core-ar2 0.28: an array's elements, a blob's bytes
+  key?: string }                         // a keyed field's key (KEYS)
 type NewField = { mod: string; sym: string; scope: string | null; offset: number | null; bits: number; init?: number
-  count?: number; bytes?: number }
+  count?: number; bytes?: number; key?: string }
 export type Ext = { used: Record<string, number>; gen: Record<string, number>; ram: number; bytes: number; sectors: number }
 export type Cold = { used: Record<string, number>; gen: Record<string, number> }   // core-ar2 0.29
-type WantF = { scope: string; bits: number; init: number; count?: number; bytes?: number; mode: store.Where; far: string }
+type WantF = { scope: string; bits: number; init: number; count?: number; bytes?: number; key?: string; mode: store.Where; far: string }
 export type Code = { mod: string; sym: string; code: number; kind?: string }
 export type Cc = { mod: string; sym: string; cc: number }
 export type ScopeState = { fgen: number; gen: number; low: number }
@@ -104,12 +105,17 @@ export class Base {
   ext: Ext | null                               // core-ar2 0.28: the descriptor's extension record
   nfields: number                               // core_ext_fields' flashed entries
   cold: Cold | null                             // core-ar2 0.29: the descriptor's cold rows
+  keeps: Set<string>                            // the keyed scopes the core keeps for loaded mods too (KEEP_SYMS)
+  flashedKeys: Record<string, number> | null    // flashed core_ext_fields entries of each key; null where not known
 
   constructor(device: string, scopes: Record<string, [number, number, number]>, flashedId: number | null,
     ancestors: number[] = [], codes: [number, number][] | null = [], ccs: [number, number][] | null = [], inits = 0,
     room: Record<string, number | null> | null = null, ncodes = 0, liveDst = false, core = 'core',
-    ext: Ext | null = null, nfields = 0, cold: Cold | null = null) {
+    ext: Ext | null = null, nfields = 0, cold: Cold | null = null, keeps: Iterable<string> = [],
+    flashedKeys: Record<string, number> | null = null) {
     this.device = device
+    this.keeps = new Set(ext === null ? [] : keeps)
+    this.flashedKeys = flashedKeys === null ? null : { ...flashedKeys }
     this.ext = ext === null ? null : { used: { ...ext.used }, gen: { ...ext.gen }, ram: ext.ram ?? 0, bytes: ext.bytes ?? 0,
       sectors: ext.sectors ?? store.EXT_SECTORS }
     this.nfields = nfields
@@ -205,7 +211,9 @@ export class Base {
     return new Base(build.deviceKey, sc, null, [], codes === null && ct === undefined ? [] : codes,
       ccs === null && tab(store.CCS_TABLE) === undefined ? [] : ccs, inits, room, ct?.count ?? 0,
       build.modules.some(m => m.exports.some(([nm]) => nm === LFO_DSTS)), build.modules[0]?.name ?? 'core',
-      ext, tab(store.FIELDS_TABLE)?.count ?? 0, cold)
+      ext, tab(store.FIELDS_TABLE)?.count ?? 0, cold,
+      KEYS.filter(k => KEEP_SYMS[k].some(x => build.modules.some(m => m.exports.some(([nm]) => nm === x)))),
+      tab(store.FIELDS_TABLE)?.count === 0 ? Object.fromEntries(KEYS.map(k => [k, 0])) : null)
   }
 }
 
@@ -220,14 +228,19 @@ export class Want {
   inits = new Map<string, number>()
   inline = new Map<string, store.Where>(); counts = new Map<string, number>(); blobs = new Map<string, number>()
   cold = new Set<string>()                      // core-ar2 0.29: the cold blobs ("cold": true)
+  keys = new Map<string, string>()              // the keyed fields: 'scene', 'perf', 'sample' or 'step'
 
   constructor(mods: Record<string, any>[] = []) {
     const sorted = [...mods].sort((a, b) => cmpStr(a.id, b.id))
     this.mods = sorted.map(m => m.id)
-    for (const m of sorted) {
+    for (let m of sorted) {
       const mid = m.id as string
-      for (const sym of store.expandSamples(m)[1])   // core-ar2 0.29's sample scope: a flashed build's only
-        throw new ModError(`${mid}: storage field ${repr(sym)}: +Drive storage keeps no sample-scope fields ("scope": "sample")`)
+      // sample, scene, perf and step fields, as the arrays and blobs the flashed linker lays them out as
+      const [m1, smp] = store.expandSamples(m)
+      const [m2, per] = store.expandScenes(m1)
+      for (const s of smp) this.keys.set(K(mid, s), 'sample')
+      for (const [s, v] of per) this.keys.set(K(mid, s), v)
+      m = m2
       for (const sym of store.parseCold(m)) this.cold.add(K(mid, sym))
       for (const [sym, scope, bits] of store.parseDecls(m)) this.decls.push([mid, sym, scope, bits])
       for (const s of store.parseLocks(m)) this.locks.add(K(mid, s))
@@ -256,6 +269,7 @@ export class Want {
     w.inline = new Map([...this.inline].filter(([k]) => mine(k)))
     w.counts = new Map([...this.counts].filter(([k]) => mine(k)))
     w.blobs = new Map([...this.blobs].filter(([k]) => mine(k)))
+    w.keys = new Map([...this.keys].filter(([k]) => mine(k)))
     return w
   }
 
@@ -271,10 +285,11 @@ export class Want {
   far(k: string, scope: string): string { return (this.cold.has(k) ? 'c' : 'x') + scope }
 
   /** A field without scope or offset. drive_store.Want.shape. */
-  shape(k: string, bits: number): { bits: number; count?: number; bytes?: number } {
-    const f: { bits: number; count?: number; bytes?: number } = { bits }
+  shape(k: string, bits: number): { bits: number; count?: number; bytes?: number; key?: string } {
+    const f: { bits: number; count?: number; bytes?: number; key?: string } = { bits }
     if (this.counts.has(k)) f.count = this.counts.get(k)
     if (this.blobs.has(k)) f.bytes = this.blobs.get(k)
+    if (this.keys.has(k)) f.key = this.keys.get(k)
     return f
   }
 
@@ -298,6 +313,23 @@ function noCv(base: Base, want: Want) {
     const [mid, s] = unK([...want.cold].sort((a, b) => cmpKey(unK(a), unK(b)))[0])
     throw new ModError(`${mid}: storage field '${s}': a cold blob ("cold": true) needs cold storage, which the flashed build keeps none of (core-ar2 0.29)`)
   }
+  for (const [k, key] of [...want.keys].sort((a, b) => cmpKey(unK(a[0]), unK(b[0])))) {
+    if (!base.keeps.has(key)) {
+      const [mid, s] = unK(k)
+      throw new ModError(`${mid}: storage field ${repr(s)}: a ${key}-scope field ("scope": "${key}") needs a flashed core that keeps them for loaded mods (${KEEP_SYMS[key].join(' or ')}), which this build's does not`)
+    }
+  }
+}
+
+/** want with the core's sample identities when a chosen mod has a sample-scope field and the flashed build places
+ *  none. drive_store._with_core. */
+function withCore(base: Base, want: Want): Want {
+  if (![...want.keys.values()].includes('sample') || base.ext === null || (base.flashedKeys?.sample ?? 0)) return want
+  const w = want.of(want.mods), k = K(base.core, store.SAMPLE_IDS)
+  w.decls = [...w.decls, [base.core, store.SAMPLE_IDS, 'project', 8]]
+  w.blobs = new Map([...w.blobs, [k, store.SAMPLE_IDS_BYTES]])
+  w.inline = new Map([...w.inline, [k, false]])
+  return w
 }
 
 // ---- where each field goes (core-ar2 0.28) -------------------------------------------------------------------
@@ -383,6 +415,16 @@ function extNeed(base: Base, w: Want): [number, number] {
 
 /** core-ar2 0.14: the core's LFO destinations' fields, live (sound, kit). */
 export const LFO_DSTS = 'core_lfo_dsts'
+export const SAMPLE_FIELD = 'core_sample_field'   // core-ar2 0.29: the sample identities' descriptor, live (slots.c)
+/** A keyed field's keys, their .store numbers (a field record's fourth byte), core_ext_fields flags, the exports of a
+ *  core that keeps them for loaded mods, and the scopes they lay out in. drive_store.KEYS and the rest. */
+export const KEYS = ['scene', 'perf', 'sample', 'step']
+export const KEY_NUM: Record<string, number> = Object.fromEntries(KEYS.map((k, i) => [k, i + 1]))
+export const KEY_FLAG: Record<string, number> = { scene: store.SCENE_FLAG, perf: store.PERF_FLAG, sample: store.SAMPLE_FLAG,
+  step: store.STEP_FLAG }
+export const KEEP_SYMS: Record<string, string[]> = { scene: [store.SCENE_SYM], perf: [store.SCENE_SYM, store.PERF_SYM],
+  step: [store.STEP_SYM], sample: [SAMPLE_FIELD] }
+const KEY_SCOPE: Record<string, string[]> = { scene: ['xkit'], perf: ['xkit'], step: ['xtrack'], sample: ['xproject', 'cproject'] }
 const DST_SYMS: string[] = [store.LOCK_DST, store.FX_LOCK_DST]
 const dstSym = (scope: string) => scope === 'sound' ? store.LOCK_DST : store.FX_LOCK_DST
 
@@ -406,6 +448,10 @@ function needs(base: Base, w: Want): [string, number, number, (k: string) => boo
     }
     const fmine = new Set([...sc].filter(([, v]) => FAR.includes(v)).map(([k]) => k))
     out.push([store.FIELDS_TABLE, wide, base.room[store.FIELDS_TABLE] ?? 0, k => fmine.has(k)])
+    for (const key of ['scene', 'perf', 'step']) {   // the fields of each key a core keeps (scenekeep.c SK_MAX)
+      const kmine = new Set([...w.keys].filter(([, v]) => v === key).map(([k]) => k))
+      out.push([key + '-fields', kmine.size, store.MAX_SCENE_FIELDS - (base.flashedKeys?.[key] ?? 0), k => kmine.has(k)])
+    }
   }
   const span = base.lastCode - base.firstCode + 1
   if (base.kinds.length) {                      // one range a track kind: 'codes-synth', 'codes-fx', 'codes-cv'
@@ -430,11 +476,13 @@ export function fit(base: Base, want: Want): [string, string, number][] {
   noCv(base, want)
   const alive = [...want.mods], out: [string, string, number][] = []
   for (;;) {
-    const w = want.of(alive)
+    const w = withCore(base, want.of(alive))
     const row = needs(base, w).find(([, n, have]) => n > have)
     if (row === undefined) return out
     const [what, n, have, uses] = row
-    const users = new Set(w.decls.filter(d => uses(K(d[0], d[1]))).map(d => d[0]))
+    let users = new Set(w.decls.filter(d => uses(K(d[0], d[1]))).map(d => d[0]))
+    if (!alive.some(m => users.has(m)))         // only the core's sample identities: the mods that make it needed
+      users = new Set([...w.keys].filter(([, v]) => v === 'sample').map(([k]) => unK(k)[0]))
     const last = alive.filter(m => users.has(m)).at(-1)!
     alive.splice(alive.indexOf(last), 1)
     out.push([last, what, n - have])
@@ -477,6 +525,7 @@ const hasExt = (st: State) => 'xsound' in st.scopes          // format 5: the ex
 const hasCold = (st: State) => 'cproject' in st.scopes       // format 6: the cold scopes (core-ar2 0.29)
 const farOf = (st: State): string[] => [...(hasExt(st) ? XSCOPES : []), ...(hasCold(st) ? CSCOPES : [])]
 /** A placed field's kind in .store and core_ext_fields. drive_store._kind. */
+function setKey(f: { key?: string }, key: string | undefined) { if (key) f.key = key; else delete f.key }
 const kindOf = (f: Field) => CSCOPES.includes(f.scope) ? store.KIND_COLD : f.bytes ? store.KIND_BLOB
   : f.count ? store.KIND_ARRAY : store.KIND_FIELD
 const codeOrder = (a: Code, b: Code) => (a.kind ? KINDS.indexOf(a.kind) : 0) - (b.kind ? KINDS.indexOf(b.kind) : 0) || a.code - b.code
@@ -499,7 +548,7 @@ export function encode(st: State): Uint8Array {
   for (const f of [...st.fields, ...st.parked]) {
     const [m, s] = names(f.mod, f.sym)
     if (ext) {                                  // format 5: a 32-bit offset, the kind and its count or bytes
-      o.u8(SCOPE_NUM[f.scope]); o.u8(f.bits); o.u8(kindOf(f)); o.u8(0)
+      o.u8(SCOPE_NUM[f.scope]); o.u8(f.bits); o.u8(kindOf(f)); o.u8(KEY_NUM[f.key ?? ''] ?? 0)
       o.u32(f.offset); o.u32(f.init ?? 0); o.u32(f.bytes || f.count || 0); o.u8(m.length); o.u8(s.length); o.u16(0)
     } else {
       o.u8(SCOPE_NUM[f.scope]); o.u8(f.bits); o.u16(f.offset); o.u32(f.init ?? 0); o.u8(m.length); o.u8(s.length); o.u16(0)
@@ -562,10 +611,10 @@ export function decode(raw: Uint8Array | null): State | null {
     }
     for (const [list, n] of [[st.fields, nf], [st.parked, npk]] as const) {
       for (let i = 0; i < n; i++) {
-        let sn: number, bits: number, off: number, init: number, kind = 0, more = 0, next: number, mod: string, sym: string
+        let sn: number, bits: number, off: number, init: number, kind = 0, more = 0, kn = 0, next: number, mod: string, sym: string
         if (ext) {
           if (at + 20 > raw.length) return null
-          sn = raw[at]; bits = raw[at + 1]; kind = raw[at + 2]; off = v.getUint32(at + 4); init = v.getUint32(at + 8)
+          sn = raw[at]; bits = raw[at + 1]; kind = raw[at + 2]; kn = raw[at + 3]; off = v.getUint32(at + 4); init = v.getUint32(at + 8)
           more = v.getUint32(at + 12)
           ;[mod, sym, next] = nm(at + 20, raw[at + 16], raw[at + 17])
         } else {
@@ -580,7 +629,11 @@ export function decode(raw: Uint8Array | null): State | null {
           || (kind === store.KIND_COLD) !== CSCOPES.includes(scope)
           || ((kind === store.KIND_BLOB || kind === store.KIND_COLD) && (bits !== 8 || more > store.MAX_BLOB))
           || (kind === store.KIND_ARRAY && more > store.MAX_COUNT)) return null
+        const key = kn >= 1 && kn <= KEYS.length ? KEYS[kn - 1] : undefined
+        if (kn && (key === undefined || !KEY_SCOPE[key].includes(scope) || !(kind === store.KIND_ARRAY
+          || (key === 'sample' && (kind === store.KIND_BLOB || kind === store.KIND_COLD))))) return null
         const f: Field = { mod, sym, scope, offset: off, bits }
+        if (key) f.key = key
         if (init) f.init = init
         if (kind === store.KIND_ARRAY) f.count = more
         else if (kind === store.KIND_BLOB || kind === store.KIND_COLD) f.bytes = more
@@ -738,6 +791,8 @@ export class Placed {
   extRam = 0
   /** core-ar2 0.29: the cold layout words (core_ext_cold); null without cold storage. */
   coldLayout: number[] | null = null
+  /** core-ar2 0.29: the core's sample identities the +Drive placed, for core_sample_field; null where the flashed build's stay. */
+  sampleIds: number | null = null
 
   constructor(base: Base, st: State, notes: string[], want: Want) {
     this.state = st; this.notes = notes; this.id = st.id; this.core = base.core
@@ -749,8 +804,10 @@ export class Placed {
     const slot = new Map(inited.map((f, i) => [K(f.mod, f.sym), base.inits + i + 1]))
     const wide = [...st.fields, ...st.parked].filter(f => isWide(f))
     const windex = new Map(wide.map((f, i) => [f, base.nfields + i]))   // by the record: a field and a parked one may share a name
+    const live = new Set(st.fields)            // a live keyed field's flag and array width; a parked one's none
+    const flag = (f: Field) => live.has(f) && f.key ? KEY_FLAG[f.key] | (f.count ? f.bits : 0) : 0
     this.fieldEntries = wide.map(f => new Uint8Array([
-      ...be((SCOPE_NUM[CSCOPES.includes(f.scope) ? X(store.baseScope(f.scope)) : f.scope] << 28 | kindOf(f) << 24) >>> 0),
+      ...be((SCOPE_NUM[CSCOPES.includes(f.scope) ? X(store.baseScope(f.scope)) : f.scope] << 28 | kindOf(f) << 24 | flag(f)) >>> 0),
       ...be(f.offset), ...be(f.bytes || f.count || 0)]))
     const dsc = (f: Field, live = true) => {
       const k = keyOf(f)
@@ -766,6 +823,7 @@ export class Placed {
       const d = this.descriptors.get(K(base.core, dstSym(s)))
       if (d !== undefined) this.lfoDsts[s] = d
     }
+    this.sampleIds = this.descriptors.get(K(base.core, store.SAMPLE_IDS)) ?? null
     for (const c of st.codes) {
       const k = K(c.mod, c.sym), sc = scopeOf.get(k)!
       const flags = (want.lfos.has(k) && (base.lfoDst(sc) || sc in this.lfoDsts) ? store.LFO_FLAG : 0)
@@ -803,7 +861,7 @@ export class Placed {
     const fields: Record<string, string> = {}
     for (const k of [...this.descriptors.keys()].sort((a, b) => cmpKey(unK(a), unK(b)))) {
       const [m, s] = unK(k)
-      if (m !== this.core || !DST_SYMS.includes(s)) fields[`${m}/${s}`] = hex8(this.descriptors.get(k)!)
+      if (m !== this.core || ![...DST_SYMS, store.SAMPLE_IDS].includes(s)) fields[`${m}/${s}`] = hex8(this.descriptors.get(k)!)
     }
     const lfoDsts: Record<string, string> = {}
     for (const s of Object.keys(this.lfoDsts).sort()) lfoDsts[s] = hex8(this.lfoDsts[s])
@@ -811,6 +869,7 @@ export class Placed {
       id: hex8(this.id), ancestors: this.ancestors.map(hex8), generations: this.generations, fields,
       parked: this.parked.map(([k, d]) => `${unK(k).join('/')} ${hex8(d)}`),
       lfo_dsts: lfoDsts,
+      ...(this.sampleIds === null ? {} : { sample_ids: hex8(this.sampleIds) }),
       codes: this.codeEntries.map(toHex), ccs: this.ccEntries.map(toHex), inits: this.initEntries.map(toHex),
       handles: this.handleEntries.map(toHex), notes: this.notes, store: toHex(this.bytes),
       ...(this.extLayout === null ? {} : { ext_layout: this.extLayout.map(hex8), ext_ram: this.extRam,
@@ -835,6 +894,7 @@ export function allocate(base: Base, prev: State | null, want: Want): Placed {
     throw new ModError('placing +Drive storage needs the build\'s tables: give a built .syx or main OS image, not the descriptor alone')
   const short = fit(base, want)
   if (short.length) throw new ModError(`${short[0][0]} does not fit: ${short[0][1]} is ${short[0][2]} short`)
+  want = withCore(base, want)
   const notes: string[] = []
   if (prev !== null && kinded(prev) !== base.kinds.length > 0) prev = null   // the other format's: a fresh placement
   const st = prev === null ? fresh(base) : decode(encode(prev))
@@ -902,6 +962,7 @@ export function allocate(base: Base, prev: State | null, want: Want): Placed {
   }
   const kept: Field[] = [], gone: Field[] = []
   for (const f of st.fields) (same(f, wantF.get(keyOf(f))) ? kept : gone).push(f)
+  for (const f of kept) setKey(f, wantF.get(keyOf(f))!.key)   // a key is not part of the shape: bits and data stay
   const have = new Set(kept.map(keyOf))
   const added: NewField[] = []
   for (const k of [...wantF.keys()].filter(k => !have.has(k)).sort((a, b) => cmpKey(unK(a), unK(b)))) {
@@ -917,6 +978,7 @@ export function allocate(base: Base, prev: State | null, want: Want): Placed {
     if (sm.length && !genTo.has(sm.at(-1)!.scope)) {
       const g = sm.at(-1)!
       f.scope = g.scope; f.offset = g.offset
+      setKey(f, w.key)
       st.parked.splice(st.parked.indexOf(g), 1)
       back.add(keyOf(f))
     }

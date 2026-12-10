@@ -148,6 +148,11 @@ int main(void)
             b.cgen[s] = num();
         }
 #endif
+#ifdef DS_MAX_KEYED
+        b.keeps = num();                 /* keyed fields: the keys the core keeps (bit k), its flashed entries' */
+        for (s = 1; s < DS_KEYS; s++)
+            b.fkeys[s] = num();
+#endif
     }
 #endif
     n = num();
@@ -162,6 +167,9 @@ int main(void)
         w[i].where = (u8)num();
         w[i].count = num();
         w[i].bytes = num();
+#ifdef DS_MAX_KEYED
+        w[i].key = (u8)num();
+#endif
 #endif
     }
     prev = hexbytes();

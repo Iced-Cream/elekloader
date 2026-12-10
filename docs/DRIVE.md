@@ -519,6 +519,27 @@ bytes), and `core_boot_drive` sets the cold area up again under them
 (`core_ext_cold_relayout`) before the boot's project load, after the
 extension's.
 
+### Scene, perf, step and sample fields on the +Drive
+
+With core-ar2 0.29 a loaded mod's field of scope `"scene"`, `"perf"`,
+`"step"` or `"sample"` (ADAPTING.md) goes where it would go flashed: the
+loader expands it as the linker does (a kit array of 12, a track array of 64,
+a project array of 127 or a project blob of 127 times its bytes, cold where
+the field is), places it in the extension, and flags its `core_ext_fields`
+entry (bit 22 scene, 21 perf, 20 step, 23 sample), so the core moves it with
+stock's scene, performance, step and sample-slot operations as it moves a
+flashed one. The build keeps them when it keeps extension storage and its
+core exports `core_scene_moved` (scenes and perfs), `core_perf_moved`
+(perfs), `core_step_moved` (steps) or `core_sample_field` (samples); else
+the field is a `store` refusal (`scene-fields 1 0`, `perf-fields`,
+`step-fields`, `sample-fields`), the others loading. A core keeps at most 32
+scene, perf and step fields each, flashed ones included (`scene-fields NEED
+HAVE`). When a loaded mod has a sample field and the flashed build has none,
+the loader also places the core's sample identities (`core_sample_ids`, a
+2048-byte project blob) and writes its descriptor into `core_sample_field` at
+boot. A keyed field parks and comes back like any other; `.store` keeps its
+key ([DRIVE-BYTES.md](DRIVE-BYTES.md), "/mods/.store").
+
 `js/tools/drivestore_vectors.py` writes the runs in
 `js/test/drivestore-vectors.json` and, for the A4,
 `js/test/drivestore-a4-vectors.json` (placements, notes and `.store`

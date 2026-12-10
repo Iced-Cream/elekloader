@@ -2187,9 +2187,10 @@ reference becomes its identity. The clear runs in the task that called
 stock's function, before it returns to its caller. A project whose blob has no header yet
 (saved before 0.29, or before its first sample-scope field) takes the
 slots' references as they are and clears nothing. A mod with sample-scope
-fields is refused with a core that does not import `core_sample_ids`, and
-by the +Drive storage (`drive_store.Want`): such a mod is for a flashed
-build.
+fields is refused with a core that does not import `core_sample_ids`. A
+loaded mod's sample-scope fields go where they would go flashed (DRIVE.md,
+"Scene, perf, step and sample fields on the +Drive").
+
 **Scene and perf scopes (core-ar2 0.28).** A field with `"scope": "scene"`
 keeps one value per scene of a kit, and `"scope": "perf"` one per
 performance. The linker lays it out as the kit field it stands for, an
@@ -2221,8 +2222,9 @@ to their default. A performance field moves with a performance where stock's
 quick-performance bit does not, and a paste whose 48-lock pool is full
 drops some of stock's locks but moves the whole element. A mod with scene or
 perf fields is refused with a core that does not export `core_scene_moved`
-(the moves made, for stats), and by the +Drive storage (`drive_store.Want`):
-such a mod is for a flashed build.
+(the moves made, for stats). A loaded mod's scene and perf fields go where
+they would go flashed (DRIVE.md, "Scene, perf, step and sample fields on
+the +Drive").
 
 **What is checked.** Sounds and kits carry the layout ID and their
 generation in their own spare bytes and are checked on every load. Pattern

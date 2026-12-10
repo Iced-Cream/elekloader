@@ -36,6 +36,8 @@ def build(work, src=SRC):
 
 XSCOPES = tuple('x' + s for s in SCOPES)
 CSCOPES = ('cproject', 'cglobal')               # core-ar2 0.29
+KEYS = ('scene', 'perf', 'sample', 'step')    # drive_store.KEYS
+KEY_NUM = {k: i + 1 for i, k in enumerate(KEYS)}
 WHERE = {True: 1, False: 2}                     # "inline": true, false; else "prefer" (0)
 
 
@@ -44,13 +46,22 @@ def want_words(mods, a4=False):
     with each one's "inline", count and bytes (core-ar2 0.28)."""
     out = []
     for m in sorted(mods, key=lambda m: m['id'].encode('utf-8')):
+        keys = {}
+        if not a4:                                  # keyed fields, expanded as dlink.c gives them (core-ar2 0.29)
+            sys.path.insert(0, ROOT)
+            from elekloader import store
+            m, smp = store.expand_samples(m)
+            keys = dict.fromkeys(smp, 'sample')
+            m, sc = store.expand_scenes(m)
+            keys.update(sc)
         for f in m['storage']:
             flags = sum(v for k, v in FLAGS if f.get(k) is True) | (8 if f.get('smooth') is False else 0) \
                 | (64 if f.get('track') == 'cv' or (f.get('cold') is True and not a4) else 0)
             w = '%s %s %d %d %d %d' % (m['id'].encode('utf-8').hex(), f['sym'].encode('utf-8').hex(),
                                        SCOPES.index(f['scope']) + 1, f.get('bits', 8), f.get('init', 0), flags)
             if not a4:
-                w += ' %d %d %d' % (WHERE.get(f.get('inline'), 0), f.get('count', 0), f.get('bytes', 0))
+                w += ' %d %d %d %d' % (WHERE.get(f.get('inline'), 0), f.get('count', 0), f.get('bytes', 0),
+                                       KEY_NUM.get(keys.get(f['sym']), 0))
             out.append(w)
     return out
 
@@ -76,6 +87,9 @@ def step_input(bj, mods, prev, op, arg, a4=False):
             if c:
                 for cs in CSCOPES:
                     words += [str(c['used'][cs]), str(c['gen'][cs])]
+            fk = bj.get('flashed_keys') or {}
+            words += [str(sum(1 << KEY_NUM[k] for k in bj.get('keeps', ())))]
+            words += [str(fk.get(k, 0)) for k in KEYS]
     w = want_words(mods, a4)
     words += [str(len(w))] + w
     words += [prev.hex() if prev else '-', op]

@@ -543,6 +543,7 @@ int core_ext_relayout(void);
 int core_ext_cold_relayout(void);
 void core_ext_finish(int boot, int slot);
 void core_sample_sync(void);             /* (0.29) slots.c */
+void core_sample_boot_init(void);       /* (0.29) slots.c */
 void core_ext_load_begin(void);
 int core_ext_loading(void);
 void core_ext_save(int slot);
@@ -1317,6 +1318,7 @@ void core_store_boot_init(void)
     core_lfo_dsts[0] = (unsigned)core_lfo_dst;
     core_lfo_dsts[1] = (unsigned)core_fx_lfo_dst;
     core_ext_boot_init();               /* (0.28) */
+    core_sample_boot_init();            /* (0.29) the sample identities' descriptor */
     boot_wait = 1;
 }
 

@@ -5,9 +5,11 @@
 #include "dstore.h"
 
 const char *const ds_what[DS_W_N] = {
-    "sound", "kit", "global", "track", "pattern", "project", "extension", "cproject", "cglobal", "core_ext_fields", "codes",
-    "core_lock_codes", "core_field_inits", "core_handles",
+    "sound", "kit", "global", "track", "pattern", "project", "extension", "cproject", "cglobal", "core_ext_fields",
+    "scene-fields", "perf-fields", "step-fields", "codes", "core_lock_codes", "core_field_inits", "core_handles",
+    "sample-fields",
 };
+static const u32 KEY_FLAG[DS_KEYS] = DS_KEY_FLAGS;
 
 #define HEAD 0x28
 #define SCOPE_REC 8
@@ -313,6 +315,28 @@ static void field_of(const struct ds_want *w, struct ds_field *f)
     f->init = w->init;
     f->kind = w->flags & DS_COLD ? DS_KIND_COLD : w->bytes ? DS_KIND_BLOB : w->count ? DS_KIND_ARRAY : DS_KIND_FIELD;
     f->more = w->bytes ? w->bytes : w->count;
+    f->key = w->key;
+}
+
+/* drive_store._with_core: does the set need the core's sample identities placed by the +Drive (a sample
+ * field, and a flashed build with none of its own)? -> 1, with *x the entry */
+static int with_core(const struct ds_base *b, const struct ds_want *w, u32 n, const u8 *off, struct ds_want *x)
+{
+    u32 i;
+    if (!b->has_ext || b->fkeys[DS_KEY_SAMPLE] || !b->core)
+        return 0;
+    for (i = 0; i < n && !(!(off && off[i]) && w[i].key == DS_KEY_SAMPLE); i++)
+        ;
+    if (i == n)
+        return 0;
+    dl_memset(x, 0, sizeof *x);
+    x->mod = b->core;
+    x->sym = DS_SAMPLE_IDS;
+    x->scope = 6;
+    x->bits = 8;
+    x->bytes = DS_SAMPLE_IDS_BYTES;
+    x->where = DS_OUTLINE;
+    return 1;
 }
 
 /* drive_store._ext_need: the sectors a fresh placement of the set's extension fields needs and the
@@ -420,6 +444,10 @@ static int uses(const struct ds_want *e, u32 sc, u32 what)
         return sc == (what == DS_W_CPROJECT ? DS_CPROJECT : DS_CGLOBAL);
     if (what == DS_W_FIELDS_TABLE)
         return FAR(sc);
+    if (what == DS_W_SCENE || what == DS_W_PERF || what == DS_W_STEP)
+        return e->key == (what == DS_W_SCENE ? DS_KEY_SCENE : what == DS_W_PERF ? DS_KEY_PERF : DS_KEY_STEP);
+    if (what == DS_W_SAMPLE)
+        return 0;
     if (what == DS_W_CODES || what == DS_W_CODES_TABLE)
         return (e->flags & DS_LOCK) != 0;
     if (what == DS_W_INITS_TABLE)
@@ -427,7 +455,46 @@ static int uses(const struct ds_want *e, u32 sc, u32 what)
     return (e->flags & DS_HANDLE) != 0;
 }
 
+static int fit_one(const struct ds_base *b, const struct ds_want *w, u32 n, u32 nmods, const u8 *off,
+                   struct ds_short *s);
+
+/* the set and, where it needs them, the core's sample identities after it (drive_store._with_core): never a
+ * victim, so a resource only they use refuses the last mod with a sample field */
 int ds_fit_one(const struct ds_base *b, const struct ds_want *w, u32 n, const u8 *off, struct ds_short *s)
+{
+    struct ds_want x, *a;
+    u8 *o;
+    u32 i;
+    int rc;
+    if (!with_core(b, w, n, off, &x))
+        return fit_one(b, w, n, n, off, s);
+    a = dl_alloc((n + 1) * sizeof *a);
+    o = dl_alloc(n + 1);
+    if (!a || !o) {
+        dl_free(a);
+        dl_free(o);
+        return 0;                        /* no memory: refuses nothing; allocate fails instead */
+    }
+    for (i = 0; i < n; i++) {
+        a[i] = w[i];
+        o[i] = off ? off[i] : 0;
+    }
+    a[n] = x;
+    o[n] = 0;
+    rc = fit_one(b, a, n + 1, n, o, s);
+    if (rc && s->victim >= n)
+        for (i = n; i-- > 0;)
+            if (!o[i] && w[i].key == DS_KEY_SAMPLE) {
+                s->victim = i;
+                break;
+            }
+    dl_free(a);
+    dl_free(o);
+    return rc;
+}
+
+static int fit_one(const struct ds_base *b, const struct ds_want *w, u32 n, u32 nmods, const u8 *off,
+                   struct ds_short *s)
 {
     u32 what, i, nx = 0, m, xsec = 0, xwide = 0, *idx;
     struct ds_want x[2];
@@ -470,6 +537,16 @@ int ds_fit_one(const struct ds_base *b, const struct ds_want *w, u32 n, const u8
                 goto out;
             }
     }
+    for (i = nmods; i-- > 0;)            /* a keyed field the core keeps none of (drive_store._no_cv) */
+        if (!(off && off[i]) && w[i].key && !(b->has_ext && (b->keeps >> w[i].key & 1))) {
+            s->victim = i;
+            s->what = w[i].key == DS_KEY_SCENE ? DS_W_SCENE : w[i].key == DS_KEY_PERF ? DS_W_PERF
+                      : w[i].key == DS_KEY_STEP ? DS_W_STEP : DS_W_SAMPLE;
+            s->need = 1;
+            s->have = 0;
+            rc = 1;
+            goto out;
+        }
     fresh_scopes(b, w, n, off, x, nx, idx, sc);
     m = by_key(w, n, off, idx);
     if (b->has_ext && ext_need(b, w, n, off, sc, idx, m, &xsec, &xwide))
@@ -477,7 +554,10 @@ int ds_fit_one(const struct ds_base *b, const struct ds_want *w, u32 n, const u8
     for (what = 0; what < DS_W_N; what++) {
         s32 need = 0, have, sp;
         int victim = -1;
-        if ((what == DS_W_EXT || what == DS_W_FIELDS_TABLE) && !b->has_ext)
+        if ((what == DS_W_EXT || what == DS_W_FIELDS_TABLE || what == DS_W_SCENE || what == DS_W_PERF
+             || what == DS_W_STEP) && !b->has_ext)
+            continue;
+        if (what == DS_W_SAMPLE)
             continue;
         if ((what == DS_W_CPROJECT || what == DS_W_CGLOBAL) && !b->has_cold)
             continue;
@@ -485,7 +565,8 @@ int ds_fit_one(const struct ds_base *b, const struct ds_want *w, u32 n, const u8
             if ((off && off[i]) || !uses(&w[i], sc[i], what))
                 continue;
             need += what < DS_SCOPES ? w[i].bits : what == DS_W_CPROJECT || what == DS_W_CGLOBAL ? 8 * w[i].bytes : 1;
-            victim = (int)i;
+            if (i < nmods || victim < 0)
+                victim = (int)i;         /* the core's entry (i >= nmods) only alone: ds_fit_one picks a mod */
         }
         for (i = 0; i < nx; i++)
             if (what < DS_SCOPES ? x[i].scope == what + 1 : uses(&x[i], x[i].scope, what))
@@ -501,6 +582,9 @@ int ds_fit_one(const struct ds_base *b, const struct ds_want *w, u32 n, const u8
         } else if (what == DS_W_FIELDS_TABLE) {
             need = (s32)xwide;
             have = b->spare[DS_T_FIELDS] < 0 ? 0 : b->spare[DS_T_FIELDS];
+        } else if (what == DS_W_SCENE || what == DS_W_PERF || what == DS_W_STEP) {
+            have = DS_MAX_KEYED - (s32)b->fkeys[what == DS_W_SCENE ? DS_KEY_SCENE : what == DS_W_PERF ? DS_KEY_PERF
+                                                                                                    : DS_KEY_STEP];
         } else if (what == DS_W_CODES) {
             have = DS_LAST_CODE - DS_FIRST_CODE + 1 - (s32)b->ncodes;
         } else {
@@ -635,8 +719,9 @@ u8 *ds_encode(const struct ds_state *st, u32 *n)
             u32 lm = dl_strlen(f->mod), ls = dl_strlen(f->sym);
             p[at] = (u8)FSC(f->scope);
             p[at + 1] = f->bits;
-            if (st->ext) {               /* format 5: the kind, a 32-bit offset, the count or bytes */
+            if (st->ext) {               /* format 5: the kind, the key, a 32-bit offset, the count or bytes */
                 p[at + 2] = f->kind;
+                p[at + 3] = f->key;
                 dl_wr32(p + at + 4, f->off);
                 dl_wr32(p + at + 8, f->init);
                 dl_wr32(p + at + 12, f->more);
@@ -761,6 +846,7 @@ struct ds_state *ds_decode(const u8 *p, u32 n)
             f->bits = p[at + 1];
             if (st->ext) {
                 f->kind = p[at + 2];
+                f->key = p[at + 3];
                 f->off = dl_rd32(p + at + 4);
                 f->init = dl_rd32(p + at + 8);
                 f->more = dl_rd32(p + at + 12);
@@ -781,6 +867,13 @@ struct ds_state *ds_decode(const u8 *p, u32 n)
                 || (f->kind && (!FAR(f->scope) || f->init)) || (f->kind == DS_KIND_COLD) != CS(f->scope)
                 || ((f->kind == DS_KIND_BLOB || f->kind == DS_KIND_COLD) && (f->bits != 8 || f->more > DS_MAX_BLOB))
                 || (f->kind == DS_KIND_ARRAY && f->more > DS_MAX_COUNT) || (f->kind == DS_KIND_COLD && f->off % 8))
+                goto bad;
+            /* a key needs its scope's array (a sample's blob too): drive_store.decode */
+            if (f->key && (f->key >= DS_KEYS
+                           || (f->key == DS_KEY_SAMPLE ? f->scope != 12 && f->scope != DS_CPROJECT
+                               : f->scope != (f->key == DS_KEY_STEP ? 10 : 8))
+                           || !(f->kind == DS_KIND_ARRAY
+                                || (f->key == DS_KEY_SAMPLE && (f->kind == DS_KIND_BLOB || f->kind == DS_KIND_COLD)))))
                 goto bad;
             /* past any room (drive_store.decode): offsets and spans stay well inside 32 bits */
             if (f->off > (FAR(f->scope) ? far_room(f->scope) : 0x10000u)
@@ -1120,7 +1213,7 @@ static int sorted_by_key(const struct ds_field *a, const struct ds_field *b)
 static u32 mode_of(const struct ds_base *b, const struct ds_want *w, u32 n, u32 nw, const struct ds_field *f)
 {
     const struct ds_want *x = want_of(w, n, f->mod, f->sym);
-    return !x || (u32)(x - w) >= nw ? DS_INLINE : where_of(b, x);
+    return !x || ((u32)(x - w) >= nw && !x->bytes) ? DS_INLINE : where_of(b, x);
 }
 
 /* a field's want entry's scope (1..6) */
@@ -1532,21 +1625,24 @@ int ds_allocate(const struct ds_base *b, const u8 *prev, u32 nprev, const struct
                 struct ds_out *out)
 {
     struct ds_want *a;
-    u32 nx, i;
+    u32 nx, ns, i;
     int rc;
     dl_memset(out, 0, sizeof *out);
     if (n > DS_MAX_FIELDS)
         return -2;
-    a = dl_alloc((n + 2) * sizeof *a);
+    a = dl_alloc((n + 3) * sizeof *a);
     if (!a)
         return -1;
     for (i = 0; i < n; i++)
         a[i] = w[i];
     nx = dst_fields(b, w, n, a + n);
-    rc = allocate(b, prev, nprev, a, n + nx, n, out);
+    ns = with_core(b, w, n, 0, a + n + nx);
+    rc = allocate(b, prev, nprev, a, n + nx + ns, n, out);
     if (!rc)
         for (i = 0; i < nx; i++)
             out->lfo_dst[a[n + i].scope - 1] = out->desc[n + i];
+    if (!rc && ns)
+        out->sample_ids = out->desc[n + nx];
     dl_free(a);
     return rc;
 }
@@ -1635,13 +1731,14 @@ static int allocate(const struct ds_base *b, const u8 *prev, u32 nprev, const st
     for (i = 0; i < st->nf; i++) {
         const struct ds_field *f = &st->f[i];
         const struct ds_want *x = want_of(w, n, f->mod, f->sym);
-        u32 md = x ? ((u32)(x - w) >= nw ? DS_INLINE : where_of(b, x)) : 0;
+        u32 md = x ? ((u32)(x - w) >= nw && !x->bytes ? DS_INLINE : where_of(b, x)) : 0;
         if (x && x->scope == base_scope(f->scope) && x->bits == f->bits && x->init == f->init
             && x->count == (f->kind == DS_KIND_ARRAY ? f->more : 0) && x->bytes == (f->kind >= DS_KIND_BLOB ? f->more : 0)
             && !CS(f->scope) == !CS(want_far(x))
-            && (md == DS_PREFER || (md == DS_INLINE) == !FAR(f->scope)))
-            dl_memcpy(&W->fl[nf++], f, sizeof *f);
-        else
+            && (md == DS_PREFER || (md == DS_INLINE) == !FAR(f->scope))) {
+            dl_memcpy(&W->fl[nf], f, sizeof *f);
+            W->fl[nf++].key = x->key;    /* a key is not part of the shape: the bits and data stay */
+        } else
             dl_memcpy(&W->gone[ngone++], f, sizeof *f);
     }
     nkept = nf;
@@ -1665,7 +1762,7 @@ static int allocate(const struct ds_base *b, const u8 *prev, u32 nprev, const st
     for (i = nkept; i < nf; i++) {
         struct ds_field *f = &W->fl[i];
         const struct ds_want *x = want_of(w, n, f->mod, f->sym);
-        u32 md = (u32)(x - w) >= nw ? DS_INLINE : where_of(b, x);
+        u32 md = (u32)(x - w) >= nw && !x->bytes ? DS_INLINE : where_of(b, x);
         int j = -1;
         for (k = 0; k < st->npk; k++) {
             const struct ds_field *g = &st->pk[k];
@@ -1863,8 +1960,11 @@ static int allocate(const struct ds_base *b, const u8 *prev, u32 nprev, const st
             if (!is_wide(f))
                 continue;
             /* a cold blob with its x scope's number (store.field_entries) */
+            /* a live keyed field's flag and an array's width (store.field_entries); a parked one's none */
             dl_wr32(e, (u32)(f->scope == DS_CPROJECT ? 12 : f->scope == DS_CGLOBAL ? 9 : f->scope) << 28
-                           | (u32)f->kind << 24);
+                           | (u32)f->kind << 24
+                           | (i < st->nf && f->key && f->key < DS_KEYS
+                              ? KEY_FLAG[f->key] | (f->kind == DS_KIND_ARRAY ? f->bits : 0) : 0));
             dl_wr32(e + 4, f->off);
             dl_wr32(e + 8, f->more);
             out->nfents++;

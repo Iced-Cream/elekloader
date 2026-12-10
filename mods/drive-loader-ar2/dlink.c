@@ -117,6 +117,7 @@ struct fld {                             /* a +Drive storage field a mod declare
     u8 scope, bits, flags, where;        /* where: its "inline" (DS_PREFER, DS_INLINE, DS_OUTLINE) */
     u32 init;
     u32 count, bytes;                    /* core-ar2 0.28: an array's elements, a blob's bytes */
+    u8 key;                              /* DS_KEY_*: declared in a keyed scope, expanded (core-ar2 0.29) */
 };
 
 struct dsite {                           /* a site, or a copied block or a claim (data NONE32) */
@@ -219,6 +220,7 @@ static struct {
     u32 xram, xbytes;                    /* __ext_ram and the bytes the flashed layout takes there */
     u32 xneed;                           /* the bytes the living set's placement takes there (area_floor) */
     u32 dsts_at;                         /* core_lfo_dsts (core-ar2 0.14), 0 without */
+    u32 sample_at;                       /* core_sample_field (core-ar2 0.29), 0 without */
     struct fld *fld;
     u32 nfld;
     u32 *fdesc;                          /* each field's descriptor, once placed */
@@ -943,6 +945,11 @@ static int target_ok(const char *p, const u8 *buf, u32 len)
 static const char *const SCOPE_NAMES[DS_SCOPES] = {"sound", "kit", "global", "track", "pattern", "project"};
 static const char *const XSCOPE_NAMES[DS_SCOPES] = {"xsound", "xkit", "xglobal", "xtrack", "xpattern", "xproject"};
 static const char *const CSCOPE_NAMES[2] = {"cproject", "cglobal"};   /* core-ar2 0.29 */
+/* the keyed scopes (store.expand_scenes, expand_samples), by DS_KEY_*: the scope each is laid out in, its
+ * elements (a sample blob's bytes times its slots) */
+static const char *const KEY_NAMES[DS_KEYS] = {"", "scene", "perf", "sample", "step"};
+static const u8 KEY_SCOPE[DS_KEYS] = {0, 1, 1, 5, 3};
+static const u8 KEY_ELEMS[DS_KEYS] = {0, 12, 12, 127, 64};
 
 static int c_name(const char *s)
 {
@@ -989,7 +996,7 @@ static int storage(struct dmod *m, const char *p, const u8 *buf, u32 len)
     if (!js_open(&j, '['))
         return DL_R_FORMAT;
     while (js_next(&j, ']', &first)) {
-        int f2 = 1, v, has_smooth = 0, has_init = 0, scope = -1, has_bits = 0, cold = 0;
+        int f2 = 1, v, has_smooth = 0, has_init = 0, scope = -1, has_bits = 0, cold = 0, key = 0;
         s32 bits = -1, count = 0, bytes = 0;
         u32 init = 0, where = DS_PREFER;
         u16 sym = NONE;
@@ -1010,8 +1017,14 @@ static int storage(struct dmod *m, const char *p, const u8 *buf, u32 len)
                     return DL_R_FORMAT;
                 for (scope = DS_SCOPES - 1; scope >= 0 && !js_eq(s, n, SCOPE_NAMES[scope]); scope--)
                     ;
-                if (scope < 0)
+                key = 0;
+                if (scope < 0)           /* core-ar2 0.29: a keyed scope */
+                    for (key = DS_KEYS - 1; key > 0 && !js_eq(s, n, KEY_NAMES[key]); key--)
+                        ;
+                if (scope < 0 && !key)
                     return DL_R_FORMAT;
+                if (key)                 /* a keyed scope: laid out as an array (a sample blob) of one */
+                    scope = KEY_SCOPE[key];
             } else if (js_eq(s, n, "bits")) {
                 if (!js_int32(&j, &bits))
                     return DL_R_FORMAT;
@@ -1064,6 +1077,16 @@ static int storage(struct dmod *m, const char *p, const u8 *buf, u32 len)
                 return DL_R_FORMAT;      /* "track" too: the Rytm has no CV track */
             }
         }
+        if (key) {                       /* one element a scene, perf, sample slot or step: no "count", not
+                                          * lockable, a handle or inline; a "bytes" only of a sample's */
+            if (count || lock || handle || where == DS_INLINE || (bytes && key != DS_KEY_SAMPLE)
+                || (u32)bytes > DS_MAX_BLOB / KEY_ELEMS[DS_KEY_SAMPLE])
+                return DL_R_FORMAT;
+            if (bytes)
+                bytes *= KEY_ELEMS[key];
+            else
+                count = KEY_ELEMS[key];
+        }
         if (bytes) {                     /* a byte blob: bytes, no bits, nothing else (store.parse_storage) */
             if (has_bits || count || lock || handle || has_init || where == DS_INLINE)
                 return DL_R_FORMAT;
@@ -1093,6 +1116,7 @@ static int storage(struct dmod *m, const char *p, const u8 *buf, u32 len)
         f->where = (u8)where;
         f->count = (u32)count;
         f->bytes = (u32)bytes;
+        f->key = (u8)key;
         f->flags = flags | (lock ? DS_LOCK : 0) | (cc ? DS_CC : 0) | (lfo ? DS_LFO : 0) | (route ? DS_ROUTE : 0)
                    | (handle ? DS_HANDLE : 0) | (cold ? DS_COLD : 0);
         add_sym(dl_hash(L.arena + sym, dl_strlen(L.arena + sym)), (u16)(m - L.mods), SEC_STORE, L.nfld);
@@ -3882,6 +3906,30 @@ static void store_ext(void)
     L.sb.spare[DS_T_FIELDS] = (s32)(table_cap(L.t_fields) - table_count(L.t_fields));
     L.sb.has_ext = 1;
     L.sb.has_cold = rows == DS_SCOPES + 2 && L.xcold_at != 0;
+    /* the keyed fields the core keeps for loaded mods (drive_store.KEEP_SYMS), and how many of each its
+     * flashed entries hold (drive_store._entry_key: an array's or a blob's first flag in KEYS order) */
+    L.sample_at = flashed_export("core_sample_field");
+    L.sb.keeps = 0;
+    if (flashed_export("core_scene_moved"))
+        L.sb.keeps |= 1u << DS_KEY_SCENE | 1u << DS_KEY_PERF;
+    if (flashed_export("core_perf_moved"))
+        L.sb.keeps |= 1u << DS_KEY_PERF;
+    if (flashed_export("core_step_moved"))
+        L.sb.keeps |= 1u << DS_KEY_STEP;
+    if (L.sample_at)
+        L.sb.keeps |= 1u << DS_KEY_SAMPLE;
+    for (i = 0; i < DS_KEYS; i++)
+        L.sb.fkeys[i] = 0;
+    for (i = 0; i < L.sb.nfields; i++) {
+        static const u32 order[] = {DS_KEY_SCENE, DS_KEY_PERF, DS_KEY_SAMPLE, DS_KEY_STEP};
+        static const u32 flag[DS_KEYS] = DS_KEY_FLAGS;
+        u32 e = dl_rd32(DL_MEM(table_addr(L.t_fields) + 12 * i)), k;
+        for (k = 0; e >> 24 & 15 && k < 4; k++)
+            if (e & flag[order[k]]) {
+                L.sb.fkeys[order[k]]++;
+                break;
+            }
+    }
 }
 
 /* The living mods' fields in id order, each mod's in its order (dstore.h). -> how many. */
@@ -3905,6 +3953,7 @@ static u32 wanted(void)
             w->where = f->where;
             w->count = f->count;
             w->bytes = f->bytes;
+            w->key = f->key;
             L.want_fld[n++] = (u16)(m->fld_first + q);
         }
     }
@@ -4009,6 +4058,8 @@ static void write_store(void)
     for (i = 0; i < 2; i++)              /* the core's LFO fields the +Drive placed; else the build's */
         if (L.dsts_at && o->lfo_dst[i])
             dl_wr32(DL_MEM(L.dsts_at + 4 * i), o->lfo_dst[i]);
+    if (L.sample_at && o->sample_ids)    /* core-ar2 0.29: the sample identities the loader placed */
+        dl_wr32(DL_MEM(L.sample_at), o->sample_ids);
     put_entries(L.t_codes, o->codes, 0, o->ncodes);
     put_entries(L.t_ccs, o->ccs, 0, o->nccs);
     put_entries(L.t_inits, 0, o->inits, o->ninits);
@@ -4020,8 +4071,11 @@ static void write_store(void)
         put_entries(L.t_fields, o->fents, 0, o->nfents);
         for (i = 0; i < 6; i++)
             dl_wr32(DL_MEM(L.xlayout_at + 4 * i), o->ext_layout[i]);
-        if (o->ext_ram > L.xbytes) {     /* the grown part, zeroed: core_ext_relayout sets it up */
-            dl_memset(DL_MEM(L.xram + L.xbytes), 0, o->ext_ram - L.xbytes);
+        if (o->ext_ram > L.xbytes) {     /* the grown part, zeroed: core_ext_relayout sets it up; and the
+                                          * area up to the code's floor, which pass 1 may have read into */
+            u32 end = (L.xram + o->ext_ram + 0xFFF) & ~0xFFFu;
+            dl_memset(DL_MEM(L.xram + L.xbytes), 0,
+                      (end > L.area_lo ? end : L.xram + o->ext_ram) - (L.xram + L.xbytes));
             dl_ext_lo = L.xram + L.xbytes;
         }
     }

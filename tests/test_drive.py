@@ -38,7 +38,7 @@ STD = {'ev_boot': 'ev_x', 'ev_tick': 'ev_tick', 'ev_closed': 'core_handles'}
 
 
 def flashed(B, pad=0, store=False, stage_top=False, payload_skip=False, abs16=False, std_map=False,
-            collections=False, claims=False, stock_shadow=False, ext=False, cold=False):
+            collections=False, claims=False, stock_shadow=False, ext=False, cold=False, keyed=False):
     core = B.core(collections={'ev_tick': {'entry': 4}, 'ev_draw': {'entry': 4},
                                'ev_x': {'entry': 4, 'spare': 1}, 'core_handles': {'entry': 4}})
     core['symbols']['core_zero'] = ['.boot', 0]
@@ -62,6 +62,11 @@ def flashed(B, pad=0, store=False, stage_top=False, payload_skip=False, abs16=Fa
                 core['sections']['.bss']['size'] = 48
                 core['symbols']['core_ext_cold'] = ['.bss', 40]
                 core['exports'].append('core_ext_cold')
+            if keyed:                           # and core-ar2 0.29's keyed fields for loaded mods
+                core['sections']['.bss']['size'] = 56
+                core['symbols'].update({'core_sample_field': ['.bss', 48], 'core_scene_moved': ['.bss', 52],
+                                        'core_step_moved': ['.bss', 52]})
+                core['exports'] += ['core_sample_field', 'core_scene_moved', 'core_step_moved']
     loader = B.other('drive-loader', imports=['core_desc'],
                      relocs=[['.run', 4, 'abs32', 'sym:core_desc', 0]])
     loader['sections']['.bss'] = {'size': STAGING + pad}   # pad: a bigger build, a smaller area

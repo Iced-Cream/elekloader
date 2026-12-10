@@ -58,12 +58,22 @@ enum { DS_KIND_FIELD, DS_KIND_ARRAY, DS_KIND_BLOB, DS_KIND_COLD };
 #define DS_COLD_GROOM (64 * DS_COLD_PAY * 8)
 /* a field's "inline" (store.parse_inline): the default "prefer", true, false */
 enum { DS_PREFER, DS_INLINE, DS_OUTLINE };
+/* a keyed field's key (drive_store.KEYS): one value per scene, performance, sample slot or step, laid out as
+ * the array (a sample's: or blob) it stands for; .store's number in a field record's fourth byte, its
+ * core_ext_fields flag (store.py's SCENE_FLAG, PERF_FLAG, SAMPLE_FLAG, STEP_FLAG) */
+enum { DS_KEY_NONE, DS_KEY_SCENE, DS_KEY_PERF, DS_KEY_SAMPLE, DS_KEY_STEP, DS_KEYS };
+#define DS_KEY_FLAGS {0, 1u << 22, 1u << 21, 1u << 23, 1u << 20}
+#define DS_MAX_KEYED 32                  /* scene, perf and step fields a core keeps, each (scenekeep.c SK_MAX) */
+#define DS_SAMPLE_IDS "core_sample_ids"  /* the core's sample identities (store.SAMPLE_IDS): a project blob */
+#define DS_SAMPLE_IDS_BYTES (16 * 128)
 
 /* what fit() finds short, in the order it checks them */
 enum { DS_W_SOUND, DS_W_KIT, DS_W_GLOBAL, DS_W_TRACK, DS_W_PATTERN, DS_W_PROJECT, DS_W_EXT, DS_W_CPROJECT,
-       DS_W_CGLOBAL, DS_W_FIELDS_TABLE, DS_W_CODES, DS_W_CODES_TABLE, DS_W_INITS_TABLE, DS_W_HANDLES_TABLE, DS_W_N };
+       DS_W_CGLOBAL, DS_W_FIELDS_TABLE, DS_W_SCENE, DS_W_PERF, DS_W_STEP, DS_W_CODES, DS_W_CODES_TABLE,
+       DS_W_INITS_TABLE, DS_W_HANDLES_TABLE, DS_W_SAMPLE, DS_W_N };
 extern const char *const ds_what[DS_W_N];   /* "sound" ... "extension", "cproject", "cglobal", "core_ext_fields",
-                                             * "codes", "core_lock_codes" ... */
+                                             * "scene-fields", "perf-fields", "step-fields", "codes",
+                                             * "core_lock_codes" ..., "sample-fields" (a core that keeps none) */
 
 /* The flashed build, as the boot sees it (drive_store.Base). */
 struct ds_base {
@@ -87,6 +97,11 @@ struct ds_base {
     /* core-ar2 0.29: the record's cold rows (with core_ext_cold), has_cold 0 without them; only with has_ext */
     u32 has_cold;
     u32 cused[2], cgen[2];               /* cproject's and cglobal's flashed bits and generation */
+    /* keyed fields: the keys the core keeps for loaded mods too (bit k for DS_KEY_*, from its exports
+     * core_scene_moved, core_perf_moved, core_step_moved, core_sample_field), and the flashed core_ext_fields
+     * entries of each key */
+    u32 keeps;
+    u32 fkeys[DS_KEYS];
 };
 enum { DS_T_CODES, DS_T_CCS, DS_T_INITS, DS_T_HANDLES, DS_T_FIELDS };
 
@@ -100,6 +115,7 @@ struct ds_want {
     u8 where;                            /* DS_PREFER, DS_INLINE, DS_OUTLINE */
     u32 init;
     u32 count, bytes;                    /* an array's elements, a blob's bytes (bits 8); else 0 */
+    u8 key;                              /* DS_KEY_*: the scope it was declared in, expanded (dlink.c) */
 };
 
 /* fit(), one refusal at a time: the first short resource of the set (the entries with off[i]
@@ -118,6 +134,7 @@ struct ds_field {
     u8 scope, bits;                      /* scope 1..14 (DS_CPROJECT, DS_CGLOBAL) */
     u8 kind;                             /* DS_KIND_*: DS_KIND_COLD in a cold scope */
     u8 placed;                           /* the allocator's own: off holds a place */
+    u8 key;                              /* DS_KEY_* (.store's fourth byte of a format 5 or 6 record) */
     u32 off;
     u32 init;
     u32 more;                            /* an array's elements, a blob's bytes */
@@ -204,6 +221,8 @@ struct ds_out {
     /* core-ar2 0.29, with has_cold: the cold layout words (core_ext_cold) */
     u32 has_cold;
     u32 cold_layout[2];
+    /* core-ar2 0.29: the core's sample identities the +Drive placed, for core_sample_field; 0 none */
+    u32 sample_ids;
     u8 *bytes;                           /* the new /mods/.store */
     u32 nbytes;
 };

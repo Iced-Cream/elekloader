@@ -42,9 +42,9 @@ def storage_mod(B, doc, version='1'):
 
 
 class Built:
-    def __init__(self, B, ext=False, stage_top=False, cold=False):
+    def __init__(self, B, ext=False, stage_top=False, cold=False, keyed=False):
         out = link.link([link.Mod2(d, d['id']) for d in TD.flashed(B, store=True, ext=ext, stage_top=stage_top,
-                                                                    cold=cold)], B.img)
+                                                                    cold=cold, keyed=keyed)], B.img)
         self.B, self.out = B, out
         self.build = drive.load_build(out.image)
         ddr_base, run_end = out.layout['ddr']
@@ -145,6 +145,12 @@ def compare(F, sm, ram, st, r):
                                                         r.ext_layout and r.ext_layout.hex()))
         if r.ext_grown and at(*r.ext_grown) != bytes(r.ext_grown[1]):
             bad.append('the grown extension RAM is not zero')
+    sa = F.out.map.get('core_sample_field')    # core-ar2 0.29: the sample identities the boot placed, else the build's
+    if sa is not None:
+        d = r.placed.sample_ids if r.placed is not None and r.placed.sample_ids else None
+        want = d.to_bytes(4, 'big') if d else F.ram[sa - F.ram_base:sa - F.ram_base + 4].ljust(4, b'\0')
+        if at(sa, 4) != want:
+            bad.append('core_sample_field %s, twin %s' % (at(sa, 4).hex(), want.hex()))
     if F.build.cold_at is not None:             # core-ar2 0.29: the cold layout, or the build's when the boot keeps it
         want = r.ext_cold if r.ext_cold is not None else F.ram[F.build.cold_at - F.ram_base:F.build.cold_at - F.ram_base + 8]
         if at(F.build.cold_at, 8) != want:
@@ -343,6 +349,50 @@ def main():
             print('    %s: cold_layout %s, loads %s, codes %s' % (name, r.placed.cold_layout if r.placed else None,
                                                                [c.id for c in r.live],
                                                                [(c.id, drive.CODES[c.code][0], c.detail) for c in r.choices]))
+            prev = st
+    # core-ar2 0.29: scene-, perf-, step- and sample-scope fields on loaded mods, as flashed: expanded, flagged
+    # in their core_ext_fields entries, the core's sample identities placed with the first sample field
+    with Bench('analog-rytm-mk2') as B:
+        F = Built(B, ext=True, stage_top=True, cold=True, keyed=True)
+        check('the made-up build keeps keyed fields', F.build.base.keeps == {'scene', 'perf', 'step', 'sample'},
+              F.build.base.keeps)
+        ka = storage_mod(B, {'id': 'ka', 'storage': [
+            {'sym': 'ka_s', 'scope': 'scene', 'bits': 5},
+            {'sym': 'ka_p', 'scope': 'perf', 'bits': 3, 'init': 2},
+            {'sym': 'ka_t', 'scope': 'step', 'bits': 7},
+            {'sym': 'ka_m', 'scope': 'sample', 'bits': 9}]})
+        kb = storage_mod(B, {'id': 'kb', 'storage': [
+            {'sym': 'kb_c', 'scope': 'sample', 'bytes': 300, 'cold': True},
+            {'sym': 'kb_x', 'scope': 'kit', 'bits': 2}]})
+        kbad = storage_mod(B, {'id': 'kc', 'storage': [{'sym': 'kc_s', 'scope': 'scene', 'bits': 4, 'count': 3}]})
+        prev = None
+        for name, chosen in (('keyed fields placed', [ka, kb]),
+                             ('ka out: its keyed fields park', [kb]),
+                             ('ka back to its places', [ka, kb]),
+                             ('a scene field with a count: a format refusal', [ka, kbad]),
+                             ('nothing chosen: every keyed field parks', [])):
+            sm, ram, st = boot(exe, F, chosen, prev, work)
+            r = twin(F, chosen, prev)
+            bad = compare(F, sm, ram, st, r)
+            check(name + ': C and twin agree', not bad, '; '.join(bad))
+            cm, _r, _s = boot(exe, F, chosen, prev, work, check=True)
+            got = [(x['code'], x['detail']) for x in cm['status']]
+            check(name + ': the MODS page check agrees with the boot',
+                  got == [(c.code, drive._cut(c.detail, drive.DETAIL).decode('utf-8', 'replace')) for c in r.choices],
+                  (got, [(c.code, c.detail) for c in r.choices]))
+            if name.startswith('keyed fields placed'):
+                p = r.placed
+                flags = sorted(int.from_bytes(e[:4], 'big') & (15 << 20) for e in p.field_entries)
+                check('keyed fields placed: one entry each flagged (step, perf, scene, sample x2 + the core\'s ids)',
+                      flags == sorted([1 << 20, 1 << 21, 1 << 22, 1 << 23, 1 << 23, 0])
+                      and p.sample_ids and p.descriptors[('ka', 'ka_t')] >> 28 == mstore.SC_TABLE,
+                      ([hex(f) for f in flags], p.sample_ids, hex(p.descriptors[('ka', 'ka_t')])))
+            if name.startswith('a scene field'):
+                why = {c.id: drive.CODES[c.code][0] for c in r.choices}
+                check('a scene field with a count: kc refused (format), ka loads', why == {'ka': 'ok', 'kc': 'format'},
+                      why)
+            print('    %s: loads %s, codes %s' % (name, [c.id for c in r.live],
+                                                  [(c.id, drive.CODES[c.code][0], c.detail) for c in r.choices]))
             prev = st
     # a cold blob on a build without cold storage: refused for it, as when flashed
     with Bench('analog-rytm-mk2') as B:
