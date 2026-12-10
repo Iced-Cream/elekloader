@@ -47,7 +47,27 @@ core_memcpy:
         bhi.w   1f
 3:      tst.b   core_ext_follow           | (0.28) an item's copy carries its
         beq.w   0f                        | extension handle: core_ext_copied
-        move.l  12(%sp),-(%sp)
+        move.l  4(%sp),%d0                | (0.28) not into a stored image: the
+        sub.l   #0x405c8f20,%d0           | stored project's (a part save) or
+        cmp.l   #0x1f9f32,%d0             | a whole save's (st_file_save); the
+        bcs.w   0f                        | stored image's keep covers those
+        move.l  4(%sp),%d0
+        sub.l   core_follow_img,%d0
+        cmp.l   #0x1f9f32,%d0
+        bcs.w   0f
+        move.l  8(%sp),%d0                | (0.28) only a copy whose source or
+        cmp.l   #0x41318847,%d0           | destination meets the live items'
+        bcc.w   5f                        | span [0x407c89e3, 0x41318847) (the
+        add.l   12(%sp),%d0               | patterns, kits and pool sounds
+        cmp.l   #0x407c89e3,%d0           | core_ext_copied looks at); the
+        bhi.w   6f                        | rest (about 15,000 a second at
+5:      move.l  4(%sp),%d0                | idle on a unit) go straight to stock's
+        cmp.l   #0x41318847,%d0
+        bcc.w   0f
+        add.l   12(%sp),%d0
+        cmp.l   #0x407c89e3,%d0
+        bls.w   0f
+6:      move.l  12(%sp),-(%sp)
         move.l  12(%sp),-(%sp)
         move.l  12(%sp),-(%sp)
         jsr     memcpy_body

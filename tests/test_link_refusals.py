@@ -1839,112 +1839,9 @@ def test_extension_fields_go_to_their_items_records_with_the_cores_handle_stamp_
         assert [f['sym'] for f in plain.store['fields']] == ['core_xh_sound', 'st_i', 'core_xh_kit', 'core_xh_pattern',
                                                              'core_x_id', 'core_x_count']
         assert plain.store['elekloader_store'] == 1
-        b0, b1 = out.layout['bss']          # 8 sectors: a 1-byte record for each of 3224 sounds, and the header;
-        p0, p1 = plain.layout['bss']        # then the clipboard's stash, a kit's 12 sounds rounded to 16
-        assert b0 == p0 and b1 == ((p1 + 15) & ~15) + 8 * 512 + 16
-
-
-def test_cold_blobs_go_to_their_cold_scopes_with_a_kind_3_entry_and_the_cold_layout():
-    """core-ar2 0.29: a "cold" byte blob is placed in cproject or cglobal, its core_ext_fields entry has kind 3 and
-    its x scope's number, the linker gives __xcold1 and __xcold2, and the lockfile is format 4; a cold field takes
-    none of the extension's RAM (js/test/link.test.ts)."""
-    with Bench('analog-rytm-mk2') as B:
-        core = keeper(B)
-        core['imports'] = core['imports'] + ['__ext_ram', '__xcold1', '__xcold2']
-        core['collections']['core_ext_fields'] = {'entry': 12}
-        core['sections']['.bss'] = {'align': 4, 'size': 8}
-        m = B.other('m', storage=[{'sym': 'st_d', 'scope': 'project', 'bytes': 53000, 'cold': True},
-                                  {'sym': 'st_g', 'scope': 'global', 'bytes': 100, 'cold': True}])
-        out = link.link([link.Mod2(d, d['id']) for d in (core, m)], B.img)
-        cold = [(f['sym'], f['scope'], f['offset'], f['bytes']) for f in out.store['fields'] if f['sym'][:3] == 'st_']
-        assert cold == [('st_d', 'cproject', 0, 53000), ('st_g', 'cglobal', 0, 100)], cold
-        assert out.store['elekloader_store'] == 4
-        assert store.field_entries(out.store) == [bytes.fromhex('c3000000' '00000000' '0000cf08'),
-                                                  bytes.fromhex('93000000' '00000000' '00000064')]
-        syms, _ = store.symbols(out.store, 'analog-rytm-mk2')
-        assert syms['__xcold1'] == 53000 and syms['__xcold2'] == 1 << 24 | 1 << 16 | 100
-        m['storage'] = []
-        plain = link.link([link.Mod2(d, d['id']) for d in (core, m)], B.img)
-        (b0, b1), (p0, p1) = out.layout['bss'], plain.layout['bss']   # moved by the table's entry, no larger
-        assert b1 == (p1 + 12 + 15) & ~15, (out.layout['bss'], plain.layout['bss'])   # (0.28) __ext_ram on 16
-
-
-def test_sample_scope_fields_are_the_project_arrays_they_lay_out_as_flagged_with_the_identities_blob():
-    """core-ar2 0.29: a "sample" field is placed as a project array of 127 ("bits") or a project blob of 127 times
-    its bytes ("bytes", cold too), with the same layout ID as those declared by hand; its core_ext_fields entry
-    carries SAMPLE_FLAG, and the core's core_sample_ids, 127 identities of 16 bytes, is placed with it
-    (js/test/link.test.ts)."""
-    with Bench('analog-rytm-mk2') as B:
-        core = keeper(B)
-        core['imports'] = core['imports'] + ['__ext_ram', '__xcold1', '__xcold2', 'core_sample_ids']
-        core['collections']['core_ext_fields'] = {'entry': 12}
-        core['sections']['.bss'] = {'align': 4, 'size': 8}
-        smp = B.other('m', storage=[{'sym': 'st_t', 'scope': 'sample', 'bits': 15},
-                                    {'sym': 'st_d', 'scope': 'sample', 'bytes': 600, 'cold': True}])
-        out = link.link([link.Mod2(d, d['id']) for d in (core, smp)], B.img)
-        got = {f['sym']: (f['scope'], f.get('count'), f.get('bytes')) for f in out.store['fields']}
-        assert got['st_t'] == ('xproject', 127, None) and got['st_d'] == ('cproject', None, 76200), got
-        assert got['core_sample_ids'] == ('xproject', None, 2048), got
-        ents = dict(zip([f['sym'] for f in out.store['fields'] if f['scope'][0] in 'xc'],
-                        store.field_entries(out.store, [('m', 'st_t'), ('m', 'st_d')])))
-        assert ents['st_t'][:4] == bytes.fromhex('c180000f') and ents['st_d'][:4] == bytes.fromhex('c3800000'), ents
-        flagged = {f['sym'] for f, e in zip([f for f in out.store['fields'] if f['scope'][0] in 'xc'],
-                                            store.field_entries(out.store, [('m', 'st_t'), ('m', 'st_d')]))
-                   if e[1] & 0x80}
-        assert flagged == {'st_t', 'st_d'}, flagged
-        syms, _ = store.symbols(out.store, 'analog-rytm-mk2')
-        assert syms['core_sample_ids'] >> 28 == 13       # a wide field: core_ext_fields' entry
-        # a lockfile made from the same fields declared by hand (TempoSlice's) keeps their places and layout
-        hand = B.other('m', storage=[{'sym': 'st_t', 'scope': 'project', 'bits': 15, 'count': 127},
-                                     {'sym': 'st_d', 'scope': 'project', 'bytes': 76200, 'cold': True}])
-        old = link.link([link.Mod2(d, d['id']) for d in (core, hand)], B.img).store
-        moved = link.link([link.Mod2(d, d['id']) for d in (core, smp)], B.img, lock=old).store
-        mine = [f for f in moved['fields'] if f['sym'] != 'core_sample_ids']
-        assert mine == old['fields'] and moved['generation'] == old['generation'], (moved, old)
-        for bad in ({'sym': 'st_x', 'scope': 'sample', 'bits': 4, 'count': 2},
-                    {'sym': 'st_x', 'scope': 'sample', 'bytes': 20000}):
-            try:
-                link.link([link.Mod2(d, d['id']) for d in (core, B.other('m', storage=[bad]))], B.img)
-            except ModError as e:
-                assert 'sample-scope' in str(e), e
-            else:
-                raise AssertionError('refused: %r' % bad)
-
-
-def test_the_descriptor_names_the_extension_for_the_drive_loader():
-    """ABI 1.4: a core that imports __ext_ram gets the extension record, which says where the extension's RAM
-    starts, what the flashed layout takes there, and each extension scope's bits used and generation, so the
-    Drive Loader can grow it up into the +Drive area (decided 2026-12-09). The place is kept, at size 0, when
-    no field needs the extension; a core without extension storage has no record."""
-    from elekloader import desc
-    with Bench('analog-rytm-mk2') as B:
-        def build(ext_field):
-            core, m, n = descriptor_mods(B)
-            core['imports'] = core['imports'] + ['__ext_ram']
-            if ext_field:
-                m['storage'] = m['storage'] + [{'sym': 'st_x', 'scope': 'sound', 'bits': 4, 'inline': False}]
-            out = link.link([link.Mod2(d, d['id']) for d in (core, m, n)], B.img)
-            return out, desc.decode(out.image, desc.find(out.image)[0])
-        out, d = build(True)
-        x = d['ext']
-        assert d['abi'] == (1, 4) and x['ram'] == out.map['__ext_ram'] and x['sectors'] == 4096
-        assert x['bytes'] == out.layout['bss'][1] - x['ram'] > 0
-        assert dict((nm, (used, gen)) for nm, used, gen in x['scopes'])['xsound'][0] == 4
-        assert [nm for nm, _u, _g in x['scopes']] == list(store.XSCOPES)
-        core, m, n = descriptor_mods(B)             # core-ar2 0.29: a core with cold blobs, two more rows
-        core['imports'] = core['imports'] + ['__ext_ram', '__xcold1', '__xcold2']
-        core['collections']['core_ext_fields'] = {'entry': 12}
-        m['storage'] = m['storage'] + [{'sym': 'st_c', 'scope': 'global', 'bytes': 100, 'cold': True}]
-        out = link.link([link.Mod2(x, x['id']) for x in (core, m, n)], B.img)
-        sc = desc.decode(out.image, desc.find(out.image)[0])['ext']['scopes']
-        assert [nm for nm, _u, _g in sc] == list(store.XSCOPES + store.CSCOPES)
-        assert dict((nm, used) for nm, used, _g in sc)['cglobal'] == 800, sc
-        out, d = build(False)
-        assert d['ext']['bytes'] == 0 and d['ext']['ram'] == out.layout['bss'][1]
-        assert all(used == 0 for _nm, used, _g in d['ext']['scopes'])
-        core, m, n = descriptor_mods(B)
-        out = link.link([link.Mod2(x, x['id']) for x in (core, m, n)], B.img)
-        assert desc.decode(out.image, desc.find(out.image)[0])['ext'] is None
+        b0, b1 = out.layout['bss']          # the records packed: a 1-byte record for each of 3224 sounds, rounded
+        p0, p1 = plain.layout['bss']        # to 16; the map of 8 sectors; the clipboard's stash, a kit's 12 sounds
+        assert b0 == p0 and b1 == ((p1 + 15) & ~15) + 3232 + 16 + 16 + store.EXT_RUN * 512   # rounded; the runs'
 
 
 def test_scene_and_perf_scope_fields_are_the_kit_arrays_they_lay_out_as_flagged():
@@ -2052,6 +1949,109 @@ def test_steps_true_is_the_step_scope_field_laid_out_and_flagged_the_same():
                 assert '"steps": true is "scope": "step"' in str(e), e
             else:
                 raise AssertionError('steps alias %r' % bad)
+
+
+def test_cold_blobs_go_to_their_cold_scopes_with_a_kind_3_entry_and_the_cold_layout():
+    """core-ar2 0.29: a "cold" byte blob is placed in cproject or cglobal, its core_ext_fields entry has kind 3 and
+    its x scope's number, the linker gives __xcold1 and __xcold2, and the lockfile is format 4; a cold field takes
+    none of the extension's RAM (js/test/link.test.ts)."""
+    with Bench('analog-rytm-mk2') as B:
+        core = keeper(B)
+        core['imports'] = core['imports'] + ['__ext_ram', '__xcold1', '__xcold2']
+        core['collections']['core_ext_fields'] = {'entry': 12}
+        core['sections']['.bss'] = {'align': 4, 'size': 8}
+        m = B.other('m', storage=[{'sym': 'st_d', 'scope': 'project', 'bytes': 53000, 'cold': True},
+                                  {'sym': 'st_g', 'scope': 'global', 'bytes': 100, 'cold': True}])
+        out = link.link([link.Mod2(d, d['id']) for d in (core, m)], B.img)
+        cold = [(f['sym'], f['scope'], f['offset'], f['bytes']) for f in out.store['fields'] if f['sym'][:3] == 'st_']
+        assert cold == [('st_d', 'cproject', 0, 53000), ('st_g', 'cglobal', 0, 100)], cold
+        assert out.store['elekloader_store'] == 4
+        assert store.field_entries(out.store) == [bytes.fromhex('c3000000' '00000000' '0000cf08'),
+                                                  bytes.fromhex('93000000' '00000000' '00000064')]
+        syms, _ = store.symbols(out.store, 'analog-rytm-mk2')
+        assert syms['__xcold1'] == 53000 and syms['__xcold2'] == 1 << 24 | 1 << 16 | 100
+        m['storage'] = []
+        plain = link.link([link.Mod2(d, d['id']) for d in (core, m)], B.img)
+        (b0, b1), (p0, p1) = out.layout['bss'], plain.layout['bss']   # moved by the table's entry, no larger
+        assert b1 == (p1 + 12 + 15) & ~15, (out.layout['bss'], plain.layout['bss'])   # (0.28) __ext_ram on 16
+
+
+def test_sample_scope_fields_are_the_project_arrays_they_lay_out_as_flagged_with_the_identities_blob():
+    """core-ar2 0.29: a "sample" field is placed as a project array of 127 ("bits") or a project blob of 127 times
+    its bytes ("bytes", cold too), with the same layout ID as those declared by hand; its core_ext_fields entry
+    carries SAMPLE_FLAG, and the core's core_sample_ids, 127 identities of 16 bytes, is placed with it
+    (js/test/link.test.ts)."""
+    with Bench('analog-rytm-mk2') as B:
+        core = keeper(B)
+        core['imports'] = core['imports'] + ['__ext_ram', '__xcold1', '__xcold2', 'core_sample_ids']
+        core['collections']['core_ext_fields'] = {'entry': 12}
+        core['sections']['.bss'] = {'align': 4, 'size': 8}
+        smp = B.other('m', storage=[{'sym': 'st_t', 'scope': 'sample', 'bits': 15},
+                                    {'sym': 'st_d', 'scope': 'sample', 'bytes': 600, 'cold': True}])
+        out = link.link([link.Mod2(d, d['id']) for d in (core, smp)], B.img)
+        got = {f['sym']: (f['scope'], f.get('count'), f.get('bytes')) for f in out.store['fields']}
+        assert got['st_t'] == ('xproject', 127, None) and got['st_d'] == ('cproject', None, 76200), got
+        assert got['core_sample_ids'] == ('xproject', None, 2048), got
+        ents = dict(zip([f['sym'] for f in out.store['fields'] if f['scope'][0] in 'xc'],
+                        store.field_entries(out.store, [('m', 'st_t'), ('m', 'st_d')])))
+        assert ents['st_t'][:4] == bytes.fromhex('c180000f') and ents['st_d'][:4] == bytes.fromhex('c3800000'), ents
+        flagged = {f['sym'] for f, e in zip([f for f in out.store['fields'] if f['scope'][0] in 'xc'],
+                                            store.field_entries(out.store, [('m', 'st_t'), ('m', 'st_d')]))
+                   if e[1] & 0x80}
+        assert flagged == {'st_t', 'st_d'}, flagged
+        syms, _ = store.symbols(out.store, 'analog-rytm-mk2')
+        assert syms['core_sample_ids'] >> 28 == 13       # a wide field: core_ext_fields' entry
+        # a lockfile made from the same fields declared by hand (TempoSlice's) keeps their places and layout
+        hand = B.other('m', storage=[{'sym': 'st_t', 'scope': 'project', 'bits': 15, 'count': 127},
+                                     {'sym': 'st_d', 'scope': 'project', 'bytes': 76200, 'cold': True}])
+        old = link.link([link.Mod2(d, d['id']) for d in (core, hand)], B.img).store
+        moved = link.link([link.Mod2(d, d['id']) for d in (core, smp)], B.img, lock=old).store
+        mine = [f for f in moved['fields'] if f['sym'] != 'core_sample_ids']
+        assert mine == old['fields'] and moved['generation'] == old['generation'], (moved, old)
+        for bad in ({'sym': 'st_x', 'scope': 'sample', 'bits': 4, 'count': 2},
+                    {'sym': 'st_x', 'scope': 'sample', 'bytes': 20000}):
+            try:
+                link.link([link.Mod2(d, d['id']) for d in (core, B.other('m', storage=[bad]))], B.img)
+            except ModError as e:
+                assert 'sample-scope' in str(e), e
+            else:
+                raise AssertionError('refused: %r' % bad)
+
+
+def test_the_descriptor_names_the_extension_for_the_drive_loader():
+    """ABI 1.4: a core that imports __ext_ram gets the extension record, which says where the extension's RAM
+    starts, what the flashed layout takes there, and each extension scope's bits used and generation, so the
+    Drive Loader can grow it up into the +Drive area (decided 2026-12-09). The place is kept, at size 0, when
+    no field needs the extension; a core without extension storage has no record."""
+    from elekloader import desc
+    with Bench('analog-rytm-mk2') as B:
+        def build(ext_field):
+            core, m, n = descriptor_mods(B)
+            core['imports'] = core['imports'] + ['__ext_ram']
+            if ext_field:
+                m['storage'] = m['storage'] + [{'sym': 'st_x', 'scope': 'sound', 'bits': 4, 'inline': False}]
+            out = link.link([link.Mod2(d, d['id']) for d in (core, m, n)], B.img)
+            return out, desc.decode(out.image, desc.find(out.image)[0])
+        out, d = build(True)
+        x = d['ext']
+        assert d['abi'] == (1, 4) and x['ram'] == out.map['__ext_ram'] and x['sectors'] == store.EXT_SECTORS
+        assert x['bytes'] == out.layout['bss'][1] - x['ram'] > 0
+        assert dict((nm, (used, gen)) for nm, used, gen in x['scopes'])['xsound'][0] == 4
+        assert [nm for nm, _u, _g in x['scopes']] == list(store.XSCOPES)
+        core, m, n = descriptor_mods(B)             # core-ar2 0.29: a core with cold blobs, two more rows
+        core['imports'] = core['imports'] + ['__ext_ram', '__xcold1', '__xcold2']
+        core['collections']['core_ext_fields'] = {'entry': 12}
+        m['storage'] = m['storage'] + [{'sym': 'st_c', 'scope': 'global', 'bytes': 100, 'cold': True}]
+        out = link.link([link.Mod2(x, x['id']) for x in (core, m, n)], B.img)
+        sc = desc.decode(out.image, desc.find(out.image)[0])['ext']['scopes']
+        assert [nm for nm, _u, _g in sc] == list(store.XSCOPES + store.CSCOPES)
+        assert dict((nm, used) for nm, used, _g in sc)['cglobal'] == 800, sc
+        out, d = build(False)
+        assert d['ext']['bytes'] == 0 and d['ext']['ram'] == out.layout['bss'][1]
+        assert all(used == 0 for _nm, used, _g in d['ext']['scopes'])
+        core, m, n = descriptor_mods(B)
+        out = link.link([link.Mod2(x, x['id']) for x in (core, m, n)], B.img)
+        assert desc.decode(out.image, desc.find(out.image)[0])['ext'] is None
 
 
 def test_knob_ids_on_the_analog_four_mk2_start_at_0x200_and_stay_below_the_drive_range():

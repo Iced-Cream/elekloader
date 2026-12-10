@@ -60,7 +60,8 @@ export const EXT_STAMP: [string, number][] = [['core_x_id', 32], ['core_x_count'
 /** Where the core's own extension fields sit: each handle at bit 0 of its scope, the stamp at the project's bits 0..63. */
 export const EXT_PINS: Record<string, number> = { core_xh_sound: 0, core_xh_kit: 0, core_xh_pattern: 0, core_x_id: 0, core_x_count: 32 }
 export const EXT_PAYLOAD = 504                 // each 512 B sector's bytes before its 8 B footer
-export const EXT_SECTORS = 4096                // 2 MiB a project's extension
+export const EXT_RUN = 128                     // sectors core-ar2 writes in one call (ext.h EXT_RUN): their staging after the clip
+export const EXT_SECTORS = 4061                // a slot's 2 MiB less its 2 header copies and 34 map sectors (ext.h EXT_SLOTSEC)
 const X_ROOM = (EXT_SECTORS - 1) * EXT_PAYLOAD * 8   // an extension record's room: the shared budget's
 export const EXT_GEO_SYMS = ['__xsz1', '__xszg', '__xszp', '__xsz3', '__xgen1', '__xgen2']
 export const COLD_PAYLOAD = 500                // (0.29) a cold data sector's bytes before its 12 B footer
@@ -1587,14 +1588,14 @@ export function descriptors(lock: Lock): Map<string, number> {
 }
 
 /** -> the table FIELDS_TABLE's entries (core-ar2 0.28), 12 bytes each, by index: the field's scope in bits 28..31 and
- * its kind (KIND_FIELD, KIND_ARRAY, KIND_BLOB, KIND_COLD) in 24..27; its first bit; an array's elements, a blob's bytes,
- * else 0. A cold blob's scope is its x scope's number, its first bit in the cold area's part of that scope. SAMPLE_FLAG
- * for a sample-scope field (samples), and SCENE_FLAG or PERF_FLAG for a scene- or perf-scope field (scenes: mod + '\0' +
- * sym -> 'scene' or 'perf'), each with an array's element width in bits 0..5. store.field_entries. */
+ * its kind (KIND_FIELD, KIND_ARRAY, KIND_BLOB, KIND_COLD) in 24..27, and SAMPLE_FLAG for a sample-scope field, or
+ * SCENE_FLAG, PERF_FLAG or STEP_FLAG for a scene-, perf- or step-scope field (scenes: mod + '\0' + sym -> 'scene', 'perf'
+ * or 'step'), with an array's element width in bits 0..5; its first bit; an array's elements, a blob's bytes, else 0.
+ * A cold blob's scope is its x scope's number, its first bit in the cold area's part of that scope.
+ * store.field_entries. */
 export const KIND_FIELD = 0, KIND_ARRAY = 1, KIND_BLOB = 2, KIND_COLD = 3   // FIELDS_TABLE's kinds (KIND_COLD: core-ar2 0.29)
 
-export function fieldEntries(lock: Lock, samples: [string, string][] = [],
-                             scenes: Map<string, string> = new Map()): Uint8Array[] {
+export function fieldEntries(lock: Lock, samples: [string, string][] = [], scenes: Map<string, string> = new Map()): Uint8Array[] {
   const smp = new Set(samples.map(([m, s]) => m + ' ' + s))
   return wideFields(lock).map(f => {
     const e = new Uint8Array(12), v = new DataView(e.buffer)
@@ -1651,7 +1652,7 @@ export function symbols(lock: Lock, devKey: string | null = null): [Map<string, 
 }
 
 export type ExtGeometry = { size: Record<string, number>; count: Record<string, number>; at: Record<string, number>;
-  record: Record<string, number>; sectors: number; clip: number; ram: number }
+  record: Record<string, number>; sectors: number; clip: number; packed: number; ram: number }
 
 const EXT_ORDER = ['project', 'global', 'sound', 'kit', 'pattern', 'track']
 
@@ -1662,11 +1663,12 @@ function extSectors(rec: number, count: number): number {
   return rec <= EXT_PAYLOAD ? Math.ceil(count / Math.floor(EXT_PAYLOAD / rec)) : count * Math.ceil(rec / EXT_PAYLOAD)
 }
 
-/** The extension a lockfile's fields need (core-ar2 0.28), or null where it has none. The payload runs over each
- * sector's first EXT_PAYLOAD bytes from sector 1: the project's record, the 4 global slots', the sounds', the kits',
+/** The extension a lockfile's fields need (core-ar2 0.28), or null where it has none. On the card the payload runs
+ * over each sector's first EXT_PAYLOAD bytes from sector 1: the project's record, the 4 global slots', the sounds', the kits',
  * the patterns' and their tracks' (13 a pattern, under the pattern's handle), each scope from a sector of its own; no
  * record smaller than a sector's payload crosses one, and a larger one starts a sector, so no field crosses a sector.
- * A scope with no field has no records. Throws when it passes 2 MiB. store.ext_geometry. */
+ * In RAM the records run back to back with none of the card's filler: packed, then the sector map (2 bytes a sector),
+ * each rounded to 16, then the clip and the runs' staging (ram). A scope with no field has no records. Throws when it passes 2 MiB. store.ext_geometry. */
 export function extGeometry(lock: { generation?: Record<string, number>; next: Record<string, number> }, devKey: string, limit = true): ExtGeometry | null {
   if (!lock.generation || !Object.hasOwn(lock.generation, 'xsound')) return null
   const x = spec(devKey).ext!
@@ -1688,7 +1690,9 @@ export function extGeometry(lock: { generation?: Record<string, number>; next: R
   if (sectors > EXT_SECTORS && limit)         // limit false: the geometry all the same (the boot allocator's fit)
     throw new ModError(`the mods' extension fields need ${sectors} sectors of a project's extension; it has ${EXT_SECTORS}`)
   const clip = Math.max(rec.sound, rec.kit + 12 * rec.sound, rec.pattern + x.tracks * rec.track)
-  return { size, count, at, record: rec, sectors, clip, ram: 512 * sectors + ((clip + 15) & ~15) }
+  const packed = EXT_ORDER.reduce((n, s) => n + rec[s] * count[s], 0)
+  return { size, count, at, record: rec, sectors, clip, packed,
+    ram: ((packed + 15) & ~15) + ((2 * sectors + 15) & ~15) + ((clip + 15) & ~15) + 512 * EXT_RUN }
 }
 
 /** The cold blobs a lockfile's fields need (core-ar2 0.29): {cproject: bytes of the project's part of a cold area,
