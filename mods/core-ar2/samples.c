@@ -796,9 +796,14 @@ void core_sample_marks_draw(void *view, void *gfx)
     if (*f) {
         sta = w[W_STA];
         end = w[W_END];
-        if (ranged) {                   /* the marks' frames as a part of the range */
+        if (ranged) {                   /* the marks' frames as a part of the range: one
+                                         * off (< 0) or before it stays off, and an END
+                                         * equal to STA stays equal (no END line). GS104's
+                                         * emulator check: an off END became frame 0 and
+                                         * drew a line at column 0 */
+            int same = stop == start;
             start = start < (int32_t)rs ? -1 : start - (int32_t)rs;
-            stop = stop < (int32_t)rs ? 0 : stop - (int32_t)rs;
+            stop = same ? start : stop < (int32_t)rs ? -1 : stop - (int32_t)rs;
             frames = (int32_t)(re - rs);
         }
         w[W_STA] = marks_col(start, frames, w[W_SCALE]);
