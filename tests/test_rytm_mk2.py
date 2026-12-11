@@ -230,8 +230,12 @@ def test_core_ar2_sites():
     # project manager's COPY and LOAD PROJECT's slot load (0.24), and the track copy's and
     # paste's entries (0.28, extio.s), the trig page's two lock clears (0.28, rows.s), and the
     # scene and performance lists' fourteen (0.28, scenekeep.s: copy, cut, paste, undo, clear
-    # and clear all of each, and the host's two list writes)
-    assert len(mod['sites']) == 215
+    # and clear all of each, and the host's two list writes), and the sample services' three
+    # (samples.s: the span routine's entry, the slot clear's entry and the sound setup menu's row 1
+    # add), and the TempoSlice work's eight (unreleased: the sample rate set's call, page 2's
+    # playhead, the SAMPLE view's knob draw, the knob name popup, FREEZE TRACK's bake, a faced
+    # knob's label, the trig's step and the knob key)
+    assert len(mod['sites']) == 226
     # (0.17) the UI, MIDI and voice events' sites give "len" and "stock_sha256", no stock bytes,
     # the knob flags' and the sender's entry's too, and the sample services'
     ui = [x for x in mod['sites'] if 'stock_sha256' in x]
