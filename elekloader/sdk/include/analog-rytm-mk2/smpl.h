@@ -79,6 +79,10 @@ struct smpl_knob {
 };
 
 typedef void (*smpl_engine)(int32_t voice, int32_t track, const int16_t *words, int32_t trig);
+/* (unreleased) exported by smpl-machines: knob k's (0..7, A..H) word for
+ * track's engine as a trig block gives it (unsmoothed if the machine asks,
+ * SMPL_OWN_C's C). For a SMPL_TRIG_WORDS engine, mid-note; audio side. */
+int16_t smpl_engine_word(int32_t track, int32_t k);
 
 struct smpl_machine {
     int32_t id;             /* SMPL_MACHINE(i) */
@@ -179,6 +183,14 @@ struct smpl_art {
  * SMPL_OWN_C's value) on knob D. knobs[] stays in record order; only where
  * the page draws them changes. Without it the page shows record order. */
 #define SMPL_STOCK_ORDER 0x0008
+
+/* (unreleased) The engine reads its words on trig blocks only. On a block
+ * with a trig the engine gets the words as without the flag (unsmoothed
+ * knobs, SMPL_OWN_C's C); on any other block it gets stock's engine words
+ * as they stand (smoothed, knob C stock's), which saves building them for
+ * every voice every block. A machine that needs a knob mid-note as a trig
+ * block would give it asks smpl_engine_word. */
+#define SMPL_TRIG_WORDS 0x0010
 
 /* smpl-knob-c's record (smpl-machines imports it weakly: zeros without it) */
 struct smpl_knob_c {

@@ -103,6 +103,9 @@ struct core_euclid {
     uint8_t length, speed;
 };
 int core_euclid(int pattern, int track, struct core_euclid *e);
+/* (unreleased) whether pattern's track has EUC on, reading that byte only:
+ * for an audio-side test before core_euclid's whole read */
+int core_euclid_on(int pattern, int track);
 
 /* FREEZE TRACK (FUNC + EUC off on the TRIG page) bakes the euclidean
  * sequence into trigs: each sounding hit step gets a copy of the step whose
