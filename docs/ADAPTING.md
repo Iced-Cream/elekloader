@@ -3311,6 +3311,17 @@ the version that carries them is set when they go upstream.
   right after page 2 of the SMPL page is drawn, inside the view's draw,
   with its bitmap: what a mod draws there stays under popups and overlays
   (TEMPO, menus), where `ev_draw` would cover them.
+- **`core_sample_ranges`**: a part of the slot across page 2's waveform.
+  An entry is `int32_t f(void *view, int32_t slot, uint32_t *start,
+  uint32_t *end)`, called as page 2 is drawn: answer 1 with frames of the
+  slot, and only `start..end` is drawn across the waveform's width, or 0
+  to pass; the first that answers 1 wins. Core fills its own copy of
+  stock's 124 columns in RAM (at most 64 reads a column) when the slot, the
+  part or the slot's audio change, never saved and never writing stock's
+  cache; stock's playhead runs across the part (off the screen outside it)
+  and `core_sample_marks` frames are drawn where they fall in it.
+  `core_sample_wave_range(view, &start, &end)` answers 1 with the part the
+  view's last draw showed, for an overdraw that places its own lines.
 
 ### Lock room (core-ar2, Analog Rytm MKII)
 

@@ -752,7 +752,8 @@ extern const core_sample_marks_t core_sample_marks[];
 #define SAMPLE_DRAW ((void (*)(void *, void *))0x400d2004)
 #define VIEW_WAVE 0x8c                  /* non-0: the waveform page (page 2) */
 #define WIDGET 0x190                    /* the waveform widget (0x4006cb16 draws it) */
-#define W_STA 1                         /* its words: STA's column */
+#define W_SLOT 0                        /* its words: the slot */
+#define W_STA 1                         /* STA's column */
 #define W_END 2                         /* END's; no END line when it equals STA's */
 #define W_SCALE 9                       /* +0x24: columns across (0x7b) */
 #define OFF (-0x1000)                   /* off the screen: the line routines clip it */
@@ -772,22 +773,34 @@ static int32_t marks_col(int32_t frame, int32_t frames, int32_t scale)
  * for this draw only; stock's playhead is left as it is */
 typedef void (*core_sample_overdraw_t)(void *view, void *gfx);
 extern const core_sample_overdraw_t core_sample_overdraw[];
+int core_wave_begin(void *view, int32_t *w);    /* wave.c */
 
 void core_sample_marks_draw(void *view, void *gfx)
 {
     const core_sample_marks_t *f;
     const core_sample_overdraw_t *o;
-    int32_t *w = (int32_t *)((char *)view + WIDGET), sta, end, start, stop, frames;
+    int32_t *w = (int32_t *)((char *)view + WIDGET), sta, end, start, stop, frames, slot;
+    uint32_t rs = 0, re = 0;
+    int ranged;
     if (!*(int32_t *)((char *)view + VIEW_WAVE)) {
         SAMPLE_DRAW(view, gfx);
         return;
     }
+    slot = w[W_SLOT];
+    ranged = core_wave_begin(view, w);  /* wave.c: a mod's range of the slot, widget +0 swapped */
+    if (ranged)
+        core_sample_wave_range(view, &rs, &re);
     for (f = core_sample_marks; *f; f++)
         if ((*f)(view, &start, &stop, &frames) == 1)
             break;
     if (*f) {
         sta = w[W_STA];
         end = w[W_END];
+        if (ranged) {                   /* the marks' frames as a part of the range */
+            start = start < (int32_t)rs ? -1 : start - (int32_t)rs;
+            stop = stop < (int32_t)rs ? 0 : stop - (int32_t)rs;
+            frames = (int32_t)(re - rs);
+        }
         w[W_STA] = marks_col(start, frames, w[W_SCALE]);
         w[W_END] = stop == start ? w[W_STA] : marks_col(stop, frames, w[W_SCALE]);
         SAMPLE_DRAW(view, gfx);
@@ -795,6 +808,8 @@ void core_sample_marks_draw(void *view, void *gfx)
         w[W_END] = end;
     } else
         SAMPLE_DRAW(view, gfx);
+    if (ranged)
+        w[W_SLOT] = slot;               /* stock's slot again, next to STA and END */
     /* the mods' own drawing over page 2, inside the view's draw: under any
      * popup or overlay drawn after it, as stock's page content is */
     for (o = core_sample_overdraw; *o; o++)

@@ -148,7 +148,7 @@
   {"addr": "0x4004a7e8", "stock": "0c83000001d5", "op": "jmp", "target": "core_dst_label"},
   {"addr": "0x400ffab2", "stock": "41f9401bfbc8", "op": "jmp", "target": "core_dst_text"},
   {"addr": "0x401dce70", "stock": "400a86dc", "op": "ptr", "target": "core_dst_slot_id"},
-  {"addr": "0x401e3430", "stock": "400d2004", "op": "ptr", "target": "core_sample_draw"},
+  {"addr": "0x400d1f3e", "stock": "4eb94011cfb8", "op": "jsr", "target": "core_wave_pos_s"}, {"addr": "0x401e3430", "stock": "400d2004", "op": "ptr", "target": "core_sample_draw"},
   {"addr": "0x401e34b4", "stock": "40037a56", "op": "ptr", "target": "core_knob_draw_site"},
   {"addr": "0x40037300", "stock": "4e56ffe448d70c1c", "op": "jmp", "target": "core_name_popup"},
   {"addr": "0x400aa32a", "stock": "4e56ffcc48d7003c", "op": "jmp", "target": "core_rand_param"},
