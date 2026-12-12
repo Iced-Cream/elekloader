@@ -19,17 +19,17 @@ core_span_site:
         move.l  %a2,%d0
         subi.l  #BLOCK0,%d0
         cmpi.l  #12 * 0x54,%d0
-        bcc.s   9f                              | not a track's block (unsigned)
+        bcc.w   9f                              | not a track's block (unsigned)
         divu.w  #0x54,%d0                       | the track; the remainder above
         move.l  %d0,%d1
         swap    %d1
         tst.w   %d1
-        bne.s   9f
+        bne.w   9f
         mvz.w   %d0,%d0
         move.l  %a0,-(%sp)
         lea     core_span_sel,%a0
         mvz.b   (%a0,%d0.l),%d1                 | 0 none, 1 or 2 its buffer
-        beq.s   8f
+        beq.w   8f
         move.l  %a1,-(%sp)
         move.l  %d2,-(%sp)
         | the track's voice not playing: the span as set, without the call
