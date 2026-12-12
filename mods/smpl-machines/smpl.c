@@ -25,6 +25,7 @@
 #include "analog-rytm-mk2/machines.h"
 #include "analog-rytm-mk2/smpl.h"
 #include "analog-rytm-mk2/lock.h"     /* core_param_value: knob C's own value */
+#include "analog-rytm-mk2/samples.h"  /* core_sample_voice_pos: idle voices skipped */
 
 #define FIRST_REC 39                    /* the SMPL page's records: sound indices 17..24 */
 #define LAST_REC 46
@@ -151,6 +152,13 @@ static int track_of(const unsigned char *s)
 static const struct smpl_machine *current_machine(void)
 {
     return machine_of(core_current_sound_item(), core_current_track());
+}
+
+/* exported (smpl.h): the machine a sound item runs as the UI sees it (its
+ * stored choice), whatever the audio side plays yet */
+const struct smpl_machine *smpl_sound_machine(const void *sound)
+{
+    return sound ? machine_of((const unsigned char *)sound, track_of((const unsigned char *)sound)) : 0;
 }
 
 /* a knob whose own range differs from the record's under it: the record's
@@ -303,11 +311,17 @@ void smpl_tick(void)
         build();
     }
     kit = core_current_kit_item();
-    for (t = 0; t < 12; t++) {
-        const struct smpl_machine *m = kit ? machine_of(kit + KIT_SOUNDS + SOUND_SIZE * t, t) : 0;
-        track_entry[t] = (uint8_t)(index_of(m) + 1);
+    {
+        int moved = 0;
+        for (t = 0; t < 12; t++) {
+            const struct smpl_machine *m = kit ? machine_of(kit + KIT_SOUNDS + SOUND_SIZE * t, t) : 0;
+            uint8_t e = (uint8_t)(index_of(m) + 1);
+            moved |= e != track_entry[t];
+            track_entry[t] = e;
+        }
+        if (moved)
+            enow_bump();                /* only a change: the audio side's entries stay kept */
     }
-    enow_bump();
 }
 
 /* gate.s, at the entry of the audio side's routine that puts a sound on a
@@ -325,11 +339,17 @@ void smpl_apply(const unsigned char *sound, int32_t track)
 /* the machine track t plays now: the sound the audio side put on it, while
  * that sound's SRC machine is the one playing (stock refuses one that doesn't
  * fit the track), else the current kit's */
+static int enow_kept(unsigned t, const unsigned char *s, int8_t src);
+
 static int entry_now(unsigned t)
 {
     const unsigned char *s = applied[t];
-    if (s && n_machines > 0 && (signed char)s[SOUND_MACHINE] == PLAYING[t])
+    int e;
+    if (s && n_machines > 0 && (signed char)s[SOUND_MACHINE] == PLAYING[t]) {
+        if ((e = enow_kept(t, s, (int8_t)PLAYING[t])) >= 0)
+            return e;                   /* the audio side's kept entry, still current */
         return index_of(machine_of(s, (int)t)) + 1;
+    }
     return track_entry[t];
 }
 
@@ -347,6 +367,15 @@ static struct {
     int8_t src;
     uint8_t entry;
 } enow[12];
+
+/* the kept entry for s and src, -1 none (read by the UI side too: a
+ * stale read only means a lookup) */
+static int enow_kept(unsigned t, const unsigned char *s, int8_t src)
+{
+    if (enow[t].gen == enow_gen && enow[t].s == s && enow[t].src == src)
+        return enow[t].entry;
+    return -1;
+}
 
 static int entry_now_block(unsigned t)
 {
@@ -477,6 +506,12 @@ int16_t smpl_engine_word(int32_t track, int32_t k)
 /* ev_sample_intake (core-ar2 0.23), at the render's call of the sample
  * layer's trig intake: masks[0] the voices that start a sample this block,
  * masks[1] those that stop */
+/* blocks a stock-play voice's engine is still called after a trig whatever
+ * the voice reads (a restart's ramp reads as not playing; an engine's late
+ * work runs a few blocks on): ~21 ms */
+#define IDLE_HOLD 32
+static uint8_t idle_hold[8];
+
 void smpl_gate(uint32_t *masks)
 {
     int v;
@@ -490,6 +525,17 @@ void smpl_gate(uint32_t *masks)
         if (e <= 0 || e > n_machines)
             continue;
         m = smpl_machines[e - 1];
+        /* a stock-play voice with no trig that has stopped (or never
+         * played; a muted track's) costs nothing: no engine, no words
+         * (batch 03 item 2, decided 2026-12-12) */
+        if (masks[0] >> v & 1)
+            idle_hold[v] = IDLE_HOLD;
+        else if (m->flags & SMPL_STOCK_PLAY) {
+            if (idle_hold[v])
+                idle_hold[v]--;
+            else if (core_sample_voice_pos((int32_t)t, 0) != 1)
+                continue;
+        }
         if (m->engine) {
             int trig = (int)(masks[0] >> v & 1);
             if ((m->flags & SMPL_TRIG_WORDS) && !trig) {

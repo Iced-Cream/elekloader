@@ -83,6 +83,11 @@ typedef void (*smpl_engine)(int32_t voice, int32_t track, const int16_t *words, 
  * track's engine as a trig block gives it (unsmoothed if the machine asks,
  * SMPL_OWN_C's C). For a SMPL_TRIG_WORDS engine, mid-note; audio side. */
 int16_t smpl_engine_word(int32_t track, int32_t k);
+/* (unreleased) exported by smpl-machines: the machine a sound item runs as
+ * the UI sees it, from its stored choice (smpl_track_machine follows the
+ * sound the audio side plays, which can trail a change); 0 stock's. */
+struct smpl_machine;
+const struct smpl_machine *smpl_sound_machine(const void *sound);
 
 struct smpl_machine {
     int32_t id;             /* SMPL_MACHINE(i) */
@@ -175,7 +180,10 @@ struct smpl_art {
  * STA and END while a span is set; plan the knobs with that in mind. The
  * machine clears its tracks' spans when they stop running it
  * (smpl_track_machine, at ev_tick). To play nothing for one trig, the
- * engine calls smpl_trig_drop (below). */
+ * engine calls smpl_trig_drop (below). Between trigs the engine is not
+ * called for a voice whose sample has stopped (or never started: a muted
+ * track's), once 32 blocks (~21 ms) have passed since its last trig
+ * (unreleased): an idle voice costs nothing. */
 #define SMPL_STOCK_PLAY 0x0004
 
 /* (unreleased) The page shows knob C's and knob D's records swapped, as
