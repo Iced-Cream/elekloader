@@ -25,7 +25,6 @@
 #include "analog-rytm-mk2/machines.h"
 #include "analog-rytm-mk2/smpl.h"
 #include "analog-rytm-mk2/lock.h"     /* core_param_value: knob C's own value */
-#include "analog-rytm-mk2/samples.h"  /* core_sample_voice_pos: idle voices skipped */
 
 #define FIRST_REC 39                    /* the SMPL page's records: sound indices 17..24 */
 #define LAST_REC 46
@@ -149,9 +148,28 @@ static int track_of(const unsigned char *s)
     return o % SOUND_SIZE || o / SOUND_SIZE >= 12 ? -1 : (int)(o / SOUND_SIZE);
 }
 
+static volatile uint32_t enow_gen;
+
+/* the current sound's machine, kept while the sound, the track and the
+ * entry generation are the same (a page redraw asks it for every knob:
+ * comparison F5). The generation moves at every machine choice and when
+ * smpl_tick sees a track's machine change, so a change made some other way
+ * shows within a tick. UI side. */
 static const struct smpl_machine *current_machine(void)
 {
-    return machine_of(core_current_sound_item(), core_current_track());
+    static const void *ks;
+    static int kt = -1;
+    static uint32_t kg;
+    static const struct smpl_machine *km;
+    const void *s = core_current_sound_item();
+    int t = core_current_track();
+    if (s != ks || t != kt || kg != enow_gen || !kg) {
+        km = machine_of(s, t);
+        ks = s;
+        kt = t;
+        kg = enow_gen;
+    }
+    return km;
 }
 
 /* exported (smpl.h): the machine a sound item runs as the UI sees it (its
@@ -360,12 +378,13 @@ static int entry_now(unsigned t)
  * (smpl_tick) and at every machine choice the UI makes; smpl_apply (the
  * audio side putting a sound on the track) drops the track's. Written by
  * the audio side only. */
-static volatile uint32_t enow_gen = 1;
+static volatile uint32_t enow_gen = 1;     /* declared above, for current_machine */
 static struct {
     const unsigned char *s;
     uint32_t gen;
     int8_t src;
     uint8_t entry;
+    uint8_t sp;                         /* the entry's machine plays through stock (SMPL_STOCK_PLAY) */
 } enow[12];
 
 /* the kept entry for s and src, -1 none (read by the UI side too: a
@@ -387,9 +406,11 @@ static int entry_now_block(unsigned t)
     if (enow[t].gen == enow_gen && enow[t].s == s && enow[t].src == src)
         return enow[t].entry;
     e = index_of(machine_of(s, (int)t)) + 1;
+    enow[t].gen = 0;                    /* the fields first, the generation last */
     enow[t].s = s;
     enow[t].src = src;
     enow[t].entry = (uint8_t)e;
+    enow[t].sp = e > 0 && e <= n_machines && (smpl_machines[e - 1]->flags & SMPL_STOCK_PLAY) != 0;
     enow[t].gen = enow_gen;
     return e;
 }
@@ -512,6 +533,8 @@ int16_t smpl_engine_word(int32_t track, int32_t k)
 #define IDLE_HOLD 32
 static uint8_t idle_hold[8];
 
+#define VPLAYING(v) (*(const volatile uint8_t *)(0x80005b30 + 0x5c * (v) + 0x28))   /* core's V_PLAYING */
+
 void smpl_gate(uint32_t *masks)
 {
     int v;
@@ -520,31 +543,49 @@ void smpl_gate(uint32_t *masks)
     join = 0;
     for (v = 0; v < 8; v++) {
         unsigned t = OWNERS[v];
-        int e = t < 12 ? entry_now_block(t) : 0;
+        int trig = (int)(masks[0] >> v & 1), e;
         const struct smpl_machine *m;
+        if (t >= 12)
+            continue;
+        /* a stock-play voice with no trig that has stopped (or never
+         * played; a muted track's) costs nothing: no engine, no words
+         * (batch 03 item 2, decided 2026-12-12). Tested first from the
+         * kept entry and the voice record's playing byte, before any
+         * lookup (comparison F1); a stock machine's voice the same way */
+        if (trig) {
+            idle_hold[v] = IDLE_HOLD;
+        } else {
+            const unsigned char *s = applied[t];
+            if (s && enow[t].gen == enow_gen && enow[t].s == s && enow[t].src == PLAYING[t] &&
+                (signed char)s[SOUND_MACHINE] == enow[t].src) {
+                if (!enow[t].entry)
+                    continue;           /* a stock machine: nothing to do */
+                if (enow[t].sp) {
+                    if (idle_hold[v])
+                        idle_hold[v]--;
+                    else if (!VPLAYING(v))
+                        continue;
+                }
+            } else if (idle_hold[v]) {
+                idle_hold[v]--;
+            }
+        }
+        e = entry_now_block(t);
         if (e <= 0 || e > n_machines)
             continue;
         m = smpl_machines[e - 1];
-        /* a stock-play voice with no trig that has stopped (or never
-         * played; a muted track's) costs nothing: no engine, no words
-         * (batch 03 item 2, decided 2026-12-12) */
-        if (masks[0] >> v & 1)
-            idle_hold[v] = IDLE_HOLD;
-        else if (m->flags & SMPL_STOCK_PLAY) {
-            if (idle_hold[v])
-                idle_hold[v]--;
-            else if (core_sample_voice_pos((int32_t)t, 0) != 1)
-                continue;
-        }
         if (m->engine) {
-            int trig = (int)(masks[0] >> v & 1);
             if ((m->flags & SMPL_TRIG_WORDS) && !trig) {
                 m->engine(v, (int32_t)t, WORDS(t) + 17, 0);    /* stock's words as they stand */
             } else {
                 int16_t w[8];
-                int k;
+                int k, c;
+                const int16_t *sw = WORDS(t) + 17;
+                uint32_t um = m->unsmoothed;
                 for (k = 0; k < 8; k++)
-                    w[k] = engine_word(m, t, k);
+                    w[k] = um & (1u << k) ? unsmoothed(t, k) : sw[k];
+                if (own_c(m) && (c = core_param_value((int)t, smpl_knob_c.field)) != CORE_PARAM_NONE)
+                    w[KNOB_C] = (int16_t)c;
                 m->engine(v, (int32_t)t, w, (int32_t)trig);
             }
         }

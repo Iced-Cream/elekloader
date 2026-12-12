@@ -31,9 +31,39 @@ core_span_site:
         mvz.b   (%a0,%d0.l),%d1                 | 0 none, 1 or 2 its buffer
         beq.s   8f
         move.l  %a1,-(%sp)
+        move.l  %d2,-(%sp)
+        | the track's voice not playing: the span as set, without the call
+        | (core_span_answer moves nothing then; comparison F3)
+        lea     0x4025a3a0,%a1                  | VOICE_OF: track -> voice
+        mvz.b   (%a1,%d0.l),%d2
+        cmpi.l  #8,%d2
+        bcc.s   5f
+        lea     0x40291138,%a1                  | VOICE_OWNER: voice -> track
+        mvz.b   (%a1,%d2.l),%d2
+        cmp.l   %d0,%d2
+        bne.s   5f
+        lea     0x4025a3a0,%a1
+        mvz.b   (%a1,%d0.l),%d2
+        mulu.w  #0x5c,%d2
+        movea.l %d2,%a1
+        adda.l  #0x80005b30,%a1                 | VREC(v)
+        tst.b   0x28(%a1)                       | V_PLAYING
+        beq.s   5f
+        move.l  (%sp)+,%d2
         move.l  %d0,-(%sp)
         jsr     core_span_answer                | samples.c: %d0 start, %d1 end
         addq.l  #4,%sp
+        movea.l (%sp)+,%a1
+        movea.l (%sp)+,%a0
+        rts
+5:      lsl.l   #4,%d0                          | core_span_v[t][sel - 1]: 16 bytes a track,
+        subq.l  #1,%d1                          | 8 a buffer
+        lsl.l   #3,%d1
+        add.l   %d1,%d0
+        lea     core_span_v,%a1
+        move.l  4(%a1,%d0.l),%d1                | end
+        move.l  (%a1,%d0.l),%d0                 | start
+        move.l  (%sp)+,%d2
         movea.l (%sp)+,%a1
         movea.l (%sp)+,%a0
         rts

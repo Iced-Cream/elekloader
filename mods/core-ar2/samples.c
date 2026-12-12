@@ -850,6 +850,19 @@ void core_sample_marks_draw(void *view, void *gfx)
 #define PITCH_MAX 0x300000                                     /* 48 semitones, 16.16 */
 
 volatile uint32_t core_rate_w[TRACKS];      /* 0: stock's step */
+/* 0xffffffff / ratio - 1 for the ratio core_rate_step uses, worked out at
+ * the set, not every block (comparison F2) */
+static volatile uint32_t rate_lim[TRACKS];
+
+static void rate_put(int32_t track, uint32_t w)
+{
+    uint32_t r = w & RATE_RATIO_MAX;
+    if (r > 0x7ffff)
+        r = 0x7ffff;
+    core_rate_w[track] = 0;             /* stock's step while the pair changes */
+    rate_lim[track] = 0xffffffffu / (r ? r : 1) - 1;
+    core_rate_w[track] = w;
+}
 
 int32_t core_sample_rate_set(int32_t track, int32_t mode, int32_t value)
 {
@@ -888,7 +901,7 @@ int32_t core_sample_rate_set(int32_t track, int32_t mode, int32_t value)
         ratio = RATE_RATIO_MAX;
     if (!ratio)
         ratio = 1;
-    core_rate_w[track] = ((mode == 3 ? 2u : 1u) << RATE_MODE_SHIFT) | ratio;
+    rate_put(track, ((mode == 3 ? 2u : 1u) << RATE_MODE_SHIFT) | ratio);
     return 0;
 }
 
@@ -907,7 +920,7 @@ uint32_t core_rate_step(uint32_t step, uint32_t track, uint32_t base)
     b = w >> RATE_MODE_SHIFT == 2 ? step : base >> 3;  /* stock's step (SCALE), or unity's */
     hi = b >> 16;
     lo = b & 0xffff;
-    if (hi >= 0xffffffffu / ratio - 1)
+    if (hi >= rate_lim[track])         /* 0xffffffff / ratio - 1 */
         return STEP_MAX;                    /* past the cap anyway (a fast step, SCALE) */
     s = hi * ratio + ((lo * (ratio >> 3)) >> 13);   /* b * ratio >> 16, in 32 bits */
     if (s > STEP_MAX)
