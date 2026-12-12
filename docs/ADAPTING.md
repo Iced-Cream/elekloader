@@ -2246,7 +2246,8 @@ header, then the identity each slot's fields belong to, the slot's 16-byte
 reference in the project's pool table (its data + 0x58). Right after each
 of stock's slot functions returns (the slot load 0x400b719a, the slot
 clear 0x400b730c, the reload of every slot 0x400b739c), and after every
-project load, a slot whose reference differs from its identity has every
+project load and CREATE NEW (the boot's load: at the first slot function
+after it), a slot whose reference differs from its identity has every
 sample-scope field's element and part back at its default, and the
 reference becomes its identity. The clear runs in the task that called
 stock's function, before it returns to its caller. A project whose blob has no header yet
@@ -2265,7 +2266,7 @@ magic, its slot, the layout ID, a key and a CRC. The key is the slot plus a
 checksum of the stored sound without its name, tags, project sample slot
 and core's spare bytes, so a rename or a tag edit keeps the record, and a
 sound written into the slot any other way (Transfer, SysEx, a delete and
-another sound) no longer matches, so its record is not used. Every library
+another sound) does not match, so its record is not used. Every library
 get gives the new sound a project record holding its slot's record, and the
 record then goes where the sound goes (a track, the pool, the clipboard);
 every library put keeps the sound's record for the slot it is written to,
