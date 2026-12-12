@@ -967,8 +967,7 @@ def _(B):
              [keeper(B), out])], [ext, inl, out, pre]
 
 
-@row('link', '<> declare<> cold blobs ("cold": true), which <> does not keep (core-ar2 0.29 does)',
-     device='analog-rytm-mk2')
+@row('link', '<> declare<> cold blobs ("cold": true), which <> does not keep<>', device='analog-rytm-mk2')
 def _(B):
     # core-ar2 0.29: a cold blob needs a core that imports the cold layout's symbols
     cold = B.other('m', storage=[{'sym': 'st_c', 'scope': 'project', 'bytes': 600, 'cold': True}])
@@ -1960,6 +1959,38 @@ def test_cold_blobs_go_to_their_cold_scopes_with_a_kind_3_entry_and_the_cold_lay
         plain = link.link([link.Mod2(d, d['id']) for d in (core, m)], B.img)
         (b0, b1), (p0, p1) = out.layout['bss'], plain.layout['bss']   # moved by the table's entry, no larger
         assert b1 - b0 == p1 - p0
+
+
+def test_cold_blobs_on_the_analog_four_mk2():
+    """core-a4mk2 0.15: the A4's cold blobs are placed as the Rytm's, and a core without the cold layout's
+    symbols is refused naming core-a4mk2 0.15 (js/test/link.test.ts runs the Rytm's)."""
+    with Bench('analog-four-mk2') as B:
+        core = keeper(B)
+        core['imports'] = core['imports'] + ['__ext_ram']
+        core['collections']['core_ext_fields'] = {'entry': 12}
+        m = B.other('m', storage=[{'sym': 'st_d', 'scope': 'project', 'bytes': 500000, 'cold': True},
+                                  {'sym': 'st_g', 'scope': 'global', 'bytes': 32000, 'cold': True}])
+        try:
+            link.link([link.Mod2(d, d['id']) for d in (copy.deepcopy(core), m)], B.img)
+        except ModError as e:
+            assert str(e) == 'm declares cold blobs ("cold": true), which core 1 does not keep (core-a4mk2 0.15 does)', e
+        else:
+            raise AssertionError('a cold blob with a core that keeps none was not refused')
+        core['imports'] = core['imports'] + ['__xcold1', '__xcold2']
+        core['sections']['.bss'] = {'align': 4, 'size': 8}
+        out = link.link([link.Mod2(d, d['id']) for d in (core, m)], B.img)
+        cold = [(f['sym'], f['scope'], f['offset'], f['bytes']) for f in out.store['fields'] if f['sym'][:3] == 'st_']
+        assert cold == [('st_d', 'cproject', 0, 500000), ('st_g', 'cglobal', 0, 32000)], cold
+        syms, _ = store.symbols(out.store, 'analog-four-mk2')
+        assert syms['__xcold1'] == 500000 and syms['__xcold2'] == 1 << 24 | 1 << 16 | 32000
+        m['storage'][1]['bytes'] = 32001
+        try:
+            link.link([link.Mod2(d, d['id']) for d in (core, m)], B.img)
+        except ModError as e:
+            assert 'cglobal' in str(e), e
+        else:
+            raise AssertionError('a cold blob past a global slot\'s room was not refused')
+
 
 
 def test_knob_ids_on_the_analog_four_mk2_start_at_0x200_and_stay_below_the_drive_range():

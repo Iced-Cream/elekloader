@@ -2229,6 +2229,15 @@ below). A mod with cold blobs is refused with a core older than 0.29. The
 +Drive storage refuses them (`drive_store.Want`): a mod with cold blobs is
 for a flashed build.
 
+**Cold blobs on the Analog Four MKII (core-a4mk2 0.15).** The A4 keeps
+them the same way, with its own copy of cold.c, in 130 areas of the same
+layout from 30000000 to 351c2000, above the slots' extensions: the same
+room (500,000 bytes for the project, 32,000 for each global slot) and the
+same calls. PASTE PROJECT copies the area under the stamp the A4 gives the
+copy (a new ID), and FORMAT +DRIVE first moves the live project's sectors
+into the working area, then empties the slots' areas. A mod with cold
+blobs is refused with a core older than core-a4mk2 0.15.
+
 **Perf scope on the Analog Four MKII (core-a4mk2 0.14).** The A4 has no
 scenes, so core-a4mk2 refuses `"scope": "scene"` and keeps `"perf"` fields:
 element n is performance entry n of the kit, macros A..J (0..9) then
