@@ -609,17 +609,18 @@ static uint8_t idle_hold[8];
 #ifdef SMPL_MEASURE
 /* a timing twin (never a release build): DMA timer 0's count (132 a
  * microsecond, 88,010 an audio block) around the gate and each engine call,
- * kept as calls, the largest, and the sum, for a host to read from RAM at
- * smpl_cost. Rows: 0 the gate in every block, 1 the gate in a block with a
+ * kept as calls, the largest, the sum and the largest of the last window,
+ * for a host to read from RAM at smpl_cost. Rows: 0 the gate in every block, 1 the gate in a block with a
  * trig, 2 an engine call with its trig, 3 an engine call without. */
 #define DTCN0 (*(volatile uint32_t *)0xfc07000cu)
 struct smpl_cost_row {
-    uint32_t n, max, sum_hi, sum_lo;
+    uint32_t n, max, sum_hi, sum_lo, wmax, wcur;
 };
 volatile struct {
     uint32_t magic;
     struct smpl_cost_row r[4];
-} smpl_cost = {0x534d5043u, {{0, 0, 0, 0}}};
+} smpl_cost = {0x534d5043u, {{0, 0, 0, 0, 0, 0}}};
+/* wmax: the largest in the last whole window of 32768 blocks (21.8 s) */
 static inline void cost_add(int i, uint32_t d)
 {
     volatile struct smpl_cost_row *r = &smpl_cost.r[i];
@@ -629,7 +630,19 @@ static inline void cost_add(int i, uint32_t d)
     r->sum_lo = lo;
     if (d > r->max)
         r->max = d;
+    if (d > r->wcur)
+        r->wcur = d;
     r->n++;
+}
+static inline void cost_window(void)
+{
+    int i;
+    if (gate_blocks & 0x7fffu)
+        return;
+    for (i = 0; i < 4; i++) {
+        smpl_cost.r[i].wmax = smpl_cost.r[i].wcur;
+        smpl_cost.r[i].wcur = 0;
+    }
 }
 #define ENGINE(tr, ...) \
     do { \
@@ -646,6 +659,7 @@ void smpl_gate(uint32_t *masks)
     cost_add(0, d);
     if (trigs)
         cost_add(1, d);
+    cost_window();
 }
 #define smpl_gate smpl_gate_run
 #else
