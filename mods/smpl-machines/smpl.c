@@ -317,6 +317,15 @@ static void build(void)
     }
 }
 
+/* the tracks smpl_gate looks at (comparison G1): ui_tracks the tracks
+ * whose kit sound is a SMPL machine's (smpl_tick, the UI side), gate_tracks
+ * those the audio side hasn't yet found on a stock machine (set by
+ * smpl_apply, all of them at a new generation; smpl_gate clears a track's
+ * once its entry is 0). Each written by one side only. */
+static volatile uint16_t ui_tracks;
+static uint16_t gate_tracks = 0xfff;
+static uint32_t gate_gen;
+
 /* ev_tick: the pages and faces once, and the
  * track cache the render reads */
 static void enow_bump(void);
@@ -349,15 +358,6 @@ void smpl_tick(void)
 /* gate.s, at the entry of the audio side's routine that puts a sound on a
  * track (0x4011f60a: a kit's sound, or a sound lock's pool sound) */
 static void enow_drop(int32_t track);
-
-/* the tracks smpl_gate looks at (comparison G1): ui_tracks the tracks
- * whose kit sound is a SMPL machine's (smpl_tick, the UI side), gate_tracks
- * those the audio side hasn't yet found on a stock machine (set by
- * smpl_apply, all of them at a new generation; smpl_gate clears a track's
- * once its entry is 0). Each written by one side only. */
-static volatile uint16_t ui_tracks;
-static uint16_t gate_tracks = 0xfff;
-static uint32_t gate_gen;
 
 void smpl_apply(const unsigned char *sound, int32_t track)
 {
