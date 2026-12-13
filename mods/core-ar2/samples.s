@@ -37,19 +37,51 @@ core_span_site:
         lea     0x4025a3a0,%a1                  | VOICE_OF: track -> voice
         mvz.b   (%a1,%d0.l),%d2
         cmpi.l  #8,%d2
-        bcc.s   5f
+        bcc.w   5f
         lea     0x40291138,%a1                  | VOICE_OWNER: voice -> track
         mvz.b   (%a1,%d2.l),%d2
         cmp.l   %d0,%d2
-        bne.s   5f
+        bne.w   5f
         lea     0x4025a3a0,%a1
         mvz.b   (%a1,%d0.l),%d2
         mulu.w  #0x5c,%d2
         movea.l %d2,%a1
         adda.l  #0x80005b30,%a1                 | VREC(v)
         tst.b   0x28(%a1)                       | V_PLAYING
-        beq.s   5f
+        beq.w   5f
+        | playing, nothing armed and the position inside the span: the span
+        | as set, without the call (core_span_answer moves nothing then;
+        | trig path R2). Forward [start, end): pos < end. Backwards
+        | [end, start]: end <= pos <= start. Else the C routine.
+        lea     core_span_pend_on,%a0
+        tst.b   (%a0,%d0.l)
+        bne.s   7f
+        subq.l  #1,%d1
+        lsl.l   #3,%d1
+        lea     core_span_v,%a0
+        adda.l  %d1,%a0
+        move.l  %d0,%d1
+        lsl.l   #4,%d1
+        adda.l  %d1,%a0                         | core_span_v[t][sel - 1]
+        move.l  4(%a1),%d2                      | V_POS
+        move.l  4(%a0),%d1                      | end
+        cmp.l   (%a0),%d1
+        blt.s   6f                              | end < start: backwards
+        cmp.l   %d1,%d2
+        bge.s   7f                              | pos >= end
+        cmp.l   0x14(%a1),%d2
+        bge.s   7f                              | pos >= V_FRAMES (the top's cap)
+        bra.s   4f
+6:      cmp.l   %d1,%d2
+        blt.s   7f                              | pos < end
+        cmp.l   (%a0),%d2
+        bgt.s   7f                              | pos > start
+4:      move.l  (%a0),%d0                       | start; %d1 end
         move.l  (%sp)+,%d2
+        movea.l (%sp)+,%a1
+        movea.l (%sp)+,%a0
+        rts
+7:      move.l  (%sp)+,%d2
         move.l  %d0,-(%sp)
         jsr     core_span_answer                | samples.c: %d0 start, %d1 end
         addq.l  #4,%sp

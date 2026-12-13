@@ -115,7 +115,7 @@ volatile uint8_t core_span_sel[TRACKS];
 volatile int32_t core_span_v[TRACKS][2][2];
 
 /* a span core_sample_span_next armed, for the track's next loop point */
-static volatile uint8_t span_pend_on[TRACKS];
+volatile uint8_t core_span_pend_on[TRACKS];     /* samples.s reads it (R2) */
 static volatile int32_t span_pend[TRACKS][2];
 
 static void span_put(int32_t track, int32_t start, int32_t end)
@@ -130,7 +130,7 @@ int32_t core_sample_span_set(int32_t track, int32_t start, int32_t end)
 {
     if ((uint32_t)track >= TRACKS || start < 0 || end < 0)
         return -1;
-    span_pend_on[track] = 0;
+    core_span_pend_on[track] = 0;
     span_put(track, start, end);
     return 0;
 }
@@ -143,22 +143,22 @@ int32_t core_sample_span_next(int32_t track, int32_t start, int32_t end)
         span_put(track, start, end);
         return 0;
     }
-    span_pend_on[track] = 0;
+    core_span_pend_on[track] = 0;
     span_pend[track][0] = start;
     span_pend[track][1] = end;
-    span_pend_on[track] = 1;
+    core_span_pend_on[track] = 1;
     return 0;
 }
 
 int32_t core_sample_span_pending(int32_t track)
 {
-    return (uint32_t)track < TRACKS && span_pend_on[track];
+    return (uint32_t)track < TRACKS && core_span_pend_on[track];
 }
 
 void core_sample_span_clear(int32_t track)
 {
     if ((uint32_t)track < TRACKS) {
-        span_pend_on[track] = 0;
+        core_span_pend_on[track] = 0;
         core_span_sel[track] = 0;
     }
 }
@@ -209,10 +209,10 @@ uint64_t core_span_answer(int32_t t)
         top = end < start + MIN_SPAN ? start + MIN_SPAN : end;
         if (top > frames)
             top = frames;
-        if (span_pend_on[t]) {
+        if (core_span_pend_on[t]) {
             int32_t ns = span_pend[t][0], ne = span_pend[t][1];
             if (cross && pos >= top) {          /* stock wraps in this block */
-                span_pend_on[t] = 0;
+                core_span_pend_on[t] = 0;
                 span_put(t, ns, ne);
                 if (ne >= ns)
                     *(volatile int32_t *)(r + V_POS) = pos - top + ne;
@@ -227,10 +227,10 @@ uint64_t core_span_answer(int32_t t)
         if (!cross && pos >= top)
             *(volatile int32_t *)(r + V_POS) = top;     /* wraps to start at once */
     } else {                                    /* backwards: [end, start], downwards */
-        if (span_pend_on[t]) {
+        if (core_span_pend_on[t]) {
             int32_t ns = span_pend[t][0], ne = span_pend[t][1];
             if (cross && pos < end) {
-                span_pend_on[t] = 0;
+                core_span_pend_on[t] = 0;
                 span_put(t, ns, ne);
                 if (ne < ns)
                     *(volatile int32_t *)(r + V_POS) = pos - end + ne;
