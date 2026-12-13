@@ -96,6 +96,8 @@ NO_FIELDS = ('sites', 'collections', 'copied', 'storage', 'sharc')   # pass 1 re
 # generations (dlink.c store_base); a mod's fields go in the boot's room for them (drive_store.py)
 STORE_TABLES = (mstore.IDS_TABLE, mstore.CODES_TABLE, mstore.CCS_TABLE, mstore.INITS_TABLE, mstore.HANDLES_TABLE)
 STORE_GENS = 'core_store_gens'
+EXT_LAYOUT = 'core_ext_layout'  # core-ar2 0.28: the extension's six layout words
+EXT_COLD = 'core_ext_cold'      # core-ar2 0.29: the cold layout's two words
 MAX_FIELDS = 512                # dstore.h DS_MAX_FIELDS: the fields of every file pass 1 reads
 FIELD_KEYS = ('sym', 'scope', 'bits', 'init', 'lock', 'cc', 'lfo', 'smooth', 'mod', 'handle')
 FIELD_FLAGS = (('lock', 1), ('cc', 2), ('lfo', 4), ('mod', 16), ('handle', 32))
@@ -313,6 +315,16 @@ class Build:
                       and self.tables[self.table[mstore.IDS_TABLE]]['count'] >= 1)
         self.gens_at = exports.get(STORE_GENS)
         self.dsts_at = exports.get(ds.LFO_DSTS)          # core-ar2 0.14's core_lfo_dsts, None without
+        # core-ar2 0.28: the extension record (ABI 1.4), core_ext_layout and core_ext_fields (dlink.c store_ext);
+        # without all three no +Drive field is outside its item
+        x = d.get('ext')
+        self.ext_at = exports.get(EXT_LAYOUT)
+        self.ext = x if x and self.ext_at is not None and mstore.FIELDS_TABLE in self.table else None
+        # core-ar2 0.29: the record's cold rows and core_ext_cold (dlink.c store_ext); without core_ext_cold the
+        # rows are dropped: no +Drive cold blob
+        self.cold_at = exports.get(EXT_COLD) if self.ext is not None else None
+        if self.ext is not None and self.cold_at is None and any(n in mstore.CSCOPES for n, _u, _g in x['scopes']):
+            self.ext = dict(x, scopes=[r for r in x['scopes'] if r[0] not in mstore.CSCOPES])
         dev = next((x for x in devices.devices() if x.key == self.device_key), None)
         # +Drive knob ids (F_KNOBS, docs/DRIVE.md "Knob ids on the +Drive"): the device's +Drive range and
         # rules (the profile's drive_knobs and param_ids, which the A4's dlink.c has as constants), and the
@@ -538,6 +550,12 @@ def _is_c_name(s):
         all(ch.isascii() and (ch.isalnum() or ch == '_') for ch in s)
 
 
+# the keyed scopes (dlink.c KEY_SCOPE, KEY_ELEMS): the scope each is laid out in, its elements
+KEY_SCOPE = {'scene': 'kit', 'perf': 'kit', 'sample': 'project', 'step': 'track'}
+KEY_ELEMS = {'scene': mstore.SCENE_ELEMS, 'perf': mstore.SCENE_ELEMS, 'sample': mstore.SAMPLE_SLOTS,
+             'step': mstore.STEP_ELEMS}
+
+
 def _storage(v, fields, exports, state, build, keep):
     """A mod's "storage", as the boot linker reads it (dlink.c storage()): each field into fields,
     its symbol a global name (in exports). -> None, or (code, note)."""
@@ -551,6 +569,10 @@ def _storage(v, fields, exports, state, build, keep):
             return 'format', 'storage'
         sym = scope = bits = None
         init, has_init, has_smooth, flags, cv = 0, False, False, 0, False
+        where, count, nbytes = mstore.PREFER, 0, 0      # core-ar2 0.28
+        cold = False                            # core-ar2 0.29
+        key = None                              # core-ar2 0.30: a keyed scope (drive_store.KEYS)
+        steps = False
         on = {}
         for k, x in f.items():                  # in the file's order, as the boot linker reads it
             if k == 'sym':
@@ -560,9 +582,10 @@ def _storage(v, fields, exports, state, build, keep):
                     return 'limit', 'storage'
                 sym = x
             elif k == 'scope':
-                if x not in mstore.SCOPES:
+                key = x if x in ds.KEYS and not kinded else None
+                if x not in mstore.SCOPES and key is None:
                     return 'format', 'storage'
-                scope = mstore.SCOPES.index(x) + 1
+                scope = mstore.SCOPES.index(KEY_SCOPE[key] if key else x) + 1
             elif k == 'bits':
                 if type(x) is not int or not -0x80000000 <= x <= 0x7FFFFFFF:
                     return 'format', 'storage'
@@ -571,6 +594,25 @@ def _storage(v, fields, exports, state, build, keep):
                 if type(x) is not int or not 0 <= x <= 0xFFFFFFFF:
                     return 'format', 'storage'
                 init, has_init = x, True
+            elif k in ('count', 'bytes'):       # core-ar2 0.28: an array's elements, a blob's bytes
+                if type(x) is not int or not 1 <= x <= (mstore.MAX_COUNT if k == 'count' else mstore.MAX_BLOB):
+                    return 'format', 'storage'
+                if k == 'count':
+                    count = x
+                else:
+                    nbytes = x
+            elif k == 'inline':                 # true, false or "prefer"
+                if type(x) is not bool and x != mstore.PREFER:
+                    return 'format', 'storage'
+                where = x
+            elif k == 'steps':                  # "steps": true, an alias of "scope": "step" (store._steps_alias)
+                if x is not True:
+                    return 'format', 'storage'
+                steps = True
+            elif k == 'cold':                   # core-ar2 0.29: a byte blob in the cold area
+                if type(x) is not bool:
+                    return 'format', 'storage'
+                cold = x
             elif k in FIELD_KEYS:
                 if type(x) is not bool:
                     return 'format', 'storage'
@@ -583,6 +625,24 @@ def _storage(v, fields, exports, state, build, keep):
                 cv = True
             else:
                 return 'format', 'storage'      # "track" too where the device has no CV track
+        if steps:                               # a track field, or one with no scope
+            if (scope is not None and mstore.SCOPES[scope - 1] != 'track') or key not in (None, 'step'):
+                return 'format', 'storage'
+            key, scope = 'step', mstore.SCOPES.index('track') + 1
+        if key:                                 # one element a scene, perf, sample slot or step (store.expand_scenes,
+            # expand_samples): no "count", not lockable, a handle or inline; a "bytes" only of a sample's
+            if count or on.get('lock') or on.get('handle') or where is True or (nbytes and key != 'sample') \
+                    or nbytes > mstore.MAX_BLOB // mstore.SAMPLE_SLOTS:
+                return 'format', 'storage'
+            kbytes, nbytes, count = nbytes, nbytes * KEY_ELEMS[key], 0 if nbytes else KEY_ELEMS[key]
+        if nbytes:                              # a byte blob: bytes, no bits, nothing else (dlink.c storage)
+            if bits is not None or count or on.get('lock') or on.get('handle') or has_init or where is True:
+                return 'format', 'storage'
+            bits = 8
+        if count and (on.get('lock') or on.get('handle') or where is True):
+            return 'format', 'storage'
+        if cold and (not nbytes or scope is None or mstore.SCOPES[scope - 1] not in mstore.COLD_OF):
+            return 'format', 'storage'          # a cold blob is a byte blob of project or global scope
         if sym is None or scope is None or bits is None or not 1 <= bits <= mstore.MAX_BITS \
                 or not _is_c_name(sym) or len(sym.encode('utf-8')) > ds.NAME_MAX:
             return 'format', 'storage'
@@ -598,7 +658,17 @@ def _storage(v, fields, exports, state, build, keep):
             return 'format', 'storage'
         if state['fields'] + len(fields) >= MAX_FIELDS or state['syms'] + len(exports) >= build.pools['syms']:
             return 'limit', 'storage'
-        doc = {'sym': sym, 'scope': mstore.SCOPES[scope - 1], 'bits': bits}
+        doc = {'sym': sym, 'scope': key or mstore.SCOPES[scope - 1]}
+        if nbytes:
+            doc['bytes'] = kbytes if key else nbytes
+        else:
+            doc['bits'] = bits
+        if count and not key:                   # a keyed field's elements: drive_store.Want expands it
+            doc['count'] = count
+        if cold:
+            doc['cold'] = True
+        if where is not mstore.PREFER:
+            doc['inline'] = where
         for k, _bit in FIELD_FLAGS:
             if on.get(k):
                 doc[k] = True
@@ -1203,10 +1273,26 @@ def _fit(build, order):
     w = _want(order)
     if not w.decls:
         return 0
+    b = build.base                              # dstore.c ds_fit_one, first: an array or a blob without extension
+    for keys, ok, cold in ((set(w.counts) | set(w.blobs), b.ext is not None, False),   # storage, then a cold
+                           (set(w.cold), b.cold is not None, True)):                     # blob without cold storage
+        mine = [d for d in w.decls if (d[0], d[1]) in keys]
+        if mine and not ok:
+            d = mine[-1]
+            [c for c in order if c.alive and c.id == d[0]][-1].refuse('store', '%s 1 0' % ('c' + d[2] if cold else 'extension'))
+            return 1
+    mine = [k for k, key in w.keys.items() if key not in b.keeps]     # a keyed field the core keeps none of
+    if mine:
+        d = [k for k in w.decls if k[:2] in mine][-1]
+        [c for c in order if c.alive and c.id == d[0]][-1].refuse('store', '%s-fields 1 0' % w.keys[d[:2]])
+        return 1
+    w = ds._with_core(b, w)
     for what, n, have, uses in ds._needs(build.base, w):
         if n <= have:
             continue
         users = {d[0] for d in w.decls if uses((d[0], d[1]))}
+        if not users & {c.id for c in order if c.alive}:   # only the core's sample identities: its mods
+            users = {k[0] for k, v in w.keys.items() if v == 'sample'}
         last = [c for c in order if c.alive and c.id in users]
         if not last:
             continue
@@ -1224,10 +1310,51 @@ def _settle(build, order, kn):
             return
 
 
-def _place(build, order, prev):
-    """The living mods' fields placed from the .store bytes prev (dlink.c place_store). -> Placed."""
+def _place(build, order, prev, sizing=False):
+    """The living mods' fields placed from the .store bytes prev (dlink.c place_store). -> Placed. With sizing (a
+    plain check, which needs the placement only for where the code starts), a build known from its descriptor alone
+    is placed without its tables (drive_store.Base.sizing): the fields' places and the extension's RAM, not the
+    codes, CCs or .store bytes."""
     st = ds.decode(prev) if prev is not None else None
-    return ds.allocate(build.base, st, _want(order))
+    return ds.allocate(build.base.sizing() if sizing else build.base, st, _want(order))
+
+
+def _floor(build, p):
+    """Where the mods' code starts (dlink.c area_floor): the area's start, or past the extension RAM where
+    the placement p grows it from __ext_ram up into the area (core-ar2 0.28; decided 2026-12-09), on a 4 KB
+    step."""
+    if p is None or build.ext is None or p.ext_layout is None or p.ext_ram <= build.ext['bytes']:
+        return build.lo
+    return max(build.lo, (build.ext['ram'] + p.ext_ram + 0xFFF) & ~0xFFF)
+
+
+def _ext_writes(build, p):
+    """What the boot writes for the extension (dlink.c write_store): core_ext_fields' bytes (flashed, the
+    +Drive entries, zeros to its end), core_ext_layout's 24 bytes and the grown RAM's start and length (zeroed).
+    -> ({name: table}, layout bytes, (address, length)), or ({}, None, None) without extension storage."""
+    if build.ext is None or p is None or p.ext_layout is None:
+        return {}, None, None
+    t = build.tables[build.table[mstore.FIELDS_TABLE]]
+    e, cnt, cap = t['entry'], t['count'], t['capacity']
+    new = p.field_entries[:cap - cnt]
+    flashed = build.ram(t['address'], cnt * e)
+    raw = (flashed if flashed is not None else bytes(cnt * e)) + b''.join(new)
+    raw += bytes(e * (cap + 1) - len(raw))
+    tab = {mstore.FIELDS_TABLE: {'address': t['address'], 'entry': e, 'capacity': cap,
+                                 'bytes': raw if build.image is not None else None,
+                                 'entries': [(build.flashed[mi], o) for o, mi in t['entries']]
+                                 + [('drive-loader', desc.LINKER_ORDER)] * len(new)}}
+    grown = (build.ext['ram'] + build.ext['bytes'], p.ext_ram - build.ext['bytes']) \
+        if p.ext_ram > build.ext['bytes'] else None
+    return tab, b''.join(w.to_bytes(4, 'big') for w in p.ext_layout), grown
+
+
+def _cold_writes(build, p):
+    """core_ext_cold's 8 bytes as the boot writes them (dlink.c write_store; core-ar2 0.29), or None without cold
+    storage."""
+    if build.ext is None or build.cold_at is None or p is None or p.cold_layout is None:
+        return None
+    return b''.join(w.to_bytes(4, 'big') for w in p.cold_layout)
 
 
 def _store_tables(build, p):
@@ -1284,13 +1411,13 @@ def _drive_tables(build, order, at):
     return out, at
 
 
-def _layout(build, order):
+def _layout(build, order, lo=None):
     """In placement order from the area's start: every .run at its alignment, then every .bss, then
     the +Drive tables; with the stage at the top, each file above its own .run's end. -> (base, end,
     the +Drive tables), or None after refusing the last living mod in id order for room (the KB the
     worst point is over)."""
     placed = placement(build, order)
-    base, at, over = {}, build.lo, 0
+    base, at, over = {}, build.lo if lo is None else lo, 0
     for c in placed:
         at = lay_out([c.mod], '.run', at, base)
         if build.stage_top:
@@ -1508,6 +1635,7 @@ def check(build, files, deep=False, store=None):
     r.choices, r.live, r.base, r.end, r.area, r.tables, r.inits, r.glob = \
         choices, [], {}, build.lo, b'', {}, [], {}
     r.placed, r.gens = None, None
+    r.ext_layout, r.ext_grown, r.ext_cold = None, None, None
     r.knobs = {}
     r.drive_tables = {}
     r.sites = []
@@ -1533,13 +1661,14 @@ def check(build, files, deep=False, store=None):
     kn = {'prev': _knob_prev(build, store), 'base': {}, 'state': None}
     for _ in range(4 * MAX_MODS):
         _settle(build, order, kn)
-        lay = _layout(build, order)
+        # the storage first: its extension RAM (core-ar2 0.28) moves where the code starts
+        p = _place(build, order, store, sizing=not deep) if build.store and (deep or build.ext is not None) else None
+        lay = _layout(build, order, _floor(build, p))
         if lay is None:
             continue
         if not deep:
             break
-        if build.store:
-            r.placed = _place(build, order, store)
+        r.placed = p
         glob = _globals(build, order, lay[0], lay[2])
         if r.placed is not None:
             for c in order:
@@ -1567,6 +1696,9 @@ def check(build, files, deep=False, store=None):
             r.placed = _place(build, order, store)
             st_tables, r.gens = _store_tables(build, r.placed)
             r.tables = st_tables
+            xt, r.ext_layout, r.ext_grown = _ext_writes(build, r.placed)
+            r.ext_cold = _cold_writes(build, r.placed)
+            r.tables.update(xt)
         return r
     base, end, dtab = lay
     r.live, r.base, r.end = live, base, end if live else build.lo
@@ -1589,6 +1721,9 @@ def check(build, files, deep=False, store=None):
         if r.placed is not None:
             st_tables, r.gens = _store_tables(build, r.placed)
             r.tables.update(st_tables)
+            xt, r.ext_layout, r.ext_grown = _ext_writes(build, r.placed)
+            r.ext_cold = _cold_writes(build, r.placed)
+            r.tables.update(xt)
         r.glob = {x: glob[x]() for c in live for x in c.exports}
         r.sites = [(c.id, c.line, a, new) for c in live for a, new in placed[c.id][2]]
     for c in live:
@@ -1676,6 +1811,13 @@ def summary(r, linked=False):
                             'parked': len(p.state['parked']), 'sha256': _sha(p.bytes),
                             'gens_at': '0x%08x' % b.gens_at, 'notes': p.notes,
                             'lfo_dsts': {s: '0x%08x' % d for s, d in sorted(p.lfo_dsts.items())}}
+            if r.ext_layout is not None:        # core-ar2 0.28
+                out['store']['ext_layout'] = r.ext_layout.hex()
+                out['store']['ext_ram'] = p.ext_ram
+                out['store']['ext_grown'] = None if r.ext_grown is None else \
+                    ['0x%08x' % r.ext_grown[0], r.ext_grown[1]]
+            if r.ext_cold is not None:          # core-ar2 0.29
+                out['store']['ext_cold'] = r.ext_cold.hex()
         out['sites'] = [{'mod': i, 'line': ln, 'addr': '0x%08x' % a, 'len': len(new), 'sha256': _sha(new)}
                         for i, ln, a, new in r.sites]
     return out
@@ -1708,6 +1850,10 @@ def write_layout(r, out_dir):
     if r.placed is not None:
         put('store.bin', r.placed.bytes)        # /mods/.store as the boot writes it
         put('store_gens.bin', r.gens)           # core_store_gens
+        if r.ext_layout is not None:
+            put('ext_layout.bin', r.ext_layout)  # core_ext_layout (core-ar2 0.28)
+        if r.ext_cold is not None:
+            put('ext_cold.bin', r.ext_cold)     # core_ext_cold (core-ar2 0.29)
     put('status.bin', st)
     put('detail.bin', dt)
     put('status.txt', status_text(r))

@@ -216,6 +216,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -458,6 +459,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -515,6 +517,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -573,6 +576,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -630,6 +634,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -916,6 +921,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -991,6 +997,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -1066,6 +1073,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -1140,6 +1148,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -1298,6 +1307,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -1364,6 +1374,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -1575,6 +1586,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -1692,6 +1704,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -1809,6 +1822,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -1928,6 +1942,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -2195,6 +2210,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -2252,6 +2268,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -2308,6 +2325,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -2362,6 +2380,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -2502,6 +2521,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
@@ -2560,6 +2580,7 @@
       "flashed_id": 1511506142,
       "inits": 0,
       "room": {
+       "core_ext_fields": 0,
        "core_field_inits": 0,
        "core_handles": 0,
        "core_lock_ccs": 0,
@@ -2668,6 +2689,7 @@
       "flashed_id": 1511506142,
       "inits": 2,
       "room": {
+       "core_ext_fields": 32,
        "core_field_inits": 32,
        "core_handles": 32,
        "core_lock_ccs": 32,
