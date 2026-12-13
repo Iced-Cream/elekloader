@@ -540,21 +540,32 @@ void smpl_trig_join(int32_t voice)
 #define SCENE_ON (*(const volatile uint32_t *)0x8000fce8)
 #define SCENE_PARAMS ((const volatile int16_t *)0x8000ecac)   /* 48 parameter numbers */
 
-/* inlined in the gate's trig words (trig path R5) */
-static inline __attribute__((always_inline)) int16_t unsmoothed_in(unsigned t, int k, uint32_t scene)
+/* inlined in the gate's trig words (trig path R5); pt and ps the track's
+ * knob A target and state (R8c: the row worked out once a voice), n0 its
+ * parameter number */
+static inline __attribute__((always_inline)) int16_t unsmoothed_row(const volatile int16_t *sw,
+        const volatile int16_t *pt, const volatile int32_t *ps, int n0, int k, uint32_t scene)
 {
-    int n = 26 + 42 * (int)t + 17 + k, i;
-    int32_t e = WORDS(t)[17 + k], v, s;
+    int i;
+    int32_t e = sw[k], v, s;
     if (scene)
         for (i = 0; i < 48; i++)
-            if (SCENE_PARAMS[i] == n)
+            if (SCENE_PARAMS[i] == n0 + k)
                 return (int16_t)e;
-    s = (int16_t)((P_STATE(n) + 0x8000) >> 16);
-    v = P_TARGET(n);
+    s = (int16_t)((ps[k] + 0x8000) >> 16);
+    v = pt[k];
     if (v == s)                         /* settled: the word itself (R5) */
         return (int16_t)(e < 0 ? 0 : e);
     v += e - s;
     return (int16_t)(v < 0 ? 0 : v > 0x7fff ? 0x7fff : v);
+}
+
+#define ROW_N(t) (26 + 42 * (int)(t) + 17)  /* knob A's parameter number */
+
+static inline __attribute__((always_inline)) int16_t unsmoothed_in(unsigned t, int k, uint32_t scene)
+{
+    int n0 = ROW_N(t);
+    return unsmoothed_row(WORDS(t) + 17, &P_TARGET(n0), &P_STATE(n0), n0, k, scene);
 }
 
 static int16_t unsmoothed(unsigned t, int k)
@@ -688,7 +699,10 @@ void smpl_gate(uint32_t *masks)
             } else {
                 int16_t w[8] = {0, 0, 0, 0, 0, 0, 0, 0};
                 int c;
-                const int16_t *sw = WORDS(t) + 17;
+                const volatile int16_t *sw = WORDS(t) + 17;
+                int n0 = ROW_N(t);
+                const volatile int16_t *pt = &P_TARGET(n0);     /* the rows once (R8c) */
+                const volatile int32_t *ps = &P_STATE(n0);
                 uint32_t scene = SCENE_ON;
                 rd = m->reads ? m->reads : 0xff;
                 um = m->unsmoothed;
@@ -697,7 +711,7 @@ void smpl_gate(uint32_t *masks)
                  * (trig path R7) */
 #define WORD_K(k) \
                 if (rd & (1u << (k))) \
-                    w[k] = um & (1u << (k)) ? unsmoothed_in(t, (k), scene) : sw[k];
+                    w[k] = um & (1u << (k)) ? unsmoothed_row(sw, pt, ps, n0, (k), scene) : sw[k];
                 WORD_K(0) WORD_K(1) WORD_K(2) WORD_K(3) WORD_K(4) WORD_K(5) WORD_K(6) WORD_K(7)
 #undef WORD_K
                 if (own_c(m) && (c = core_param_value((int)t, smpl_knob_c.field)) != CORE_PARAM_NONE)

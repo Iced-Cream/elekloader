@@ -20,12 +20,19 @@ core_span_site:
         subi.l  #BLOCK0,%d0
         cmpi.l  #12 * 0x54,%d0
         bcc.w   9f                              | not a track's block (unsigned)
-        divu.w  #0x54,%d0                       | the track; the remainder above
+        | the track without a divide (trig path R8a): t = offset x 781 >>
+        | 16, exact for every multiple of 0x54 below 12 x 0x54; an offset
+        | that isn't one is refused by t x 0x54 != offset
         move.l  %d0,%d1
+        mulu.w  #781,%d1
         swap    %d1
-        tst.w   %d1
+        mvz.w   %d1,%d1
+        mulu.w  #0x54,%d1
+        cmp.l   %d0,%d1
         bne.w   9f
-        mvz.w   %d0,%d0
+        mulu.w  #781,%d0
+        swap    %d0
+        mvz.w   %d0,%d0                         | the track
         move.l  %a0,-(%sp)
         lea     core_span_sel,%a0
         mvz.b   (%a0,%d0.l),%d1                 | 0 none, 1 or 2 its buffer
