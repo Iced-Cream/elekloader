@@ -3809,9 +3809,11 @@ const struct smpl_machine my_smpl = {
   to let the sample play on through a trig, with no fade and no restart
   (the span moved on so that it continues the audio),
   `smpl_trig_join(voice)`. Between trigs, an engine with nothing
-  pending calls `smpl_quiet(voice)` (unreleased) and is not called for
-  that voice again until its next trig, a change of the track's machine
-  or sound, or `smpl_wake()` from the UI side.
+  pending calls `smpl_quiet(voice, blocks)` (unreleased) and is not called
+  for that voice again for `blocks` blocks (0: until its next trig), or
+  sooner at its next trig, a change of the track's machine or sound, or
+  `smpl_wake()` from the UI side; `smpl_blocks()` counts the blocks it
+  missed.
   `SMPL_STOCK_ORDER` (unreleased) swaps where the page draws knobs C and
   D, as stock's page does: BR on C, SMP on D; `knobs` stays in record
   order. 0 otherwise.

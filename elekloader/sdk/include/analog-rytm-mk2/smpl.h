@@ -265,10 +265,14 @@ void smpl_sample_restart(int32_t voice);
 void smpl_trig_join(int32_t voice);
 
 /* (unreleased) a stock-play machine's engine, between trigs: the voice
- * needs no more engine calls until its next trig (nothing pending; its
- * sample plays on as stock's). It is called again at the voice's next
- * trig, when the track's machine or sound changes, and after smpl_wake. */
-void smpl_quiet(int32_t voice);
+ * needs no engine calls for the next blocks blocks (0: until its next
+ * trig; its sample plays on as stock's). It is called again after them,
+ * at the voice's next trig, when the track's machine or sound changes, or
+ * after smpl_wake, whichever comes first: an engine that counts blocks
+ * counts the ones it missed with smpl_blocks. */
+void smpl_quiet(int32_t voice, int32_t blocks);
+/* (unreleased) the audio blocks so far (smpl-machines' count) */
+uint32_t smpl_blocks(void);
 /* (unreleased) the UI side: every quiet voice's engine is called again
  * from the next block (a setting the engine applies between trigs moved) */
 void smpl_wake(void);

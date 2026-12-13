@@ -333,10 +333,26 @@ static uint16_t parked_look;
 static volatile uint32_t wake_n;        /* smpl_wake's count (UI side) */
 static uint32_t wake_seen;
 
-void smpl_quiet(int32_t voice)
+static uint8_t timed;                   /* quiet voices with a block to wake at */
+static uint32_t wake_blk[8];
+static uint32_t gate_blocks;            /* smpl_gate's calls: the audio blocks */
+
+void smpl_quiet(int32_t voice, int32_t blocks)
 {
-    if ((uint32_t)voice < 8)
+    if ((uint32_t)voice < 8) {
         parked |= 1u << voice;
+        if (blocks > 0) {
+            timed |= 1u << voice;
+            wake_blk[voice] = gate_blocks + (uint32_t)blocks + 1;
+        } else {
+            timed &= ~(1u << voice);
+        }
+    }
+}
+
+uint32_t smpl_blocks(void)
+{
+    return gate_blocks;
 }
 
 void smpl_wake(void)
@@ -586,6 +602,14 @@ void smpl_gate(uint32_t *masks)
     trig_drop = 0;
     restart = 0;
     join = 0;
+    gate_blocks++;
+    if (timed) {                        /* a timed quiet's block come: called again */
+        for (v = 0; v < 8; v++)
+            if ((timed & (1u << v)) && gate_blocks == wake_blk[v]) {
+                timed &= ~(1u << v);
+                parked &= ~(1u << v);
+            }
+    }
     if (gate_gen != enow_gen) {         /* a machine choice moved: every track again */
         gate_gen = enow_gen;
         gate_tracks = 0xfff;
@@ -601,6 +625,7 @@ void smpl_gate(uint32_t *masks)
         parked = 0;
     }
     parked &= (uint8_t)~masks[0];       /* a trig wakes its voice */
+    timed &= parked;
     if (!look || parked == 0xff)
         return;                         /* nothing to do (comparison G1, H1) */
     for (v = 0; v < 8; v++) {
