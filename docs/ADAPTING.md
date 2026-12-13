@@ -3843,6 +3843,9 @@ const struct smpl_machine my_smpl = {
   170 ms): its target plus what stock adds after the smoother (slide,
   routes, performance, LFO), or stock's word under a scene holding it.
   For knobs that pick a slot or a slice.
+- `reads` (unreleased; after `unsmoothed`): bit k, the engine reads knob
+  k's word on a trig; the others come as 0, so a trig block fetches only
+  what the engine uses. 0: all eight.
 
 The ids come from the build's lockfile ("Id pools" above), so a
 saved sound finds its machine in the next build. Choosing a machine

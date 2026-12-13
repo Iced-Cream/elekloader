@@ -331,12 +331,16 @@ void smpl_tick(void)
     kit = core_current_kit_item();
     {
         int moved = 0;
+        unsigned ui = 0;
         for (t = 0; t < 12; t++) {
             const struct smpl_machine *m = kit ? machine_of(kit + KIT_SOUNDS + SOUND_SIZE * t, t) : 0;
             uint8_t e = (uint8_t)(index_of(m) + 1);
             moved |= e != track_entry[t];
             track_entry[t] = e;
+            if (e)
+                ui |= 1u << t;
         }
+        ui_tracks = (uint16_t)ui;
         if (moved)
             enow_bump();                /* only a change: the audio side's entries stay kept */
     }
@@ -346,11 +350,21 @@ void smpl_tick(void)
  * track (0x4011f60a: a kit's sound, or a sound lock's pool sound) */
 static void enow_drop(int32_t track);
 
+/* the tracks smpl_gate looks at (comparison G1): ui_tracks the tracks
+ * whose kit sound is a SMPL machine's (smpl_tick, the UI side), gate_tracks
+ * those the audio side hasn't yet found on a stock machine (set by
+ * smpl_apply, all of them at a new generation; smpl_gate clears a track's
+ * once its entry is 0). Each written by one side only. */
+static volatile uint16_t ui_tracks;
+static uint16_t gate_tracks = 0xfff;
+static uint32_t gate_gen;
+
 void smpl_apply(const unsigned char *sound, int32_t track)
 {
     if ((uint32_t)track < 12) {
         applied[track] = sound;
         enow_drop(track);
+        gate_tracks |= 1u << track;
     }
 }
 
@@ -538,14 +552,22 @@ static uint8_t idle_hold[8];
 void smpl_gate(uint32_t *masks)
 {
     int v;
+    unsigned look;
     trig_drop = 0;
     restart = 0;
     join = 0;
+    if (gate_gen != enow_gen) {         /* a machine choice moved: every track again */
+        gate_gen = enow_gen;
+        gate_tracks = 0xfff;
+    }
+    look = gate_tracks | ui_tracks;
+    if (!look)
+        return;                         /* only stock machines: nothing to do (comparison G1) */
     for (v = 0; v < 8; v++) {
         unsigned t = OWNERS[v];
         int trig = (int)(masks[0] >> v & 1), e;
         const struct smpl_machine *m;
-        if (t >= 12)
+        if (t >= 12 || !(look & (1u << t)))
             continue;
         /* a stock-play voice with no trig that has stopped (or never
          * played; a muted track's) costs nothing: no engine, no words
@@ -558,8 +580,10 @@ void smpl_gate(uint32_t *masks)
             const unsigned char *s = applied[t];
             if (s && enow[t].gen == enow_gen && enow[t].s == s && enow[t].src == PLAYING[t] &&
                 (signed char)s[SOUND_MACHINE] == enow[t].src) {
-                if (!enow[t].entry)
+                if (!enow[t].entry) {
+                    gate_tracks &= ~(1u << t);
                     continue;           /* a stock machine: nothing to do */
+                }
                 if (enow[t].sp) {
                     if (idle_hold[v])
                         idle_hold[v]--;
@@ -571,8 +595,10 @@ void smpl_gate(uint32_t *masks)
             }
         }
         e = entry_now_block(t);
-        if (e <= 0 || e > n_machines)
+        if (e <= 0 || e > n_machines) {
+            gate_tracks &= ~(1u << t);
             continue;
+        }
         m = smpl_machines[e - 1];
         if (m->engine) {
             if ((m->flags & SMPL_TRIG_WORDS) && !trig) {
@@ -581,9 +607,9 @@ void smpl_gate(uint32_t *masks)
                 int16_t w[8];
                 int k, c;
                 const int16_t *sw = WORDS(t) + 17;
-                uint32_t um = m->unsmoothed;
+                uint32_t um = m->unsmoothed, rd = m->reads ? m->reads : 0xff;
                 for (k = 0; k < 8; k++)
-                    w[k] = um & (1u << k) ? unsmoothed(t, k) : sw[k];
+                    w[k] = !(rd & (1u << k)) ? 0 : um & (1u << k) ? unsmoothed(t, k) : sw[k];
                 if (own_c(m) && (c = core_param_value((int)t, smpl_knob_c.field)) != CORE_PARAM_NONE)
                     w[KNOB_C] = (int16_t)c;
                 m->engine(v, (int32_t)t, w, (int32_t)trig);

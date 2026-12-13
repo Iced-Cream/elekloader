@@ -123,6 +123,10 @@ struct smpl_machine {
      * things (a slot, a slice), where the in-between values the smoother
      * passes through would be heard. Last, after turn. */
     uint8_t unsmoothed;
+    /* (unreleased) bit k: the engine reads knob k's word on a trig; the
+     * words it doesn't read come as 0, so the trig block fetches only these
+     * (comparison G2). 0: all eight. Last, after unsmoothed. */
+    uint8_t reads;
 };
 
 /* (unreleased) a group of machines in the list TRK + SMPL opens, declared in
