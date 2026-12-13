@@ -330,6 +330,7 @@ static uint32_t gate_gen;
  * arrives or what the gate looks at moves (comparison H1); audio side only */
 static uint8_t parked;
 static uint16_t parked_look;
+static unsigned check_t;                /* the track checked in full this block (R6) */
 static volatile uint32_t wake_n;        /* smpl_wake's count (UI side) */
 static uint32_t wake_seen;
 
@@ -434,6 +435,10 @@ static struct {
     int8_t src;
     uint8_t entry;
     uint8_t sp;                         /* the entry's machine plays through stock (SMPL_STOCK_PLAY) */
+    /* the stamp (trig path R6): what the gate needs of the entry's machine */
+    uint8_t rd, um, oc;                 /* reads (0xff for 0), unsmoothed, own_c */
+    uint16_t fl;                        /* flags */
+    const struct smpl_machine *m;       /* 0 for a stock machine */
 } enow[12];
 
 /* the kept entry for s and src, -1 none (read by the UI side too: a
@@ -460,7 +465,15 @@ static inline __attribute__((always_inline)) int entry_now_block(unsigned t)
     enow[t].s = s;
     enow[t].src = src;
     enow[t].entry = (uint8_t)e;
-    enow[t].sp = e > 0 && e <= n_machines && (smpl_machines[e - 1]->flags & SMPL_STOCK_PLAY) != 0;
+    {
+        const struct smpl_machine *m = e > 0 && e <= n_machines ? smpl_machines[e - 1] : 0;
+        enow[t].m = m;
+        enow[t].fl = m ? m->flags : 0;
+        enow[t].sp = m && (m->flags & SMPL_STOCK_PLAY) != 0;
+        enow[t].rd = m && m->reads ? m->reads : 0xff;
+        enow[t].um = m ? m->unsmoothed : 0;
+        enow[t].oc = (uint8_t)own_c(m);
+    }
     enow[t].gen = enow_gen;
     return e;
 }
@@ -628,10 +641,13 @@ void smpl_gate(uint32_t *masks)
     timed &= parked;
     if (!look || parked == 0xff)
         return;                         /* nothing to do (comparison G1, H1) */
+    if (++check_t >= 12)
+        check_t = 0;
     work = ~parked & 0xffu;
     while (work) {                      /* only the voices not parked (trig path R6) */
         unsigned t;
         int trig, e, valid;
+        uint32_t fl, rd, um, oc;
         const struct smpl_machine *m;
         const unsigned char *s;
         int8_t src;
@@ -643,13 +659,17 @@ void smpl_gate(uint32_t *masks)
             parked |= 1u << v;
             continue;
         }
-        /* the kept entry, checked once for both the idle test and the
-         * engine (trig path R6): the sound put on the track, its SRC
-         * machine playing and the generation unchanged */
-        s = applied[t];
-        src = (int8_t)PLAYING[t];
-        valid = s && enow[t].gen == enow_gen && enow[t].s == s && enow[t].src == src &&
-                (signed char)s[SOUND_MACHINE] == src;
+        /* the kept entry's stamp (trig path R6): the generation alone,
+         * which smpl_apply (a sound put on the track), every machine choice
+         * and SRC change (enow_bump) move. Each block one track is checked
+         * in full as well (the sound put on it, its SRC machine playing),
+         * so a change no path reports is caught within 12 blocks */
+        valid = enow[t].gen == enow_gen;
+        if (valid && t == check_t) {
+            s = applied[t];
+            src = (int8_t)PLAYING[t];
+            valid = s && enow[t].s == s && enow[t].src == src && (signed char)s[SOUND_MACHINE] == src;
+        }
         /* a stock-play voice with no trig that has stopped (or never
          * played; a muted track's) costs nothing: no engine, no words
          * (batch 03 item 2, decided 2026-12-12); a stock machine's voice
@@ -673,30 +693,42 @@ void smpl_gate(uint32_t *masks)
         } else if (idle_hold[v]) {
             idle_hold[v]--;
         }
-        e = valid && n_machines > 0 ? enow[t].entry : entry_now_block(t);
-        if (e <= 0 || e > n_machines) {
+        if (valid && n_machines > 0) {
+            m = enow[t].m;              /* the stamp: one record */
+            fl = enow[t].fl;
+            rd = enow[t].rd;
+            um = enow[t].um;
+            oc = enow[t].oc;
+        } else {
+            e = entry_now_block(t);
+            m = e > 0 && e <= n_machines ? smpl_machines[e - 1] : 0;
+            fl = m ? m->flags : 0;
+            rd = m && m->reads ? m->reads : 0xff;
+            um = m ? m->unsmoothed : 0;
+            oc = (uint32_t)own_c(m);
+        }
+        if (!m) {
             gate_tracks &= ~(1u << t);
             parked |= 1u << v;
             continue;
         }
-        m = smpl_machines[e - 1];
         if (m->engine) {
-            if ((m->flags & SMPL_TRIG_WORDS) && !trig) {
+            if ((fl & SMPL_TRIG_WORDS) && !trig) {
                 m->engine(v, (int32_t)t, WORDS(t) + 17, 0);    /* stock's words as they stand */
             } else {
                 int16_t w[8] = {0, 0, 0, 0, 0, 0, 0, 0};
                 int k, c;
                 const int16_t *sw = WORDS(t) + 17;
-                uint32_t um = m->unsmoothed, rd = m->reads ? m->reads : 0xff, scene = SCENE_ON;
+                uint32_t scene = SCENE_ON;
                 for (k = 0; rd; k++, rd >>= 1)  /* only the words the engine reads (comparison H2) */
                     if (rd & 1)
                         w[k] = um & (1u << k) ? unsmoothed_in(t, k, scene) : sw[k];
-                if (own_c(m) && (c = core_param_value((int)t, smpl_knob_c.field)) != CORE_PARAM_NONE)
+                if (oc && (c = core_param_value((int)t, smpl_knob_c.field)) != CORE_PARAM_NONE)
                     w[KNOB_C] = (int16_t)c;
                 m->engine(v, (int32_t)t, w, (int32_t)trig);
             }
         }
-        if ((m->flags & SMPL_STOCK_PLAY) && !(trig_drop & (1u << v))) {
+        if ((fl & SMPL_STOCK_PLAY) && !(trig_drop & (1u << v))) {
             if (restart & (1u << v))
                 masks[0] |= 1u << v;    /* the sample layer starts again from the span */
             else if (join & (1u << v))
