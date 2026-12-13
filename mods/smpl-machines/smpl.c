@@ -416,7 +416,8 @@ static int enow_kept(unsigned t, const unsigned char *s, int8_t src)
     return -1;
 }
 
-static int entry_now_block(unsigned t)
+/* inlined: the trig path calls it once a voice (comparison, GS118 rerun) */
+static inline __attribute__((always_inline)) int entry_now_block(unsigned t)
 {
     const unsigned char *s = applied[t];
     int8_t src;

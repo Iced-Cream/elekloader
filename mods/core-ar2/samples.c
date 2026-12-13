@@ -909,21 +909,33 @@ int32_t core_sample_rate_set(int32_t track, int32_t mode, int32_t value)
  * base is the voice's R + 0x18 (the slot's rate factor; 0x40000000 at 48
  * kHz, so base / 8 is a step of 0.5, unity). No MAC: the loop's next
  * mac.l counts on ACC0 = 0 and MACSR as stock left them. */
+/* the last step each track answered, for the rate word and stock's step it
+ * came from: a voice whose step hasn't moved gets it back without the
+ * multiply (comparison, GS118 rerun). Audio side only. */
+static uint32_t rate_memo_w[TRACKS], rate_memo_b[TRACKS], rate_memo_s[TRACKS];
+
 uint32_t core_rate_step(uint32_t step, uint32_t track, uint32_t base)
 {
     uint32_t w = core_rate_w[track], ratio, b, hi, lo, s;
     if (!w)
         return step;
+    b = w >> RATE_MODE_SHIFT == 2 ? step : base >> 3;  /* stock's step (SCALE), or unity's */
+    if (w == rate_memo_w[track] && b == rate_memo_b[track])
+        return rate_memo_s[track];
     ratio = w & RATE_RATIO_MAX;
     if (ratio > 0x7ffff)                    /* past 8x: the cap below holds anyway */
         ratio = 0x7ffff;
-    b = w >> RATE_MODE_SHIFT == 2 ? step : base >> 3;  /* stock's step (SCALE), or unity's */
     hi = b >> 16;
     lo = b & 0xffff;
     if (hi >= rate_lim[track])         /* 0xffffffff / ratio - 1 */
-        return STEP_MAX;                    /* past the cap anyway (a fast step, SCALE) */
-    s = hi * ratio + ((lo * (ratio >> 3)) >> 13);   /* b * ratio >> 16, in 32 bits */
+        s = STEP_MAX;                       /* past the cap anyway (a fast step, SCALE) */
+    else
+        s = hi * ratio + ((lo * (ratio >> 3)) >> 13);   /* b * ratio >> 16, in 32 bits */
     if (s > STEP_MAX)
         s = STEP_MAX;
+    rate_memo_w[track] = 0;                 /* the word last: a half-written memo never matches */
+    rate_memo_b[track] = b;
+    rate_memo_s[track] = s;
+    rate_memo_w[track] = w;
     return s;
 }
