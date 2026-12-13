@@ -152,8 +152,29 @@ core_rate_site:
         move.l  %a0,-(%sp)
         move.l  %a1,-(%sp)
         lea     core_rate_w,%a1
-        tst.l   (%a1,%d1.l*4)
+        move.l  (%a1,%d1.l*4),%d6               | w
         beq.s   8f                              | stock's step
+        | the memo (trig path R3): the step answered last for this w and b
+        | (b: stock's step in mode 2, SCALE; else the rate factor >> 3)
+        lsl.l   #4,%d1
+        lea     core_rate_memo,%a1
+        adda.l  %d1,%a1                         | core_rate_memo[t]
+        cmp.l   (%a1),%d6
+        bne.s   7f
+        andi.l  #0xc0000000,%d6
+        cmpi.l  #0x80000000,%d6
+        bne.s   6f
+        move.l  %d0,%d1                         | mode 2: b = stock's step
+        bra.s   5f
+6:      move.l  -0x5c(%a0),%d1
+        lsr.l   #3,%d1                          | b = the rate factor >> 3
+5:      cmp.l   4(%a1),%d1
+        bne.s   7f
+        move.l  8(%a1),%d0                      | the memo's step
+        bra.s   8f
+7:      move.l  %a1,%d1
+        subi.l  #core_rate_memo,%d1
+        lsr.l   #4,%d1                          | the track again
         move.l  -0x5c(%a0),%d6                  | R + 0x18, the slot's rate factor
         move.l  %d6,-(%sp)
         move.l  %d1,-(%sp)

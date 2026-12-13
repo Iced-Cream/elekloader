@@ -912,7 +912,7 @@ int32_t core_sample_rate_set(int32_t track, int32_t mode, int32_t value)
 /* the last step each track answered, for the rate word and stock's step it
  * came from: a voice whose step hasn't moved gets it back without the
  * multiply (comparison, GS118 rerun). Audio side only. */
-static uint32_t rate_memo_w[TRACKS], rate_memo_b[TRACKS], rate_memo_s[TRACKS];
+volatile uint32_t core_rate_memo[TRACKS][4];  /* {w, b, s, -}: samples.s checks it first (R3) */
 
 uint32_t core_rate_step(uint32_t step, uint32_t track, uint32_t base)
 {
@@ -920,8 +920,8 @@ uint32_t core_rate_step(uint32_t step, uint32_t track, uint32_t base)
     if (!w)
         return step;
     b = w >> RATE_MODE_SHIFT == 2 ? step : base >> 3;  /* stock's step (SCALE), or unity's */
-    if (w == rate_memo_w[track] && b == rate_memo_b[track])
-        return rate_memo_s[track];
+    if (w == core_rate_memo[track][0] && b == core_rate_memo[track][1])
+        return core_rate_memo[track][2];
     ratio = w & RATE_RATIO_MAX;
     if (ratio > 0x7ffff)                    /* past 8x: the cap below holds anyway */
         ratio = 0x7ffff;
@@ -933,9 +933,9 @@ uint32_t core_rate_step(uint32_t step, uint32_t track, uint32_t base)
         s = hi * ratio + ((lo * (ratio >> 3)) >> 13);   /* b * ratio >> 16, in 32 bits */
     if (s > STEP_MAX)
         s = STEP_MAX;
-    rate_memo_w[track] = 0;                 /* the word last: a half-written memo never matches */
-    rate_memo_b[track] = b;
-    rate_memo_s[track] = s;
-    rate_memo_w[track] = w;
+    core_rate_memo[track][0] = 0;           /* the word last: a half-written memo never matches */
+    core_rate_memo[track][1] = b;
+    core_rate_memo[track][2] = s;
+    core_rate_memo[track][0] = w;
     return s;
 }
