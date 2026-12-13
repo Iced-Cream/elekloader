@@ -230,8 +230,9 @@ def test_core_ar2_sites():
     # scene and performance lists' fourteen (0.28, scenekeep.s: copy, cut, paste, undo, clear
     # and clear all of each, and the host's two list writes), and the slot clear's and the slots'
     # reload's (0.30, slots.s) and the library's get and put (0.30, libkeep.s), and the routing
-    # holds' two and the Overbridge fetch's call (0.31, routehold.s)
-    assert len(mod['sites']) == 222
+    # holds' two and the Overbridge fetch's call (0.31, routehold.s), and the Overbridge
+    # packers' two (0.33, rows.s)
+    assert len(mod['sites']) == 224
     # (0.17) the UI, MIDI and voice events' sites give "len" and "stock_sha256", no stock bytes,
     # the knob flags' and the sender's entry's too, and 0.30's libkeep.s and 0.31's routehold.s
     ui = [x for x in mod['sites'] if 'stock_sha256' in x]
@@ -331,11 +332,13 @@ def test_core_ar2_sites():
                                    'core_lock_turn_vt', 'core_memset', 'core_new', 'core_new_array',
                                    'core_track_clear', 'core_step_clear', 'core_trig_list',
                                    'core_euclid_list', 'core_lock_paste', 'core_dump_out',
-                                   'core_dump_check')}
+                                   'core_dump_check', 'core_memcpy_stream')}
     assert rows == {0x40098bc0: ('jmp', 'core_memcpy', '226f0004206f0008'),
                     0x40098c08: ('jmp', 'core_memset', '206f000871af000b'),
                     0x40082a40: ('jmp', 'core_new', '4ef9400827c4'),
                     0x40082a46: ('jmp', 'core_new_array', '4ef9400827c4'),
+                    0x40005d06: ('keep2', 'core_memcpy_stream', '4bf940098bc0'),   # (0.33) the Overbridge
+                    0x40005f60: ('keep2', 'core_memcpy_stream', '4df940098bc0'),   # packers' lea of memcpy
                     0x4001197c: ('jmp', 'core_track_clear', '4feffff048d70c0c'),
                     0x400ac86e: ('jmp', 'core_step_clear', '4fefffe448d704fc'),
                     0x400c4d62: ('jmp', 'core_trig_list', '286effac202c0008'),

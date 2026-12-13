@@ -947,11 +947,10 @@ store, and a pattern object's go with its handle. Core walks
 `core_step_moved` counts the moves. ADAPTING.md, "Extension storage", has
 `"scope": "step"`.
 
-rows.s sends a copy or clear of 88 bytes or more, or an allocation, to
-rows.c only when it meets the live patterns or the side store's key span
-(`core_stepx_slo`, `core_stepx_shi`); sending all of them costs about 10
-points of idle CPU on a unit and slows CREATE NEW several times (not seen
-in the emulator).
+rows.s sends a copy, clear or allocation of 88 bytes or more to rows.c
+only for a follower set in `core_follow_flags` whose span it meets; the
+Overbridge packers skip it (`core_memcpy_stream`). Sending all cost about
+10 points of idle CPU on a unit.
 
 ## Moments (0.11)
 
