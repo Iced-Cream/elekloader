@@ -717,12 +717,17 @@ void smpl_gate(uint32_t *masks)
                 m->engine(v, (int32_t)t, WORDS(t) + 17, 0);    /* stock's words as they stand */
             } else {
                 int16_t w[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-                int k, c;
+                int c;
                 const int16_t *sw = WORDS(t) + 17;
                 uint32_t scene = SCENE_ON;
-                for (k = 0; rd; k++, rd >>= 1)  /* only the words the engine reads (comparison H2) */
-                    if (rd & 1)
-                        w[k] = um & (1u << k) ? unsmoothed_in(t, k, scene) : sw[k];
+                /* only the words the engine reads (comparison H2), each
+                 * knob's its own unrolled step: constant offsets, no loop
+                 * (trig path R7) */
+#define WORD_K(k) \
+                if (rd & (1u << (k))) \
+                    w[k] = um & (1u << (k)) ? unsmoothed_in(t, (k), scene) : sw[k];
+                WORD_K(0) WORD_K(1) WORD_K(2) WORD_K(3) WORD_K(4) WORD_K(5) WORD_K(6) WORD_K(7)
+#undef WORD_K
                 if (oc && (c = core_param_value((int)t, smpl_knob_c.field)) != CORE_PARAM_NONE)
                     w[KNOB_C] = (int16_t)c;
                 m->engine(v, (int32_t)t, w, (int32_t)trig);
