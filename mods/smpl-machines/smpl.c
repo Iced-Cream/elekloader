@@ -330,6 +330,19 @@ static uint32_t gate_gen;
  * arrives or what the gate looks at moves (comparison H1); audio side only */
 static uint8_t parked;
 static uint16_t parked_look;
+static volatile uint32_t wake_n;        /* smpl_wake's count (UI side) */
+static uint32_t wake_seen;
+
+void smpl_quiet(int32_t voice)
+{
+    if ((uint32_t)voice < 8)
+        parked |= 1u << voice;
+}
+
+void smpl_wake(void)
+{
+    wake_n++;
+}
 
 /* ev_tick: the pages and faces once, and the
  * track cache the render reads */
@@ -571,6 +584,10 @@ void smpl_gate(uint32_t *masks)
     if (gate_gen != enow_gen) {         /* a machine choice moved: every track again */
         gate_gen = enow_gen;
         gate_tracks = 0xfff;
+        parked = 0;
+    }
+    if (wake_n != wake_seen) {          /* smpl_wake: quiet voices again */
+        wake_seen = wake_n;
         parked = 0;
     }
     look = gate_tracks | ui_tracks;

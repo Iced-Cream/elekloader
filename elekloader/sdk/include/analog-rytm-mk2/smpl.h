@@ -264,4 +264,13 @@ void smpl_sample_restart(int32_t voice);
  * smpl_trig_drop or smpl_sample_restart for the voice is in. */
 void smpl_trig_join(int32_t voice);
 
+/* (unreleased) a stock-play machine's engine, between trigs: the voice
+ * needs no more engine calls until its next trig (nothing pending; its
+ * sample plays on as stock's). It is called again at the voice's next
+ * trig, when the track's machine or sound changes, and after smpl_wake. */
+void smpl_quiet(int32_t voice);
+/* (unreleased) the UI side: every quiet voice's engine is called again
+ * from the next block (a setting the engine applies between trigs moved) */
+void smpl_wake(void);
+
 #endif
