@@ -90,6 +90,12 @@ int core_trig_step(int track, struct core_trig_step *out);
  * context. */
 int core_step_delay(int pattern, int track, int step);
 
+/* a key for core_step_delay(pattern, track, step), from the bytes it reads,
+ * without its divides: equal keys give equal delays, so a delay kept with
+ * its key still holds while the key is unchanged. 0xffffffff where the
+ * delay is 0 for a euclidean step with no hit or out of range. Any context. */
+unsigned core_step_delay_key(int pattern, int track, int step);
+
 /* the euclidean sequencer's settings of pattern's track: on (1 euclidean
  * mode), the pulses PL1 and PL2, op 0..3 OR, XOR, AND, SUB (gen 1 and not
  * gen 2), the rotations RO1, RO2 and TRO as shown (-63..+63), the length

@@ -395,6 +395,35 @@ int core_step_delay(int pattern, int track, int step)
     return d * 4096 / f * 16 / 600;
 }
 
+/* (unreleased) a key for core_step_delay's answer: the bytes it reads for
+ * the step (the speed's 3 bits, the micro timing byte, the larger quantize
+ * byte, and the swing byte where the trig word swings), packed so that two
+ * equal keys give equal delays. No divide: a mod that kept a delay checks it
+ * still holds by comparing keys. 0xffffffff where core_step_delay is 0 for
+ * a euclidean step with no hit or out of range. */
+unsigned core_step_delay_key(int pattern, int track, int step)
+{
+    volatile unsigned char *o, *r;
+    int k, q;
+    unsigned w, key;
+    if ((unsigned)pattern >= 128 || (unsigned)track >= TRACKS || (unsigned)step >= 64)
+        return 0xffffffffu;
+    o = (volatile unsigned char *)(PATTERNS + PATTERN_SIZE * (unsigned)pattern);
+    r = o + TRACK_REC * (unsigned)track;
+    k = step;
+    if (r[TR_EUCLID] == 1 && (k = (signed char)r[TR_EUCLID_MAP + (unsigned)step]) < 0)
+        return 0xffffffffu;
+    w = (unsigned)r[2 * step] << 8 | r[2 * step + 1];
+    q = (signed char)o[PAT_QUANT];
+    if ((signed char)r[TR_QUANT] > q)
+        q = (signed char)r[TR_QUANT];
+    key = (unsigned)(speed_in((unsigned)o, track) & 7) << 24 | (unsigned)(q & 0xff) << 16 |
+          (unsigned)r[TR_MICRO + (unsigned)k] << 8;
+    if (w & TRIG_SWING)
+        key |= 1u << 27 | o[PAT_SWING];
+    return key;
+}
+
 /* (unreleased) the euclidean sequencer's settings of pattern p's track
  * (euclid-trace: the track record's +0x2ca..+0x2d0), and the length its
  * generators run over (the track's length in per-track scale mode, else the
