@@ -598,7 +598,7 @@ static uint8_t idle_hold[8];
 void smpl_gate(uint32_t *masks)
 {
     int v;
-    unsigned look;
+    unsigned look, work;
     trig_drop = 0;
     restart = 0;
     join = 0;
@@ -628,46 +628,52 @@ void smpl_gate(uint32_t *masks)
     timed &= parked;
     if (!look || parked == 0xff)
         return;                         /* nothing to do (comparison G1, H1) */
-    for (v = 0; v < 8; v++) {
+    work = ~parked & 0xffu;
+    while (work) {                      /* only the voices not parked (trig path R6) */
         unsigned t;
-        int trig = (int)(masks[0] >> v & 1), e;
+        int trig, e, valid;
         const struct smpl_machine *m;
-        if (parked & (1u << v))
-            continue;
+        const unsigned char *s;
+        int8_t src;
+        v = 31 - __builtin_clz(work & -work);
+        work &= work - 1;
+        trig = (int)(masks[0] >> v & 1);
         t = OWNERS[v];
         if (t >= 12 || !(look & (1u << t))) {
             parked |= 1u << v;
             continue;
         }
+        /* the kept entry, checked once for both the idle test and the
+         * engine (trig path R6): the sound put on the track, its SRC
+         * machine playing and the generation unchanged */
+        s = applied[t];
+        src = (int8_t)PLAYING[t];
+        valid = s && enow[t].gen == enow_gen && enow[t].s == s && enow[t].src == src &&
+                (signed char)s[SOUND_MACHINE] == src;
         /* a stock-play voice with no trig that has stopped (or never
          * played; a muted track's) costs nothing: no engine, no words
-         * (batch 03 item 2, decided 2026-12-12). Tested first from the
-         * kept entry and the voice record's playing byte, before any
-         * lookup (comparison F1); a stock machine's voice the same way */
+         * (batch 03 item 2, decided 2026-12-12); a stock machine's voice
+         * the same way */
         if (trig) {
             idle_hold[v] = IDLE_HOLD;
-        } else {
-            const unsigned char *s = applied[t];
-            if (s && enow[t].gen == enow_gen && enow[t].s == s && enow[t].src == PLAYING[t] &&
-                (signed char)s[SOUND_MACHINE] == enow[t].src) {
-                if (!enow[t].entry) {
-                    gate_tracks &= ~(1u << t);
-                    parked |= 1u << v;
-                    continue;           /* a stock machine: nothing to do */
-                }
-                if (enow[t].sp) {
-                    if (idle_hold[v]) {
-                        idle_hold[v]--;
-                    } else if (!VPLAYING(v)) {
-                        parked |= 1u << v;
-                        continue;
-                    }
-                }
-            } else if (idle_hold[v]) {
-                idle_hold[v]--;
+        } else if (valid) {
+            if (!enow[t].entry) {
+                gate_tracks &= ~(1u << t);
+                parked |= 1u << v;
+                continue;               /* a stock machine: nothing to do */
             }
+            if (enow[t].sp) {
+                if (idle_hold[v]) {
+                    idle_hold[v]--;
+                } else if (!VPLAYING(v)) {
+                    parked |= 1u << v;
+                    continue;
+                }
+            }
+        } else if (idle_hold[v]) {
+            idle_hold[v]--;
         }
-        e = entry_now_block(t);
+        e = valid && n_machines > 0 ? enow[t].entry : entry_now_block(t);
         if (e <= 0 || e > n_machines) {
             gate_tracks &= ~(1u << t);
             parked |= 1u << v;
