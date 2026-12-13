@@ -524,15 +524,20 @@ void smpl_trig_join(int32_t voice)
 #define SCENE_ON (*(const volatile uint32_t *)0x8000fce8)
 #define SCENE_PARAMS ((const volatile int16_t *)0x8000ecac)   /* 48 parameter numbers */
 
-static int16_t unsmoothed_in(unsigned t, int k, uint32_t scene)
+/* inlined in the gate's trig words (trig path R5) */
+static inline __attribute__((always_inline)) int16_t unsmoothed_in(unsigned t, int k, uint32_t scene)
 {
     int n = 26 + 42 * (int)t + 17 + k, i;
-    int32_t e = WORDS(t)[17 + k], v;
+    int32_t e = WORDS(t)[17 + k], v, s;
     if (scene)
         for (i = 0; i < 48; i++)
             if (SCENE_PARAMS[i] == n)
                 return (int16_t)e;
-    v = P_TARGET(n) + e - (int16_t)((P_STATE(n) + 0x8000) >> 16);
+    s = (int16_t)((P_STATE(n) + 0x8000) >> 16);
+    v = P_TARGET(n);
+    if (v == s)                         /* settled: the word itself (R5) */
+        return (int16_t)(e < 0 ? 0 : e);
+    v += e - s;
     return (int16_t)(v < 0 ? 0 : v > 0x7fff ? 0x7fff : v);
 }
 
