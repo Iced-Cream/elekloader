@@ -325,6 +325,11 @@ static void build(void)
 static volatile uint16_t ui_tracks;
 static uint16_t gate_tracks = 0xfff;
 static uint32_t gate_gen;
+/* the voices smpl_gate found with nothing to do (a stock machine's, or a
+ * stock-play voice gone idle), passed over with one test until their trig
+ * arrives or what the gate looks at moves (comparison H1); audio side only */
+static uint8_t parked;
+static uint16_t parked_look;
 
 /* ev_tick: the pages and faces once, and the
  * track cache the render reads */
@@ -365,6 +370,7 @@ void smpl_apply(const unsigned char *sound, int32_t track)
         applied[track] = sound;
         enow_drop(track);
         gate_tracks |= 1u << track;
+        parked = 0;
     }
 }
 
@@ -504,16 +510,21 @@ void smpl_trig_join(int32_t voice)
 #define SCENE_ON (*(const volatile uint32_t *)0x8000fce8)
 #define SCENE_PARAMS ((const volatile int16_t *)0x8000ecac)   /* 48 parameter numbers */
 
-static int16_t unsmoothed(unsigned t, int k)
+static int16_t unsmoothed_in(unsigned t, int k, uint32_t scene)
 {
     int n = 26 + 42 * (int)t + 17 + k, i;
     int32_t e = WORDS(t)[17 + k], v;
-    if (SCENE_ON)
+    if (scene)
         for (i = 0; i < 48; i++)
             if (SCENE_PARAMS[i] == n)
                 return (int16_t)e;
     v = P_TARGET(n) + e - (int16_t)((P_STATE(n) + 0x8000) >> 16);
     return (int16_t)(v < 0 ? 0 : v > 0x7fff ? 0x7fff : v);
+}
+
+static int16_t unsmoothed(unsigned t, int k)
+{
+    return unsmoothed_in(t, k, SCENE_ON);
 }
 
 /* knob k's word for the engine of machine m on track t, as a trig block
@@ -559,16 +570,27 @@ void smpl_gate(uint32_t *masks)
     if (gate_gen != enow_gen) {         /* a machine choice moved: every track again */
         gate_gen = enow_gen;
         gate_tracks = 0xfff;
+        parked = 0;
     }
     look = gate_tracks | ui_tracks;
-    if (!look)
-        return;                         /* only stock machines: nothing to do (comparison G1) */
+    if (look != parked_look) {
+        parked_look = (uint16_t)look;
+        parked = 0;
+    }
+    parked &= (uint8_t)~masks[0];       /* a trig wakes its voice */
+    if (!look || parked == 0xff)
+        return;                         /* nothing to do (comparison G1, H1) */
     for (v = 0; v < 8; v++) {
-        unsigned t = OWNERS[v];
+        unsigned t;
         int trig = (int)(masks[0] >> v & 1), e;
         const struct smpl_machine *m;
-        if (t >= 12 || !(look & (1u << t)))
+        if (parked & (1u << v))
             continue;
+        t = OWNERS[v];
+        if (t >= 12 || !(look & (1u << t))) {
+            parked |= 1u << v;
+            continue;
+        }
         /* a stock-play voice with no trig that has stopped (or never
          * played; a muted track's) costs nothing: no engine, no words
          * (batch 03 item 2, decided 2026-12-12). Tested first from the
@@ -582,13 +604,16 @@ void smpl_gate(uint32_t *masks)
                 (signed char)s[SOUND_MACHINE] == enow[t].src) {
                 if (!enow[t].entry) {
                     gate_tracks &= ~(1u << t);
+                    parked |= 1u << v;
                     continue;           /* a stock machine: nothing to do */
                 }
                 if (enow[t].sp) {
-                    if (idle_hold[v])
+                    if (idle_hold[v]) {
                         idle_hold[v]--;
-                    else if (!VPLAYING(v))
+                    } else if (!VPLAYING(v)) {
+                        parked |= 1u << v;
                         continue;
+                    }
                 }
             } else if (idle_hold[v]) {
                 idle_hold[v]--;
@@ -597,6 +622,7 @@ void smpl_gate(uint32_t *masks)
         e = entry_now_block(t);
         if (e <= 0 || e > n_machines) {
             gate_tracks &= ~(1u << t);
+            parked |= 1u << v;
             continue;
         }
         m = smpl_machines[e - 1];
@@ -604,12 +630,13 @@ void smpl_gate(uint32_t *masks)
             if ((m->flags & SMPL_TRIG_WORDS) && !trig) {
                 m->engine(v, (int32_t)t, WORDS(t) + 17, 0);    /* stock's words as they stand */
             } else {
-                int16_t w[8];
+                int16_t w[8] = {0, 0, 0, 0, 0, 0, 0, 0};
                 int k, c;
                 const int16_t *sw = WORDS(t) + 17;
-                uint32_t um = m->unsmoothed, rd = m->reads ? m->reads : 0xff;
-                for (k = 0; k < 8; k++)
-                    w[k] = !(rd & (1u << k)) ? 0 : um & (1u << k) ? unsmoothed(t, k) : sw[k];
+                uint32_t um = m->unsmoothed, rd = m->reads ? m->reads : 0xff, scene = SCENE_ON;
+                for (k = 0; rd; k++, rd >>= 1)  /* only the words the engine reads (comparison H2) */
+                    if (rd & 1)
+                        w[k] = um & (1u << k) ? unsmoothed_in(t, k, scene) : sw[k];
                 if (own_c(m) && (c = core_param_value((int)t, smpl_knob_c.field)) != CORE_PARAM_NONE)
                     w[KNOB_C] = (int16_t)c;
                 m->engine(v, (int32_t)t, w, (int32_t)trig);

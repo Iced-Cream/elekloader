@@ -187,7 +187,8 @@ struct smpl_art {
  * engine calls smpl_trig_drop (below). Between trigs the engine is not
  * called for a voice whose sample has stopped (or never started: a muted
  * track's), once 32 blocks (~21 ms) have passed since its last trig
- * (unreleased): an idle voice costs nothing. */
+ * (unreleased): an idle voice costs nothing, and its engine is next
+ * called at its next trig, or when the track's machine or sound changes. */
 #define SMPL_STOCK_PLAY 0x0004
 
 /* (unreleased) The page shows knob C's and knob D's records swapped, as
