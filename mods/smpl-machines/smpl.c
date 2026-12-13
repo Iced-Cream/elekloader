@@ -606,6 +606,52 @@ static uint8_t idle_hold[8];
 
 #define VPLAYING(v) (*(const volatile uint8_t *)(0x80005b30 + 0x5c * (v) + 0x28))   /* core's V_PLAYING */
 
+#ifdef SMPL_MEASURE
+/* a timing twin (never a release build): DMA timer 0's count (132 a
+ * microsecond, 88,010 an audio block) around the gate and each engine call,
+ * kept as calls, the largest, and the sum, for a host to read from RAM at
+ * smpl_cost. Rows: 0 the gate in every block, 1 the gate in a block with a
+ * trig, 2 an engine call with its trig, 3 an engine call without. */
+#define DTCN0 (*(volatile uint32_t *)0xfc07000cu)
+struct smpl_cost_row {
+    uint32_t n, max, sum_hi, sum_lo;
+};
+volatile struct {
+    uint32_t magic;
+    struct smpl_cost_row r[4];
+} smpl_cost = {0x534d5043u, {{0, 0, 0, 0}}};
+static inline void cost_add(int i, uint32_t d)
+{
+    volatile struct smpl_cost_row *r = &smpl_cost.r[i];
+    uint32_t lo = r->sum_lo + d;
+    if (lo < d)
+        r->sum_hi++;
+    r->sum_lo = lo;
+    if (d > r->max)
+        r->max = d;
+    r->n++;
+}
+#define ENGINE(tr, ...) \
+    do { \
+        uint32_t t0_ = DTCN0; \
+        m->engine(__VA_ARGS__); \
+        cost_add((tr) ? 2 : 3, DTCN0 - t0_); \
+    } while (0)
+void smpl_gate_run(uint32_t *masks);
+void smpl_gate(uint32_t *masks)
+{
+    uint32_t trigs = masks[0] & 0xffu, t0 = DTCN0, d;
+    smpl_gate_run(masks);
+    d = DTCN0 - t0;
+    cost_add(0, d);
+    if (trigs)
+        cost_add(1, d);
+}
+#define smpl_gate smpl_gate_run
+#else
+#define ENGINE(tr, ...) m->engine(__VA_ARGS__)
+#endif
+
 void smpl_gate(uint32_t *masks)
 {
     int v;
@@ -695,7 +741,7 @@ void smpl_gate(uint32_t *masks)
         fl = m->flags;
         if (m->engine) {
             if ((fl & SMPL_TRIG_WORDS) && !trig) {
-                m->engine(v, (int32_t)t, WORDS(t) + 17, 0);    /* stock's words as they stand */
+                ENGINE(0, v, (int32_t)t, WORDS(t) + 17, 0);    /* stock's words as they stand */
             } else {
                 int16_t w[8] = {0, 0, 0, 0, 0, 0, 0, 0};
                 int c;
@@ -716,7 +762,7 @@ void smpl_gate(uint32_t *masks)
 #undef WORD_K
                 if (own_c(m) && (c = core_param_value((int)t, smpl_knob_c.field)) != CORE_PARAM_NONE)
                     w[KNOB_C] = (int16_t)c;
-                m->engine(v, (int32_t)t, w, (int32_t)trig);
+                ENGINE(trig, v, (int32_t)t, w, (int32_t)trig);
             }
         }
         if ((fl & SMPL_STOCK_PLAY) && !(trig_drop & (1u << v))) {
@@ -730,6 +776,10 @@ void smpl_gate(uint32_t *masks)
         masks[1] |= 1u << v;
     }
 }
+
+#ifdef SMPL_MEASURE
+#undef smpl_gate
+#endif
 
 /* ---- the SMPL page ------------------------------------------------------ */
 
