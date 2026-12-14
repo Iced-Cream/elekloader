@@ -139,10 +139,15 @@ uint32_t core_uirec(int32_t id)
 
 /* looks.s, from 0x40006ff0: range(id) into out (12 bytes: min, max and the
  * record's third long, 8.8) */
+volatile unsigned char core_range_plain;    /* store.c: stock's sound init is asking (no face) */
+
 void core_param_range(int32_t *out, int32_t id)
 {
     const struct core_knob_look *l = (uint32_t)id < STOCK_IDS ? 0 : look_of(id);
-    const struct core_knob_face *f = core_knob_face(id, 0);
+    /* a sound stock is initializing takes the records' own defaults: a face
+     * is the current track's sound's, not that sound's, and core clears the
+     * sound's fields after (st_sound_init) */
+    const struct core_knob_face *f = core_range_plain ? 0 : core_knob_face(id, 0);
     int32_t from = f && f->look && (uint32_t)id >= STOCK_IDS ? f->look : l ? l->look : id;
     const int32_t *r = (const int32_t *)(PARAMS + 8 + PARAM_SIZE * ((uint32_t)from < STOCK_IDS ? from : 0));
     out[0] = r[0];
