@@ -618,15 +618,17 @@ static uint8_t idle_hold[8];
  * microsecond, 88,010 an audio block) around the gate and each engine call,
  * kept as calls, the largest, the sum and the largest of the last window,
  * for a host to read from RAM at smpl_cost. Rows: 0 the gate in every block, 1 the gate in a block with a
- * trig, 2 an engine call with its trig, 3 an engine call without. */
+ * trig, 2 an engine call with its trig, 3 an engine call without; in a
+ * block with a trig: 4 the gate before its voice loop, 5 a trig voice's
+ * set-up before its words, 6 its trig words. */
 #define DTCN0 (*(volatile uint32_t *)0xfc07000cu)
 struct smpl_cost_row {
     uint32_t n, max, sum_hi, sum_lo, wmax, wcur;
 };
 volatile struct {
     uint32_t magic;
-    struct smpl_cost_row r[4];
-} smpl_cost = {0x534d5043u, {{0, 0, 0, 0, 0, 0}}};
+    struct smpl_cost_row r[7];
+} smpl_cost = {0x534d5044u, {{0, 0, 0, 0, 0, 0}}};
 /* wmax: the largest in the last whole window of 32768 blocks (21.8 s) */
 static inline void cost_add(int i, uint32_t d)
 {
@@ -646,7 +648,7 @@ static inline void cost_window(void)
     int i;
     if (gate_blocks & 0x7fffu)
         return;
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 7; i++) {
         smpl_cost.r[i].wmax = smpl_cost.r[i].wcur;
         smpl_cost.r[i].wcur = 0;
     }
@@ -657,10 +659,12 @@ static inline void cost_window(void)
         m->engine(__VA_ARGS__); \
         cost_add((tr) ? 2 : 3, DTCN0 - t0_); \
     } while (0)
+static uint32_t cost_g0;
 void smpl_gate_run(uint32_t *masks);
 void smpl_gate(uint32_t *masks)
 {
     uint32_t trigs = masks[0] & 0xffu, t0 = DTCN0, d;
+    cost_g0 = t0;
     smpl_gate_run(masks);
     d = DTCN0 - t0;
     cost_add(0, d);
@@ -708,8 +712,15 @@ void smpl_gate(uint32_t *masks)
     if (!look || parked == 0xff)
         return;                         /* nothing to do (comparison G1, H1) */
     work = ~parked & 0xffu;
+#ifdef SMPL_MEASURE
+    if (gate_trigs)
+        cost_add(4, DTCN0 - cost_g0);
+#endif
     while (work) {                      /* only the voices not parked (trig path R6) */
         unsigned t;
+#ifdef SMPL_MEASURE
+        uint32_t t_v = DTCN0;
+#endif
         int trig, e, valid;
         uint32_t fl, rd, um;
         const struct smpl_machine *m;
@@ -761,6 +772,12 @@ void smpl_gate(uint32_t *masks)
             continue;
         }
         fl = m->flags;
+#ifdef SMPL_MEASURE
+        if (trig) {
+            cost_add(5, DTCN0 - t_v);
+            t_v = DTCN0;
+        }
+#endif
         if (m->engine) {
             if ((fl & SMPL_TRIG_WORDS) && !trig) {
                 ENGINE(0, v, (int32_t)t, WORDS(t) + 17, 0);    /* stock's words as they stand */
@@ -784,6 +801,10 @@ void smpl_gate(uint32_t *masks)
 #undef WORD_K
                 if (own_c(m) && (c = core_param_value((int)t, smpl_knob_c.field)) != CORE_PARAM_NONE)
                     w[KNOB_C] = (int16_t)c;
+#ifdef SMPL_MEASURE
+                if (trig)
+                    cost_add(6, DTCN0 - t_v);
+#endif
                 ENGINE(trig, v, (int32_t)t, w, (int32_t)trig);
             }
         }
