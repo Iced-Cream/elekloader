@@ -273,6 +273,10 @@ void smpl_trig_join(int32_t voice);
 void smpl_quiet(int32_t voice, int32_t blocks);
 /* (unreleased) the audio blocks so far (smpl-machines' count) */
 uint32_t smpl_blocks(void);
+/* (unreleased) the voices (bit v) that trig in the audio block being
+ * handled, as the block began: an engine puts off work that can wait a
+ * block while any does, so it doesn't add to a trig's block */
+uint32_t smpl_block_trigs(void);
 /* (unreleased) the UI side: every quiet voice's engine is called again
  * from the next block (a setting the engine applies between trigs moved) */
 void smpl_wake(void);

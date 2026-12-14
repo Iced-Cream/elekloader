@@ -355,6 +355,13 @@ uint32_t smpl_blocks(void)
     return gate_blocks;
 }
 
+static uint8_t gate_trigs;              /* the voices that trig in smpl_gate's block */
+
+uint32_t smpl_block_trigs(void)
+{
+    return gate_trigs;
+}
+
 void smpl_wake(void)
 {
     wake_n++;
@@ -674,6 +681,7 @@ void smpl_gate(uint32_t *masks)
     restart = 0;
     join = 0;
     gate_blocks++;
+    gate_trigs = (uint8_t)masks[0];
     if (timed) {                        /* a timed quiet's block come: called again */
         for (v = 0; v < 8; v++)
             if ((timed & (1u << v)) && gate_blocks == wake_blk[v]) {

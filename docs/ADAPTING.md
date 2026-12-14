@@ -3813,7 +3813,8 @@ const struct smpl_machine my_smpl = {
   for that voice again for `blocks` blocks (0: until its next trig), or
   sooner at its next trig, a change of the track's machine or sound, or
   `smpl_wake()` from the UI side; `smpl_blocks()` counts the blocks it
-  missed.
+  missed. `smpl_block_trigs()` (unreleased) gives the voices that trig
+  in the block being handled, for work that can wait a block.
   `SMPL_STOCK_ORDER` (unreleased) swaps where the page draws knobs C and
   D, as stock's page does: BR on C, SMP on D; `knobs` stays in record
   order. 0 otherwise.
