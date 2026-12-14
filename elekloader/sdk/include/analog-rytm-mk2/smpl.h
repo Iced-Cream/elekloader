@@ -147,6 +147,21 @@ struct smpl_group {
     const struct smpl_art *art;  /* 0: none */
 };
 
+/* (unreleased) a project sample slot's tempo, for machines that place
+ * things in beats: stock's 1/120 BPM (14400 is 120.0), or 0 when no mod in
+ * the build knows one for the slot. smpl-machines works out nothing itself:
+ * it asks the lookups mods add to the table smpl_tempo_srcs, in the table's
+ * order, and gives the first non-zero answer. Any number of mods may add
+ * one. A lookup is uint32_t f(int32_t slot) and only looks up: no detection,
+ * waiting, drawing or writes. Call smpl_slot_tempo from the UI task or at a
+ * trig, not in every audio block: an engine reads it at the trig and keeps
+ * the value. In the provider's mod.json:
+ *
+ *     {"to": "smpl_tempo_srcs", "order": 50, "data": "00000000",
+ *      "relocs": [[0, "abs32", "sym:my_slot_tempo", 0]]}
+ */
+uint32_t smpl_slot_tempo(int32_t slot);
+
 /* (unreleased) a group's icon, as stock's machine menu draws its groups'
  * (BD, SD, SY, ...): beside the first row of the group's run, left of the
  * names, centred on the row's middle, never inverted by the highlight.

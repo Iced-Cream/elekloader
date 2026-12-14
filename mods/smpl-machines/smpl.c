@@ -61,6 +61,7 @@ static int own_c(const struct smpl_machine *m)
 
 extern const struct smpl_machine *const smpl_machines[];   /* zero-terminated */
 extern const struct smpl_group *const smpl_groups[];       /* zero-terminated, by (order, mod id) */
+extern uint32_t (*const smpl_tempo_srcs[])(int32_t slot); /* zero-terminated: mods' slot tempo lookups */
 
 /* the voice each track plays on: BD SD RS CP BT LT MT HT CH OH CY CB */
 static const uint8_t track_voice[12] = {0, 2, 7, 7, 1, 3, 5, 5, 4, 4, 6, 6};
@@ -348,6 +349,20 @@ void smpl_quiet(int32_t voice, int32_t blocks)
             timed &= ~(1u << voice);
         }
     }
+}
+
+/* exported (smpl.h): a project sample slot's tempo in stock's 1/120 BPM
+ * (14400 is 120.0), from the lookups mods add to smpl_tempo_srcs: the first
+ * that knows one, in the table's order; 0 when none does. smpl-machines
+ * works out nothing itself. */
+uint32_t smpl_slot_tempo(int32_t slot)
+{
+    uint32_t (*const *f)(int32_t) = smpl_tempo_srcs;
+    uint32_t t;
+    for (; *f; f++)
+        if ((t = (*f)(slot)) != 0)
+            return t;
+    return 0;
 }
 
 uint32_t smpl_blocks(void)

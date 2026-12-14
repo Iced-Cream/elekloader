@@ -3815,6 +3815,9 @@ const struct smpl_machine my_smpl = {
   `smpl_wake()` from the UI side; `smpl_blocks()` counts the blocks it
   missed. `smpl_block_trigs()` (unreleased) gives the voices that trig
   in the block being handled, for work that can wait a block.
+  `smpl_slot_tempo(slot)` (unreleased) gives a project sample slot's tempo
+  in 1/120 BPM, 0 unknown, from the lookups mods add to the table
+  `smpl_tempo_srcs` (the first non-zero answer; `analog-rytm-mk2/smpl.h`).
   `SMPL_STOCK_ORDER` (unreleased) swaps where the page draws knobs C and
   D, as stock's page does: BR on C, SMP on D; `knobs` stays in record
   order. 0 otherwise.
