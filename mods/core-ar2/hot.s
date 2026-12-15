@@ -17,9 +17,35 @@
 |
 | Outside this block on the off path: the event tables ev_render_in,
 | ev_render_out, ev_sample_intake and ev_fx_sends, which the linker places.
+|
+| (0.36) Cache sets. The caches are 8 KB, 4 ways of 16-byte lines: 128 sets,
+| the set is address bits 10..4, so a line's set repeats every 2 KB. This
+| file is first among the sources with .text.core_hot, and core's .run starts
+| on a 2 KB boundary, so the pads below fix the sets whatever the code and
+| data ahead of them grow to:
+| - HOT_CODE_OFF: the hot code (113 lines) starts at set 17 (sets 17..127,
+|   0 and 1), where the lines it runs each block meet the fewest of the stock
+|   block path's; the branch table's index (address bits 7..1) stays as in
+|   0.35;
+| - HOT_DATA_OFF: the five lines below sit at sets 105..109, where the stock
+|   block path's data misses least; in 0.35 (.bss) they were at sets 5..9,
+|   among its busiest;
+| - HOT_DATA_TAIL: what the link puts after (the event tables, then the
+|   .bss) moves to sets that suit them with core alone; other mods' code
+|   comes ahead of the tables and the .bss, so with them this one is moot.
+| Chosen by replaying the emulator's cache model over traced blocks with each
+| placement, then measured (work notes: core-ar2 hot-sets). Layout only: no
+| instruction changes, and the pads are never run or read.
+HOT_CODE_OFF  = 272
+HOT_DATA_OFF  = 1680
+HOT_DATA_TAIL = 1408
 
-        .section .bss.core_hot, "aw", @nobits
-        .balign 16
+        .section .text.core_hot, "ax", @progbits
+        .balign 2048
+        .space  HOT_CODE_OFF
+        .section .data.core_hot, "aw", @progbits
+        .balign 2048
+        .space  HOT_DATA_OFF
 
 | line 0, core_skip_line (0.34; sample.s, idle.s): every byte the voice and
 | sample sites test first; the pad bytes stay 0, because h1 ORs the first
@@ -92,3 +118,4 @@ core_usb_stream_block:
 core_lfo_code:
         .space  13
         .space  3
+        .space  HOT_DATA_TAIL
