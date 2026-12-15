@@ -34,7 +34,7 @@ class FxSends(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.img = Image([os.path.join(FIX, 'harness.s'), os.path.join(CORE, 'fx.s'),
-                         os.path.join(FIX, 'handlers.c')])
+                         os.path.join(CORE, 'hot.s'), os.path.join(FIX, 'handlers.c')])
 
     def go(self, handlers, delay0=0x1000, reverb0=0x2000):
         img = self.img
@@ -97,7 +97,7 @@ class FxSkipOff(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.img = Image([os.path.join(FIX, 'harness.s'), os.path.join(CORE, 'fx.s'),
-                         os.path.join(FIX, 'handlers.c')])
+                         os.path.join(CORE, 'hot.s'), os.path.join(FIX, 'handlers.c')])
 
     def run_site(self, start, want, rclear=0, hold=0, handlers=()):
         img = self.img

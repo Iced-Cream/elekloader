@@ -27,9 +27,11 @@
         .equ    TRIM_MAX, 5
         .equ    ENTRY, 24               | gain L, gain R, inc L, inc R, sample offset, gains' address
 
-        .text
+| (0.35) The three sites are in .text.core_hot, each from a 16-byte line;
+| core_fx_skip_want is in line 1 of core's hot data (hot.s).
+        .section .text.core_hot, "ax", @progbits
         .globl  core_fx_send_site, core_fx_skip_hold_add, core_fx_skip_hold_release
-        .align  2
+        .balign 16
 core_fx_send_site:
         tst.b   core_fx_skip_want
         beq     9f
@@ -158,6 +160,7 @@ core_fx_send_site:
         .equ    DELAY_BUS, 0x80007a44
         .equ    REVERB_BUS, 0x80007b44
         .globl  core_fx_delay_site, core_fx_reverb_site
+        .balign 16
 core_fx_delay_site:
         tst.l   ev_fx_sends
         beq     9f
@@ -224,6 +227,7 @@ core_fx_delay_site:
 8:      jsr     DELAY                   | off: stock's call
         move.w  0x8000fbb6,%d3
         rts
+        .balign 16
 core_fx_reverb_site:
         tst.b   core_fx_skip_want
         beq.s   8f
@@ -237,6 +241,8 @@ core_fx_reverb_site:
 8:      jsr     REVERB                  | off: stock's call
         move.l  #0x1000,%d4
         rts
+        .text
+        .align  2
 
 | a mod that needs stock's exact FX render holds the skip off while it does
 core_fx_skip_hold_add:
@@ -248,15 +254,10 @@ core_fx_skip_hold_release:
 
         .bss
         .align  2
-        .globl  core_fx_skip_hold, core_fx_skip_want, core_reverb_clear_want
-        .globl  core_delay_clear_want
+        .globl  core_fx_skip_hold
 fx_trim:
         .space  8*ENTRY
 core_fx_skip_hold:
         .space  4
-core_fx_skip_want:
-        .space  1
-core_reverb_clear_want:
-        .space  1
-core_delay_clear_want:
-        .space  1
+| core_fx_skip_want, core_reverb_clear_want and core_delay_clear_want are in
+| line 1 of core's hot data (hot.s, 0.35)

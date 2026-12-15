@@ -106,12 +106,16 @@ core_memcpy:
 | register once and calls it for whole 48-byte frames between the USB
 | packet buffers and the audio rings, never pattern, kit, sound or
 | extension memory, so the audio interrupt's stream copies skip the tests
-| above (about 15,400 a second with the stream on).
+| above (about 15,400 a second with the stream on). (0.35) In
+| .text.core_hot, on its own 16-byte line.
+        .section .text.core_hot, "ax", @progbits
+        .balign 16
 core_memcpy_stream:
 memcpy_body:
         movea.l 4(%sp),%a1
         movea.l 8(%sp),%a0
         jmp     0x40098bc8
+        .text
 
 | 0x40098c08, memset (dst, c, n): `movea.l 8(%sp),%a0; moveq...`. The mod
 | locks in a block of 88 bytes or more go.

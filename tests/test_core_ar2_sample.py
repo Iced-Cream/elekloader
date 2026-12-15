@@ -144,7 +144,8 @@ class SampleMute(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.img = Image([os.path.join(FIX, 'slot.s'), os.path.join(CORE, 'sample.s')])
+        cls.img = Image([os.path.join(FIX, 'slot.s'), os.path.join(CORE, 'sample.s'),
+                         os.path.join(CORE, 'hot.s')])
 
     def slot(self, v, muted, playing=1, want=0, hold=1):
         img = self.img
@@ -257,7 +258,8 @@ class VoiceSite(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.img = Image([os.path.join(FIX, 'voice.s'),
-                         os.path.join(CORE, 'idle.s'), os.path.join(CORE, 'sample.s')])
+                         os.path.join(CORE, 'idle.s'), os.path.join(CORE, 'sample.s'),
+                         os.path.join(CORE, 'hot.s')])
 
     def site(self, want=0, hold=0, dirty=0, due=0, ptr=0x12340, slot=3):
         img = self.img

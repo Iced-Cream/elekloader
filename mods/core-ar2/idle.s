@@ -36,6 +36,10 @@
         .globl  core_voice_site, core_voice_skip_hold_add, core_voice_skip_hold_release
         .globl  core_frame_save, core_frame_diff
         .align  2
+| (0.35) The site is in .text.core_hot from a 16-byte line: its off path
+| (the first five instructions) is that one line.
+        .section .text.core_hot, "ax", @progbits
+        .balign 16
 core_voice_site:
         movea.l (0,%a5,%d4.l),%a1
         tst.l   core_voice_skip_want    | the want, the due slots, the dirty flag
@@ -101,6 +105,7 @@ core_voice_site:
         move.l  (%sp)+,%d0
         tst.l   %a1
         rts
+        .text
 
 | a mod that needs stock's exact render (one that reads a voice's machine
 | state, or measures stock's load) holds the skip off while it does; one
@@ -172,4 +177,4 @@ core_frame_diff:
 core_voice_skip_hold:
         .space  4
 | core_voice_skip_want, core_voice_due and core_voice_dirty are one long of
-| core_skip_line (sample.s)
+| core_skip_line (hot.s, 0.35)

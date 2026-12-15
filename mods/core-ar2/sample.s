@@ -30,8 +30,8 @@
 | Off (core_sample_skip_want 0, the boot's value, or core_voice_skip_hold
 | above 0) both sites are stock's instructions and a few tests.
 |
-| 0.34, one test when nothing is wanted: core_skip_line, one 16-byte line,
-| holds every byte the voice and sample sites look at first: the 8 mute bytes,
+| 0.34, one test when nothing is wanted: core_skip_line, one 16-byte line
+| (in hot.s from 0.35), holds every byte the voice and sample sites look at first: the 8 mute bytes,
 | core_sample_skip_want (with three bytes nobody writes) and the voice skip's
 | long (core_voice_skip_want, core_voice_due, voice_dirty; idle.s). h1 ORs the
 | first three longs, so with no mute and the skip not wanted it is three
@@ -56,9 +56,11 @@
         .equ    AFTER_RESAMPLE, 0x4011ccc2
         .equ    NEXT_SLOT, 0x4011cf5e
 
-        .text
+| (0.35) Both sites are in .text.core_hot, each from a 16-byte line: h1's
+| off path is its first two lines, h2's its first two.
+        .section .text.core_hot, "ax", @progbits
         .globl  core_sample_h1, core_sample_h2
-        .align  2
+        .balign 16
 
 | %d1, %d2, %d3, %d5 and %a1 are free here (stock writes them before it reads
 | them); %d0 and %a0 are stock's.
@@ -152,6 +154,7 @@ core_sample_h1:
         lea     (%a0,%d0.l*2),%a0
         rts
 
+        .balign 16
 core_sample_h2:
         tst.b   core_sample_skip_now
         bne.s   1f
@@ -202,32 +205,12 @@ core_sample_h2:
         moveq   #0,%d6
         jmp     NEXT_SLOT
 
+| core_skip_line (0.34), core_sample_skip_want and core_sample_skip_now are
+| in core's hot data (hot.s, 0.35)
         .bss
-| core_skip_line (0.34): every byte the voice and sample sites test first, in
-| one line, so that with nothing wanted each site reads it and nothing else;
-| the pad bytes stay 0
-        .balign 16
-        .globl  core_skip_line, core_sample_mute, core_sample_skip_want
-        .globl  core_voice_skip_want, core_voice_due, core_voice_dirty
-core_skip_line:
-core_sample_mute:
-        .space  8
-core_sample_skip_want:
-        .space  1
-        .space  3
-core_voice_skip_want:                   | idle.s tests this long
-        .space  1
-core_voice_due:                         | idle.c: slots skipped since their last SYN trig
-        .space  1
-core_voice_dirty:                       | idle.s: core_voice_state may be nonzero
-        .space  1
-        .space  1
-
         .balign 4
         .globl  core_sample_skips, core_sample_mutes
 core_sample_skips:
         .space  4
 core_sample_mutes:
         .space  4
-core_sample_skip_now:
-        .space  1
