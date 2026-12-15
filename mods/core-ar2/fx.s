@@ -147,6 +147,14 @@ core_fx_send_site:
 | words after the accumulators): an entry may use the MAC unit as it likes. It
 | starts with the block's MACSR and MASK and the accumulators clear. With no
 | entry the site is one test more than before.
+|
+| 0.34: with the skip off (core_fx_skip_want 0 or core_fx_skip_hold above 0;
+| for the reverb also core_reverb_clear_want 0) each site calls stock's routine
+| itself, a test or three and a jsr, where 0.16..0.33 went through fx.c, which
+| reset its rules' state every block. fx.c now resets that state in the first
+| block it runs after a block it did not (core_block).
+        .equ    DELAY, 0x4010da24
+        .equ    REVERB, 0x4010d434
         .equ    DELAY_BUS, 0x80007a44
         .equ    REVERB_BUS, 0x80007b44
         .globl  core_fx_delay_site, core_fx_reverb_site
@@ -206,11 +214,27 @@ core_fx_delay_site:
         move.l  %d1,%macsr
         movea.l (32,%sp),%a2
         lea     (36,%sp),%sp
-9:      jsr     core_fx_delay
+9:      tst.b   core_fx_skip_want
+        beq.s   8f
+        tst.l   core_fx_skip_hold
+        bne.s   8f
+        jsr     core_fx_delay
+        move.w  0x8000fbb6,%d3
+        rts
+8:      jsr     DELAY                   | off: stock's call
         move.w  0x8000fbb6,%d3
         rts
 core_fx_reverb_site:
+        tst.b   core_fx_skip_want
+        beq.s   8f
+        tst.b   core_reverb_clear_want
+        beq.s   8f
+        tst.l   core_fx_skip_hold
+        bne.s   8f
         jsr     core_fx_reverb
+        move.l  #0x1000,%d4
+        rts
+8:      jsr     REVERB                  | off: stock's call
         move.l  #0x1000,%d4
         rts
 

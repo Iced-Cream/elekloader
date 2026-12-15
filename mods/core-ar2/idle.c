@@ -128,7 +128,7 @@ static uint32_t amp_rate[8], amp_need[8];
 static uint32_t skip_owner[8], skip_state[8];
 static uint8_t skip_idle[8];
 static uint32_t snap_a[SNAP_A_LONGS], snap_b[SNAP_B_LONGS], snap_c[SNAP_C_LONGS];
-uint8_t core_voice_due;                     /* slots skipped since their last SYN trig */
+extern volatile uint8_t core_voice_due;    /* slots skipped since their last SYN trig (sample.s, core_skip_line) */
 /* per slot: the frame bytes its quiet call sets, as offset << 8 | value */
 static uint32_t replay[8][REPLAY], replay_new[REPLAY];
 static uint8_t replays[8];

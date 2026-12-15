@@ -30,6 +30,15 @@
 | Off (core_sample_skip_want 0, the boot's value, or core_voice_skip_hold
 | above 0) both sites are stock's instructions and a few tests.
 |
+| 0.34, one test when nothing is wanted: core_skip_line, one 16-byte line,
+| holds every byte the voice and sample sites look at first: the 8 mute bytes,
+| core_sample_skip_want (with three bytes nobody writes) and the voice skip's
+| long (core_voice_skip_want, core_voice_due, voice_dirty; idle.s). h1 ORs the
+| first three longs, so with no mute and the skip not wanted it is three
+| loads, stock's two instructions and no store. A mute byte set by a mod is
+| seen by the same test, so it needs no other switch. h2 clears
+| core_sample_skip_now when it uses it, so h1's off path need not.
+|
 | 0.23, the mute (SKIPS.md, "The sample-layer mute (0.23)"): h1 tests the
 | slot's byte in core_sample_mute first, whatever core_sample_skip_want and
 | core_voice_skip_hold say. A set byte is cleared (mods store 1 again in each
@@ -54,7 +63,14 @@
 | %d1, %d2, %d3, %d5 and %a1 are free here (stock writes them before it reads
 | them); %d0 and %a0 are stock's.
 core_sample_h1:
-        move.l  0x58+4(%sp),%d1         | the slot
+        move.l  core_skip_line,%d1      | the mutes, and the skip wanted
+        or.l    core_skip_line+4,%d1
+        or.l    core_skip_line+8,%d1
+        bne.s   1f
+        move.l  0x24(%a3),%d0           | stock's two instructions
+        lea     (%a0,%d0.l*2),%a0
+        rts
+1:      move.l  0x58+4(%sp),%d1         | the slot
         lea     core_sample_mute,%a1
         tst.b   (%a1,%d1.l)
         bne.w   7f                      | muted, whatever the skip setting
@@ -132,8 +148,7 @@ core_sample_h1:
         addq.l  #4,%sp
         jmp     AFTER_RESAMPLE
 
-9:      clr.b   core_sample_skip_now
-        move.l  0x24(%a3),%d0
+9:      move.l  0x24(%a3),%d0
         lea     (%a0,%d0.l*2),%a0
         rts
 
@@ -148,7 +163,8 @@ core_sample_h2:
 | skipped: the gain word as 0x4011ce5e..0x4011ceb8 writes it for a slot not
 | playing (+0x28 0, so no trig mask): level^2 x 2, or while the slot fades
 | (+0x29) without loop, the last gain asr 2
-1:      addq.l  #4,%sp
+1:      clr.b   core_sample_skip_now    | used: h1 sets it only when it skips
+        addq.l  #4,%sp
         move.l  0x58(%sp),%d0           | the slot
         lea     OWNERS,%a0
         mvz.b   (%a0,%d0.l),%d1
@@ -187,15 +203,31 @@ core_sample_h2:
         jmp     NEXT_SLOT
 
         .bss
+| core_skip_line (0.34): every byte the voice and sample sites test first, in
+| one line, so that with nothing wanted each site reads it and nothing else;
+| the pad bytes stay 0
+        .balign 16
+        .globl  core_skip_line, core_sample_mute, core_sample_skip_want
+        .globl  core_voice_skip_want, core_voice_due, core_voice_dirty
+core_skip_line:
+core_sample_mute:
+        .space  8
+core_sample_skip_want:
+        .space  1
+        .space  3
+core_voice_skip_want:                   | idle.s tests this long
+        .space  1
+core_voice_due:                         | idle.c: slots skipped since their last SYN trig
+        .space  1
+core_voice_dirty:                       | idle.s: core_voice_state may be nonzero
+        .space  1
+        .space  1
+
         .balign 4
-        .globl  core_sample_skip_want, core_sample_skips, core_sample_mute, core_sample_mutes
+        .globl  core_sample_skips, core_sample_mutes
 core_sample_skips:
         .space  4
 core_sample_mutes:
         .space  4
-core_sample_mute:
-        .space  8
 core_sample_skip_now:
-        .space  1
-core_sample_skip_want:
         .space  1
