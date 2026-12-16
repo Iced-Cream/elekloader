@@ -386,12 +386,24 @@ void smpl_wake(void)
  * track cache the render reads */
 static void enow_bump(void);
 static const uint8_t *ui_ctrl;          /* the view controller, from ev_tick (smpl_key) */
+#define LIST_AFTER_TICKS 15             /* about 0.5 s for stock's page change */
+static int list_after;                  /* TRK + SMPL off the SMPL page: ticks left to open the list */
+static int smpl_page_shown(void);
+static void list_open(void);
 
 void smpl_tick(void *ctrl)
 {
     const unsigned char *kit;
     int t;
     ui_ctrl = (const uint8_t *)ctrl;
+    if (list_after && n_machines > 0) {
+        if (smpl_page_shown()) {
+            list_after = 0;
+            list_open();
+        } else {
+            list_after--;
+        }
+    }
     if (n_machines < 0) {
         build();
     }
@@ -1530,10 +1542,12 @@ static void list_open(void)
     SP_RELEASE(&sp[1]);
 }
 
-/* ev_key: SMPL while TRK is held opens the list, only while the SMPL page
- * is the page shown; on any other page the press is stock's. The SMPL
- * key's events are taken until it is let go, so stock's SMPL page doesn't
- * open under it */
+/* ev_key: SMPL while TRK is held opens the list. On the SMPL page it opens
+ * at once; on any other page the press is stock's, which shows the SMPL
+ * page, and the list opens over it at the next UI tick that finds the page
+ * shown (as FUNC + SRC shows the SRC page and then its machine list). On
+ * the SMPL page the SMPL key's events are taken until it is let go, so
+ * stock's SMPL page doesn't open under it */
 int smpl_key(void *brain, void *ev)
 {
     const uint8_t *e = (const uint8_t *)ev;
@@ -1554,10 +1568,12 @@ int smpl_key(void *brain, void *ev)
     }
     if (trk_down && (flags & KEY_PRESS) && !(flags & (KEY_REPEAT | KEY_RELEASE))) {
         unsigned char *s = core_current_sound_item();
-        if (!smpl_page_shown())
-            return 0;                               /* another page: stock's TRK + SMPL */
         if (n_machines <= 0 || !s || bound((signed char)s[SOUND_MACHINE], SMPL_REQUIRED))
             return 0;                               /* nothing to choose: stock's SMPL */
+        if (!smpl_page_shown()) {
+            list_after = LIST_AFTER_TICKS;          /* stock's TRK + SMPL opens the page first */
+            return 0;
+        }
         smpl_taken = 1;
         list_open();
         return 1;
