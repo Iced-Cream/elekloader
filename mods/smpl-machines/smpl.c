@@ -388,6 +388,7 @@ static void enow_bump(void);
 static const uint8_t *ui_ctrl;          /* the view controller, from ev_tick (smpl_key) */
 #define LIST_AFTER_TICKS 15             /* about 0.5 s for stock's page change */
 static int list_after;                  /* TRK + SMPL off the SMPL page: ticks left to open the list */
+static int trk_down;
 static int smpl_page_shown(void);
 static void list_open(void);
 
@@ -400,8 +401,8 @@ void smpl_tick(void *ctrl)
         if (smpl_page_shown()) {
             list_after = 0;
             list_open();
-        } else {
-            list_after--;
+        } else if (!trk_down) {
+            list_after--;               /* stock may change the page on TRK's release */
         }
     }
     if (n_machines < 0) {
@@ -1302,7 +1303,7 @@ static void *list_view;
 static int16_t list_words[8];           /* knobs A..H as the list opened */
 static unsigned list_c;                  /* knob C's own value as the list opened */
 static uint32_t list_ctrl;              /* a weak hold on the open list */
-static int trk_down, smpl_taken;
+static int smpl_taken;
 static char list_text[16];
 
 /* ---- the list's rows: ids, art -----------------------------------------
