@@ -389,6 +389,8 @@ static const uint8_t *ui_ctrl;          /* the view controller, from ev_tick (sm
 #define LIST_AFTER_TICKS 15             /* about 0.5 s for stock's page change */
 static int list_after;                  /* TRK + SMPL off the SMPL page: ticks left to open the list */
 static int trk_down;
+#define LIST_SETTLE_TICKS 4             /* ticks the page is shown before the list opens */
+static int list_settle;
 static int smpl_page_shown(void);
 static void list_open(void);
 
@@ -398,8 +400,8 @@ void smpl_tick(void *ctrl)
     int t;
     ui_ctrl = (const uint8_t *)ctrl;
     if (list_after && n_machines > 0) {
-        if (smpl_page_shown()) {
-            list_after = 0;
+        if (smpl_page_shown() && ++list_settle >= LIST_SETTLE_TICKS) {
+            list_after = 0;             /* opened at once, stock's page change closes it again */
             list_open();
         } else if (!trk_down) {
             list_after--;               /* stock may change the page on TRK's release */
@@ -1573,6 +1575,7 @@ int smpl_key(void *brain, void *ev)
             return 0;                               /* nothing to choose: stock's SMPL */
         if (!smpl_page_shown()) {
             list_after = LIST_AFTER_TICKS;          /* stock's TRK + SMPL opens the page first */
+            list_settle = 0;
             return 0;
         }
         smpl_taken = 1;
