@@ -1,6 +1,6 @@
 # Machine slots on the +Drive
 
-A loader whose descriptor has `F_MACHINES` (drive-loader-ar2 0.21) gives
+A loader whose descriptor has `F_MACHINES` (drive-loader-ar2 0.22) gives
 +Drive mods hidden machine slots by count (docs/ADAPTING.md, "Machine slots
 and page ids"), so a mod's `"machine_knobs"` and its `__machines`
 relocations load from the +Drive unchanged, and its `core_machines` entries

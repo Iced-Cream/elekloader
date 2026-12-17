@@ -76,11 +76,11 @@ mod's index of it, u8 the pool name's length, u8 the mod id's length, u16 0, the
 Not part of the layout ID. A flag set in format 1 or 2, or any other bit, reads as none; so does a file
 with bit 0 to a loader before those versions (it reads the section as bytes past the end).
 
-Flags bit 1 (drive-loader-ar2 0.21; set only when the +Drive mods hold or keep freed machine slots, in
+Flags bit 1 (drive-loader-ar2 0.22; set only when the +Drive mods hold or keep freed machine slots, in
 format 4 or later) adds, after the pool ids (or the knob runs, without bit 0): u16 machines, u16 freed
 machines, then each machine (by slot) and each freed one (the latest 64): u8 slot, u8 the mod's index
 of it, u8 the knobs it asked for, u8 the mod id's length, the mod id, zeros to 4. Not part of the layout
-ID. A loader before 0.21, and the A4's, read a file with bit 1 as none.
+ID. A loader before 0.22, and the A4's, read a file with bit 1 as none.
 
 ## The descriptor's bytes
 
