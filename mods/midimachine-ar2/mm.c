@@ -15,13 +15,16 @@
  * CCs (0.2): SRC A..H are 8 CC values and SMPL A..H the CC number each
  * SRC knob sends (0..127, defaults 16..23, as a Digitone's destination
  * select). At ev_seq_tick, one MIDI-machine track a tick, each knob's value
- * (core_track_words, after the p-locks) and its CC number (smpl_engine_word,
- * the SMPL machine's word, p-locks included) are compared with what was
+ * (core_track_words, after the p-locks) and its CC number (the SMPL knob,
+ * p-locks included) are compared with what was
  * last sent: a new value, or a new number, sends the value on that number.
  * At most CC_PER_TICK go out a tick, so a scene change of 8 values takes 4
- * ticks. The numbers are the SMPL machine's knob words (knob C its own value
- * through smpl-knob-c, not SMP's sample slot), stored with the sound. No
- * per-block work.
+ * ticks. The numbers are the SMPL machine's knobs, stored with the sound:
+ * A, B, D..H the track's SMPL words (core_track_words 17..24, after the
+ * p-locks, unsmoothed), C smpl-knob-c's field (its p-lock, else the sound's
+ * value), so turning C never moves SMP's sample slot. Not smpl_engine_word:
+ * it can give stock's smoothed words (in the emulator, right after the
+ * machine was chosen, the numbers ramped through 20..57). No per-block work.
  */
 #include <stdint.h>
 #include "analog-rytm-mk2/machines.h"
@@ -29,9 +32,11 @@
 #include "analog-rytm-mk2/store.h"
 #include "analog-rytm-mk2/seq.h"
 #include "analog-rytm-mk2/voice.h"
+#include "analog-rytm-mk2/lock.h"
 
 STORE_FIELD(mm_out);
 SMPL_MACHINES;
+extern const struct smpl_knob_c smpl_knob_c;   /* smpl-knob-c's: knob C's field */
 
 #define SLOT 46
 #define TRACKS 12
@@ -73,14 +78,17 @@ const struct core_machine mm_machine = {
     mm_looks,
 };
 
-/* SMPL A..H: the CC number SRC A..H sends, 0..127, defaults 16..23 */
-#define K(l, n, d) {l, n, 0, 0, 127 << 8, (d) << 8, 0}
+/* SMPL A..H: the CC number SRC A..H sends, 0..127, defaults 16..23, each a
+ * plain dial (BR's, 42) that turns as BR does (TUN, FIN and LEV's records
+ * draw and turn otherwise) */
+#define K(l, n, d) {l, n, 42, 0, 127 << 8, (d) << 8, 0}
+static const uint16_t mm_turn[8] = {42, 42, 42, 42, 42, 42, 42, 42};
 const struct smpl_machine mm_smpl = {
     SMPL_MACHINE(0), "MIDI CC NUMBERS", "MIDI", 0xff, SMPL_REQUIRED, SMPL_OWN_C, SLOT, 0,
     {K("#A", "CC A NUMBER", 16), K("#B", "CC B NUMBER", 17), K("#C", "CC C NUMBER", 18),
      K("#D", "CC D NUMBER", 19), K("#E", "CC E NUMBER", 20), K("#F", "CC F NUMBER", 21),
      K("#G", "CC G NUMBER", 22), K("#H", "CC H NUMBER", 23)},
-    0, 0, 0, 0xff, 0,                         /* unsmoothed: the value as locked, no ramp of CCs */
+    0, 0, mm_turn, 0xff, 0,                   /* unsmoothed: the value as locked, no ramp of CCs */
 };
 
 static uint16_t mask;
@@ -94,10 +102,23 @@ static int value_of(const volatile uint16_t *w, int k)
     return w[k == 7 ? 9 : 10 + k] >> 8 & 127;
 }
 
-/* knob k's CC number: SMPL knob k's word */
-static int number_of(int t, int k)
+/* knob k's CC number: SMPL knob k (sound index 17 + k; C smpl-knob-c's
+ * field), or -1 */
+static int number_of(int t, const volatile uint16_t *w, int k)
 {
-    return (int)(uint16_t)smpl_engine_word(t, k) >> 8 & 127;
+    if (k == 2) {
+        unsigned f = smpl_knob_c.field;
+        const void *snd;
+        int v;
+        if (!f)
+            return -1;
+        v = core_lock_value(t, f);
+        if (v >= 0)
+            return v & 127;
+        snd = core_track_sound(t);
+        return snd ? (int)(core_store_get(f, (void *)snd, 0) & 127u) : -1;
+    }
+    return w[17 + k] >> 8 & 127;
 }
 
 void mm_tick(void *ctrl)
@@ -154,8 +175,8 @@ void mm_seq_tick(void)
     if (ch < 0 || !w)
         return;
     for (k = 0; k < KNOBS && sent < CC_PER_TICK; k++) {
-        int v = value_of(w, k), n = number_of(t, k);
-        if (last[t][k] == (0x80 | v) && lastn[t][k] == n)
+        int v = value_of(w, k), n = number_of(t, w, k);
+        if (n < 0 || (last[t][k] == (0x80 | v) && lastn[t][k] == n))
             continue;
         msg[0] = (unsigned char)(0xb0 | ch);
         msg[1] = (unsigned char)n;
