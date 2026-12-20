@@ -18,7 +18,7 @@
  * (core_track_words, after the p-locks) and its CC number (the SMPL knob,
  * p-locks included) are compared with what was
  * last sent: a new value sends at once, a new number once it has held for
- * SETTLE ticks (a select turned across numbers sends on the last only).
+ * SETTLE audio blocks (about 0.2 s) (a select turned across numbers sends on the last only).
  * At most CC_PER_TICK go out a tick, so a scene change of 8 values takes 4
  * ticks. The numbers are the SMPL machine's knobs, stored with the sound:
  * A, B, D..H the track's SMPL words (core_track_words 17..24, after the
@@ -34,6 +34,7 @@
 #include "analog-rytm-mk2/seq.h"
 #include "analog-rytm-mk2/voice.h"
 #include "analog-rytm-mk2/lock.h"
+#include "analog-rytm-mk2/load.h"
 
 STORE_FIELD(mm_out);
 SMPL_MACHINES;
@@ -95,14 +96,13 @@ const struct smpl_machine mm_smpl = {
 static uint16_t mask;
 static uint8_t last[TRACKS][KNOBS];             /* 0x80 | value sent; 0: not sent yet */
 static uint8_t lastn[TRACKS][KNOBS];            /* the CC number it went on */
-/* A new number waits SETTLE clock ticks (about 0.2 s at 120 BPM) unchanged
- * before the value goes out on it, so a turn of a select across numbers
- * sends on the one it stops at, not on each it passes (120..127 are the
- * channel mode messages) */
-#define SETTLE 10
+/* A new number waits SETTLE audio blocks (about 0.2 s; a block is about
+ * 0.66 ms, core_block) unchanged before the value goes out on it, so a turn
+ * of a select across numbers sends on the one it stops at, not on each it
+ * passes (120..127 are the channel mode messages) */
+#define SETTLE 300
 static uint8_t seen[TRACKS][KNOBS];             /* 0x80 | the number last read; 0: none */
-static uint16_t seen_at[TRACKS][KNOBS];         /* the tick it was first read */
-static uint16_t now;
+static uint32_t seen_at[TRACKS][KNOBS];         /* the block it was first read */
 static int rr;
 
 /* knob k's value: SRC A..G are sound indices 10..16, H is 9 (LEV) */
@@ -169,13 +169,13 @@ void mm_tick(void *ctrl)
 void mm_seq_tick(void)
 {
     int t, k, sent = 0, ch;
+    uint32_t now = core_block;
     const volatile uint16_t *w;
     const void *snd;
     unsigned char msg[3];
     if (!mask)
         return;
     mm_stats.ticks++;
-    now++;
     for (t = rr; t < rr + TRACKS; t++)
         if (mask >> (t % TRACKS) & 1u)
             break;
@@ -200,7 +200,7 @@ void mm_seq_tick(void)
             seen_at[t][k] = now;
         }
         if (lastn[t][k] != n || !last[t][k]) {
-            if ((uint16_t)(now - seen_at[t][k]) < SETTLE)
+            if (now - seen_at[t][k] < SETTLE)
                 continue;                       /* a new number: not settled yet */
         } else if (last[t][k] == (0x80 | v))
             continue;
