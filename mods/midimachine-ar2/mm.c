@@ -23,7 +23,7 @@
  * ticks. The numbers are the SMPL machine's knobs, stored with the sound:
  * A, B, D..H the track's SMPL words (core_track_words 17..24, after the
  * p-locks, unsmoothed), C smpl-knob-c's field (its p-lock, else the sound's
- * value), so turning C never moves SMP's sample slot. Not smpl_engine_word:
+ * value as ev_tick read it), so turning C never moves SMP's sample slot. Not smpl_engine_word:
  * it can give stock's smoothed words (in the emulator, right after the
  * machine was chosen, the numbers ramped through 20..57). No per-block work.
  */
@@ -103,6 +103,11 @@ static uint8_t lastn[TRACKS][KNOBS];            /* the CC number it went on */
 #define SETTLE 300
 static uint8_t seen[TRACKS][KNOBS];             /* 0x80 | the number last read; 0: none */
 static uint32_t seen_at[TRACKS][KNOBS];         /* the block it was first read */
+/* from the sound at ev_tick (UI task), so the clock's tick reads no store:
+ * whether the sound runs this machine (PLAYING, the audio side's, trails
+ * it: a list preview, a change away), and knob C's stored number */
+static uint8_t snd_ok[TRACKS];
+static uint8_t c_base[TRACKS];                  /* 0x80 | number; 0: none */
 static int rr;
 
 /* knob k's value: SRC A..G are sound indices 10..16, H is 9 (LEV) */
@@ -117,15 +122,13 @@ static int number_of(int t, const volatile uint16_t *w, int k)
 {
     if (k == 2) {
         unsigned f = smpl_knob_c.field;
-        const void *snd;
         int v;
         if (!f)
             return -1;
         v = core_lock_value(t, f);
         if (v >= 0)
             return v & 127;
-        snd = core_track_sound(t);
-        return snd ? (int)(core_store_get(f, (void *)snd, 0) & 127u) : -1;
+        return c_base[t] ? c_base[t] & 127 : -1;
     }
     return w[17 + k] >> 8 & 127;
 }
@@ -153,7 +156,10 @@ void mm_tick(void *ctrl)
         if (m & bit) {
             void *snd = core_track_sound(t);
             unsigned o = snd ? core_store_get(STORE(mm_out), snd, 0) : 0;
+            unsigned f = smpl_knob_c.field;
             midi_route[t] = (uint8_t)o;
+            snd_ok[t] = snd && smpl_sound_machine(snd) == &mm_smpl;
+            c_base[t] = snd && f ? (uint8_t)(0x80 | (core_store_get(f, snd, 0) & 127u)) : 0;
         }
     }
     mask = m;
@@ -171,7 +177,6 @@ void mm_seq_tick(void)
     int t, k, sent = 0, ch;
     uint32_t now = core_block;
     const volatile uint16_t *w;
-    const void *snd;
     unsigned char msg[3];
     if (!mask)
         return;
@@ -185,11 +190,9 @@ void mm_seq_tick(void)
     w = core_track_words(t);
     if (ch < 0 || !w)
         return;
-    /* the audio side's machine (PLAYING) trails the sound's: while the sound
-     * already runs another machine (a list preview, a change away), its
-     * SMPL words hold that machine's defaults, not CC numbers */
-    snd = core_track_sound(t);
-    if (!snd || smpl_sound_machine(snd) != &mm_smpl)
+    /* while the sound already runs another machine, its SMPL words hold
+     * that machine's defaults, not CC numbers */
+    if (!snd_ok[t])
         return;
     for (k = 0; k < KNOBS && sent < CC_PER_TICK; k++) {
         int v = value_of(w, k), n = number_of(t, w, k);
