@@ -1,0 +1,729 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* midi-ar2 (phase 1): chords, absolute pitch, glide and legato over MIDI on
+ * the Analog Rytm MKII, on core-ar2 0.38 (poly-seq design.md, sections 4, 6.1
+ * and 12d).
+ *
+ * Step fields: midi_ca (root 7 bits, offsets 1..3, 7 bits each, signed),
+ * midi_cb (offsets 4..7) and midi_fl (LEGATO, GLIDE, ARP RESTART, PITCH SET).
+ * The 56-bit chord is two 28-bit fields because core_store_get_at reads 32
+ * bits at most; the bits and the track record's size are the design's.
+ *
+ * Note path:
+ *   - a sound track with TRK SEND MIDI: stock queues its note at the trig
+ *     (std_seq_midi, audio interrupt). Where the step has chord data, this
+ *     drops stock's note and sends the chord itself on the track's channel
+ *     and to OUTPUT TO, with its own offs (T-OFF: stock's offs never pass
+ *     the event, so stock's whole note goes);
+ *   - a MIDI-machine track (midi_mm, set by midimachine-ar2): at ev_seq_step
+ *     the next step's notes are queued for the tick they play (micro timing
+ *     and swing through core_step_delay), then sent from ev_seq_tick.
+ * Offs: a pool of notes with the tick each ends (the step's LEN through
+ * stock's length table at 0x401f88d0; index 127, INF, ends at the track's
+ * next trig or at STOP). ev_seq_tick returns at once while no note is due.
+ *
+ * CPU: every interrupt handler starts with one AND against midi_active (the
+ * tracks that need it, kept at ev_tick); nothing runs per audio block.
+ */
+#include <stdint.h>
+#include "analog-rytm-mk2/store.h"
+#include "analog-rytm-mk2/seq.h"
+#include "analog-rytm-mk2/moments.h"
+
+STORE_FIELD(midi_ca);
+STORE_FIELD(midi_cb);
+STORE_FIELD(midi_fl);
+
+#define FL_LEGATO 1u
+#define FL_GLIDE 2u
+#define FL_RESTART 4u
+#define FL_PITCH 8u
+
+/* ---- stock, OS 1.74 (Ghidra: trig fire 0x4009aa28, note queue 0x40120054) ---- */
+#define PATTERNS 0x407dd8e3u                    /* pattern p's object: + 0x14f00 * p */
+#define PATTERN_SIZE 0x14f00u
+#define TRACK_REC 0x395u                        /* track t's record: + TRACK_REC * t */
+#define TR_NOTE 0x80u                           /* + step: note (MIDI note + 24), -1 the default */
+#define TR_VEL 0xc0u                            /* + step: velocity, -1 the default */
+#define TR_LEN 0x100u                           /* + step: length index 0..127, -1 the default */
+#define TR_DEF_NOTE 0x2c0u
+#define TR_DEF_VEL 0x2c1u
+#define TR_DEF_LEN 0x2c2u
+#define TR_REMAP_N 0x354u
+#define TR_REMAP 0x355u
+#define TR_LENGTH 0x2c5u
+#define TR_SENDMIDI 0x2c8u                      /* nonzero: TRK SEND MIDI */
+#define TR_EUCLID 0x2cau
+#define TR_EUCLID_MAP 0x2d1u
+#define PAT_SCALE 0x14eb9u
+#define TRIG_ACCENT 0x0008u                     /* the step's trig word */
+#define LEN_TABLE ((const volatile uint32_t *)0x401f88d0)  /* index -> length; 1 step = 2,700,000 */
+#define LEN_STEP 2700000u
+#define LEN_INF 127
+#define TRACK_CH ((const volatile uint8_t *)0x4191b074)     /* track's MIDI channel, 16+: none */
+#define NOTES_OFF (*(const volatile int32_t *)0x4190b060)   /* stock drops every note while set */
+#define ACCENT_WORD(t) (*(const volatile uint16_t *)(0x8000f7f6u + 0x54u * (unsigned)(t)))
+
+#define TRACKS 12
+#define POOL 96
+#define NOTES 8
+#define NONE 0xffffffffu
+
+/* ---- shared with midimachine-ar2 ---- */
+/* bit t: track t runs the MIDI machine (midimachine-ar2 writes it at ev_tick) */
+volatile uint16_t midi_mm;
+/* track t's output on a MIDI-machine track: bits 0..3 channel, bit 4 the
+ * channel override on (else the track's stock channel), bits 5..6 ports
+ * (1 DIN, 2 USB, 3 both; 0 OUTPUT TO) */
+volatile uint8_t midi_route[TRACKS];
+
+/* readback for checks (emulator memory read) */
+struct midi_stats {
+    uint32_t magic;                             /* "MID1" */
+    uint32_t chords, notes_on, notes_off, dropped, refused, mm_trigs, seq_midi, busy;
+    uint32_t last_on[4];                        /* the last chord's first 4 note-ons: ch << 16 | note << 8 | vel */
+    uint16_t active, sendmidi, chordy, mm;
+};
+volatile struct midi_stats midi_stats;
+
+/* tracks the interrupt handlers act on: MIDI-machine tracks, and SEND MIDI
+ * tracks whose playing pattern holds chord data */
+static volatile uint16_t active, chordy, sendmidi;
+static volatile uint8_t out_ports = 3;          /* OUTPUT TO, read at ev_tick */
+
+struct note {
+    uint32_t due;                               /* the tick it starts (PEND) or ends (ON); NONE: INF */
+    uint8_t state, track, ch, note, vel, port;
+};
+#define FREE 0
+#define ON 2
+static struct note pool[POOL];
+static volatile uint32_t now;                   /* ev_seq_tick's count */
+static volatile uint32_t next_due = NONE;
+static uint16_t glide_mask;                     /* bit t: CC 65 on sent for track t */
+
+static unsigned short irq_mask(void)
+{
+    unsigned short sr;
+    __asm__ volatile("move.w %%sr,%0\n\tmove.w #0x2700,%%sr" : "=d"(sr) : : "memory");
+    return sr;
+}
+
+static void irq_restore(unsigned short sr)
+{
+    __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory");
+}
+
+static volatile unsigned char *track_rec(int p, int t)
+{
+    return (volatile unsigned char *)(PATTERNS + PATTERN_SIZE * (unsigned)p + TRACK_REC * (unsigned)t);
+}
+
+static void *pattern_item(int p)
+{
+    return (void *)(PATTERNS + PATTERN_SIZE * (unsigned)p);
+}
+
+/* the step whose data the trig plays, as trig fire reads it */
+static int data_step(int p, int t, int step)
+{
+    volatile unsigned char *o = (volatile unsigned char *)(PATTERNS + PATTERN_SIZE * (unsigned)p);
+    volatile unsigned char *r = track_rec(p, t);
+    int n = (signed char)r[TR_REMAP_N], len;
+    if (n > 0) {
+        step = (signed char)r[TR_REMAP + (unsigned)(step % n)];
+        len = (signed char)r[TR_LENGTH];
+        if (o[PAT_SCALE] == 1 && len > 1)
+            step %= len;
+    }
+    if (r[TR_EUCLID] == 1)
+        step = (signed char)r[TR_EUCLID_MAP + (unsigned)(step & 63)];
+    return step;
+}
+
+/* ---- the sender: one call per port per message group ---- */
+
+static int send(unsigned port, const unsigned char *usb, int ulen, const unsigned char *din, int dlen)
+{
+    int ok = 1;
+    if (port & 2u)
+        ok &= core_midi_try_send(ulen, usb);
+    if ((port & 1u) && dlen)
+        ok &= core_midi_din_try_send(dlen, din);
+    if (!ok)
+        midi_stats.refused++;
+    return ok;
+}
+
+/* exported: one message to a track's ports (midimachine-ar2's CCs); 1 sent */
+int midi_send_msg(int track, int len, const unsigned char *msg);
+
+static unsigned ports_of(int t)
+{
+    unsigned r = (unsigned)t < TRACKS ? midi_route[t] >> 5 & 3u : 0;
+    return r ? r : out_ports;
+}
+
+int midi_channel(int t)
+{
+    unsigned r = midi_route[t];
+    if ((midi_mm >> t & 1u) && (r & 0x10u))
+        return (int)(r & 15u);
+    return TRACK_CH[t] < 16 ? TRACK_CH[t] : -1;
+}
+
+int midi_send_msg(int track, int len, const unsigned char *msg)
+{
+    if ((unsigned)track >= TRACKS || len < 1)
+        return 0;
+    return send(ports_of(track), msg, len, msg, len);
+}
+
+/* note-ons (or offs as note-on velocity 0) on one channel: USB as whole
+ * 3-byte messages, DIN with running status */
+static void send_notes(unsigned port, int ch, const uint8_t *notes, const uint8_t *vels, int n)
+{
+    unsigned char u[3 * NOTES], d[1 + 2 * NOTES];
+    int i, ul = 0, dl = 0;
+    if (n <= 0 || ch < 0)
+        return;
+    d[dl++] = (unsigned char)(0x90 | ch);
+    for (i = 0; i < n; i++) {
+        u[ul++] = (unsigned char)(0x90 | ch);
+        u[ul++] = notes[i];
+        u[ul++] = vels[i];
+        d[dl++] = notes[i];
+        d[dl++] = vels[i];
+    }
+    send(port, u, ul, d, dl);
+}
+
+static void send_cc(unsigned port, int ch, int cc, int v)
+{
+    unsigned char m[3];
+    m[0] = (unsigned char)(0xb0 | ch);
+    m[1] = (unsigned char)cc;
+    m[2] = (unsigned char)v;
+    send(port, m, 3, m, 3);
+}
+
+/* ---- the pool (callers mask interrupts) ---- */
+
+/* a MIDI-machine track's chord made at ev_seq_step, waiting for its tick */
+struct pend {
+    uint32_t due, len;
+    uint8_t used, n, vel, ch, port, fl;
+    uint8_t notes[NOTES];
+};
+#define PENDS 2
+static struct pend pend[TRACKS][PENDS];
+
+static void recompute_due(void)
+{
+    uint32_t d = NONE;
+    int i, j;
+    for (i = 0; i < POOL; i++)
+        if (pool[i].state == ON && pool[i].due < d)
+            d = pool[i].due;
+    for (i = 0; i < TRACKS; i++)
+        for (j = 0; j < PENDS; j++)
+            if (pend[i][j].used && pend[i][j].due < d)
+                d = pend[i][j].due;
+    next_due = d;
+}
+
+/* ends the track's notes now: all of them (which -1), or those on one note */
+static void end_track(int t, int which)
+{
+    uint8_t notes[NOTES], zero[NOTES] = {0};
+    int i, n = 0, ch = -1;
+    unsigned port = 0;
+    for (i = 0; i < POOL; i++) {
+        struct note *x = &pool[i];
+        if (x->state != ON || x->track != t || (which >= 0 && x->note != which))
+            continue;
+        if (n == NOTES || (ch >= 0 && (x->ch != ch || x->port != port))) {
+            send_notes(port, ch, notes, zero, n);
+            midi_stats.notes_off += (uint32_t)n;
+            n = 0;
+        }
+        ch = x->ch;
+        port = x->port;
+        notes[n++] = x->note;
+        x->state = FREE;
+    }
+    if (n) {
+        send_notes(port, ch, notes, zero, n);
+        midi_stats.notes_off += (uint32_t)n;
+    }
+}
+
+static struct note *take_slot(void)
+{
+    int i;
+    for (i = 0; i < POOL; i++)
+        if (pool[i].state == FREE)
+            return &pool[i];
+    midi_stats.dropped++;
+    return 0;
+}
+
+/* ---- a step's chord ---- */
+
+static int sign7(unsigned v)
+{
+    return (int)(v & 0x40u ? v | ~0x7fu : v);
+}
+
+/* the step's notes into out[] (MIDI notes), from its chord data or stock's
+ * note alone; returns the count, flags into *fl. stock_note: the MIDI note
+ * stock plays (its NOT around the base note) */
+static int chord_notes(int p, int t, int s, int stock_note, uint8_t *out, unsigned *fl, int *has)
+{
+    void *item = pattern_item(p);
+    unsigned a = core_store_get_at(STORE(midi_ca), item, t, (unsigned)s);
+    unsigned b = core_store_get_at(STORE(midi_cb), item, t, (unsigned)s);
+    unsigned f = core_store_get_at(STORE(midi_fl), item, t, (unsigned)s);
+    int root, n = 0, k, v, i;
+    unsigned off[7];
+    *fl = f;
+    *has = (a | b | f) != 0;
+    root = (f & FL_PITCH) ? (int)(a >> 21 & 127u) : stock_note;
+    if (root < 0 || root > 127)
+        return 0;
+    out[n++] = (uint8_t)root;
+    off[0] = a >> 14 & 127u;
+    off[1] = a >> 7 & 127u;
+    off[2] = a & 127u;
+    off[3] = b >> 21 & 127u;
+    off[4] = b >> 14 & 127u;
+    off[5] = b >> 7 & 127u;
+    off[6] = b & 127u;
+    for (k = 0; k < 7; k++) {
+        if (!off[k])
+            continue;
+        v = root + sign7(off[k]);
+        if (v < 0 || v > 127)
+            continue;
+        for (i = 0; i < n && out[i] != v; i++)
+            ;
+        if (i == n)
+            out[n++] = (uint8_t)v;
+    }
+    return n;
+}
+
+static int stock_midi_note(volatile unsigned char *r, int ds)
+{
+    int note = (signed char)r[TR_NOTE + (unsigned)ds];
+    if (note == -1)
+        note = (signed char)r[TR_DEF_NOTE];
+    note -= 24;                                 /* as the note queue does (0x40120074) */
+    return note < 0 ? 0 : note > 127 ? 127 : note;
+}
+
+static int with_accent(int t, volatile unsigned char *r, int ds, int vel)
+{
+    unsigned w = (unsigned)r[2 * (unsigned)ds] << 8 | r[2 * (unsigned)ds + 1];
+    if (w & TRIG_ACCENT)
+        vel += ACCENT_WORD(t) >> 8;
+    return vel > 127 ? 127 : vel < 1 ? 1 : vel;
+}
+
+static int step_vel(volatile unsigned char *r, int ds)
+{
+    int v = (signed char)r[TR_VEL + (unsigned)ds];
+    return v == -1 ? (signed char)r[TR_DEF_VEL] : v;
+}
+
+/* the note's length in ticks at tps ticks a step; NONE for INF */
+static uint32_t length_ticks(volatile unsigned char *r, int ds, int tps)
+{
+    int i = (signed char)r[TR_LEN + (unsigned)ds];
+    uint32_t u, t;
+    if (i == -1)
+        i = (signed char)r[TR_DEF_LEN];
+    if (i < 0 || i >= LEN_INF)
+        return NONE;
+    u = LEN_TABLE[i];
+    t = (u / (LEN_STEP / 240u) * (unsigned)tps + 120u) / 240u;   /* 32-bit: u / 11,250 stays under 30,721 */
+    return t ? t : 1;
+}
+
+static const uint8_t tps_of_speed[7] = {12, 16, 24, 32, 48, 96, 192};
+
+static int tps_of(int t)
+{
+    int s = core_track_speed(t);
+    return (unsigned)s < 7 ? tps_of_speed[s] : 24;
+}
+
+/* plays a chord on track t now (at), with glide and legato */
+static void play(int t, int ch, unsigned port, const uint8_t *notes, int n, int vel, uint32_t len,
+                 unsigned fl, uint32_t at)
+{
+    uint8_t vels[NOTES];
+    int i, overlap = (fl & (FL_GLIDE | FL_LEGATO)) != 0;
+    if (fl & FL_GLIDE) {
+        if (!(glide_mask >> t & 1u))
+            send_cc(port, ch, 65, 127);
+        glide_mask |= (uint16_t)(1u << t);
+    } else if (glide_mask >> t & 1u) {
+        send_cc(port, ch, 65, 0);
+        glide_mask &= (uint16_t)~(1u << t);
+    }
+    for (i = 0; i < n; i++) {
+        vels[i] = (uint8_t)vel;
+        if (!overlap)
+            end_track(t, notes[i]);             /* a note still on: its off first, as stock does */
+    }
+    /* INF notes end at the track's next trig */
+    for (i = 0; i < POOL; i++)
+        if (!overlap && pool[i].state == ON && pool[i].track == t && pool[i].due == NONE)
+            end_track(t, pool[i].note);
+    send_notes(port, ch, notes, vels, n);
+    if (overlap)                                /* the previous notes end after the new ones start */
+        for (i = 0; i < POOL; i++)
+            if (pool[i].state == ON && pool[i].track == t) {
+                int j, keep = 0;
+                for (j = 0; j < n; j++)
+                    keep |= pool[i].note == notes[j];
+                if (!keep)
+                    end_track(t, pool[i].note);
+            }
+    midi_stats.chords++;
+    midi_stats.notes_on += (uint32_t)n;
+    for (i = 0; i < 4; i++)
+        midi_stats.last_on[i] = i < n ? (uint32_t)ch << 16 | (uint32_t)notes[i] << 8 | (uint32_t)vel : 0;
+    for (i = 0; i < n; i++) {
+        struct note *x;
+        int j;
+        for (j = 0; j < POOL; j++)              /* a kept (legato) note takes the new length */
+            if (pool[j].state == ON && pool[j].track == t && pool[j].note == notes[i])
+                pool[j].state = FREE;
+        x = take_slot();
+        if (!x)
+            break;
+        x->state = ON;
+        x->track = (uint8_t)t;
+        x->ch = (uint8_t)ch;
+        x->note = notes[i];
+        x->vel = (uint8_t)vel;
+        x->port = (uint8_t)port;
+        x->due = len == NONE ? NONE : at + len;
+    }
+    recompute_due();
+}
+
+/* ---- std_seq_midi: stock queues a sound track's note (audio interrupt) ---- */
+
+int midi_seq_midi(const uint8_t *msg, unsigned len, unsigned buffer)
+{
+    unsigned ch, m;
+    int t, found = -1;
+    (void)buffer;
+    if (!(active & sendmidi) || len < 3)
+        return 0;
+    midi_stats.seq_midi++;
+    ch = msg[0] & 15u;
+    m = active & sendmidi;
+    for (t = 0; t < TRACKS; t++) {
+        struct core_trig_step ts;
+        volatile unsigned char *r;
+        int ds;
+        if (!(m >> t & 1u) || TRACK_CH[t] != ch || !core_trig_step(t, &ts))
+            continue;
+        r = track_rec(ts.pattern, t);
+        if (!r[TR_SENDMIDI])
+            continue;
+        ds = data_step(ts.pattern, t, ts.step);
+        if (ds < 0 || stock_midi_note(r, ds) != msg[1])
+            continue;
+        if (found >= 0)
+            return 0;                           /* two tracks fit: leave it to stock */
+        found = t;
+    }
+    if (found >= 0) {
+        struct core_trig_step ts;
+        volatile unsigned char *r;
+        uint8_t notes[NOTES];
+        unsigned fl;
+        int ds, n, has, vel;
+        unsigned short sr;
+        t = found;
+        if (midi_mm >> t & 1u)
+            return 1;                           /* a MIDI-machine track sends its own */
+        core_trig_step(t, &ts);
+        r = track_rec(ts.pattern, t);
+        ds = data_step(ts.pattern, t, ts.step);
+        n = chord_notes(ts.pattern, t, ds, msg[1], notes, &fl, &has);
+        if (!has || n <= 0)
+            return 0;                           /* no chord data: stock's note */
+        vel = with_accent(t, r, ds, msg[2]);
+        sr = irq_mask();
+        play(t, (int)ch, out_ports, notes, n, vel, length_ticks(r, ds, ts.speed < 7 ? tps_of_speed[ts.speed] : 24),
+             fl, now);
+        irq_restore(sr);
+        return 1;                               /* stock's note-on and its off go */
+    }
+    return 0;
+}
+
+/* ---- ev_seq_step: MIDI-machine tracks' next steps (clock interrupt) ---- */
+
+void midi_seq_step(uint32_t steps, uint32_t trigs)
+{
+    uint32_t m = trigs & midi_mm & active;
+    int t;
+    if (!m)
+        return;
+    for (t = 0; t < TRACKS; t++) {
+        int p, s, len, ds, tps, delay, n, has, vel, ch, k;
+        struct pend *q;
+        unsigned fl;
+        volatile unsigned char *r;
+        unsigned short sr;
+        if (!(m >> t & 1u))
+            continue;
+        p = core_pattern_now();
+        if (steps & CORE_SEQ_FIRST) {
+            s = 0;
+        } else {
+            len = core_track_length(t);
+            s = core_track_step(t) + 1;
+            if (len > 0 && s >= len) {
+                s = 0;
+                if (core_pattern_next() >= 0)
+                    p = core_pattern_next();
+            }
+        }
+        if ((unsigned)p >= 128 || core_step_trig(p, t, s) != CORE_STEP_NOTE)
+            continue;
+        r = track_rec(p, t);
+        ds = data_step(p, t, s);
+        if (ds < 0 || (ch = midi_channel(t)) < 0)
+            continue;
+        midi_stats.mm_trigs++;
+        sr = irq_mask();
+        for (k = 0; k < PENDS && pend[t][k].used; k++)
+            ;
+        if (k == PENDS) {
+            midi_stats.dropped++;
+            irq_restore(sr);
+            continue;
+        }
+        q = &pend[t][k];
+        n = chord_notes(p, t, ds, stock_midi_note(r, ds), q->notes, &fl, &has);
+        if (n <= 0) {
+            irq_restore(sr);
+            continue;
+        }
+        tps = tps_of(t);
+        vel = with_accent(t, r, ds, step_vel(r, ds));
+        delay = core_step_delay(p, t, s);
+        q->due = now + (uint32_t)((steps & CORE_SEQ_FIRST) ? 0 : tps) + (uint32_t)((delay * tps) / 65536);
+        q->len = length_ticks(r, ds, tps);
+        q->n = (uint8_t)n;
+        q->vel = (uint8_t)vel;
+        q->ch = (uint8_t)ch;
+        q->port = (uint8_t)ports_of(t);
+        q->fl = (uint8_t)fl;
+        q->used = 1;
+        if (q->due < next_due)
+            next_due = q->due;
+        irq_restore(sr);
+    }
+}
+
+/* ---- ev_seq_tick: due chords and offs (clock interrupt, 96 a quarter) ---- */
+
+void midi_seq_tick(void)
+{
+    int i, j;
+    unsigned short sr;
+    uint32_t t = ++now;
+    if (t < next_due)
+        return;
+    sr = irq_mask();
+    for (i = 0; i < TRACKS; i++)
+        for (j = 0; j < PENDS; j++) {
+            struct pend *q = &pend[i][j];
+            if (q->used && q->due <= t) {
+                q->used = 0;
+                if (!NOTES_OFF)
+                    play(i, q->ch, q->port, q->notes, q->n, q->vel, q->len, q->fl, t);
+            }
+        }
+    for (i = 0; i < POOL; i++) {
+        struct note *x = &pool[i];
+        if (x->state == ON && x->due <= t) {
+            uint8_t z = 0;
+            x->state = FREE;
+            send_notes(x->port, x->ch, &x->note, &z, 1);
+            midi_stats.notes_off++;
+        }
+    }
+    recompute_due();
+    irq_restore(sr);
+}
+
+/* ---- ev_transport: STOP ends every note (clock interrupt) ---- */
+
+void midi_transport(int32_t state)
+{
+    int i, j;
+    unsigned short sr;
+    if (state == 1)
+        return;
+    sr = irq_mask();
+    for (i = 0; i < TRACKS; i++) {
+        for (j = 0; j < PENDS; j++)
+            pend[i][j].used = 0;
+        end_track(i, -1);
+        if (glide_mask >> i & 1u) {
+            int ch = midi_channel(i);
+            if (ch >= 0)
+                send_cc(ports_of(i), ch, 65, 0);
+        }
+    }
+    glide_mask = 0;
+    recompute_due();
+    irq_restore(sr);
+}
+
+/* ---- ev_tick (UI task): the masks the handlers test ---- */
+
+static unsigned stock_out_ports(void)
+{
+    unsigned s = ((unsigned (*)(void))0x4017fa0a)();
+    s = ((unsigned (*)(unsigned))0x400ae49e)(s);
+    return ((unsigned (*)(unsigned))0x400b55b6)(s) & 3u;  /* PORT_DIN 1, PORT_USB 2 (stdmidi.c's out_bits) */
+}
+
+static int scan_p = -1, scan_t, scan_s;
+static uint16_t scan_found;
+
+void midi_tick(void *ctrl)
+{
+    int p = core_pattern_now(), t, s;
+    uint16_t sm = 0;
+    void *item;
+    (void)ctrl;
+    if (p < 0)
+        p = core_current_pattern();
+    if ((unsigned)p >= 128) {
+        active = midi_mm;
+        return;
+    }
+    for (t = 0; t < TRACKS; t++)
+        if (track_rec(p, t)[TR_SENDMIDI])
+            sm |= (uint16_t)(1u << t);
+    sendmidi = sm;
+    if (!sm) {                                  /* nothing sends MIDI: no scan, no port read */
+        scan_p = -1;                            /* a track turned on later is scanned afresh */
+        active = midi_mm;
+        if (midi_mm)
+            out_ports = (uint8_t)stock_out_ports();
+        return;
+    }
+    out_ports = (uint8_t)stock_out_ports();
+    if (p != scan_p) {                          /* a new pattern: every track may hold data */
+        scan_p = p;
+        chordy = (1u << TRACKS) - 1;
+        scan_s = 0;
+        scan_found = 0;
+    }
+    if (!(sm >> scan_t & 1u)) {                 /* only SEND MIDI tracks are scanned */
+        for (t = 1; t <= TRACKS; t++)
+            if (sm >> ((scan_t + t) % TRACKS) & 1u)
+                break;
+        scan_t = (scan_t + t) % TRACKS;
+        scan_s = 0;
+    }
+    /* 8 steps of one track a tick: a track's bit clears after a whole pass
+     * finds nothing, and sets at once when a step holds data */
+    item = pattern_item(p);
+    for (s = scan_s; s < scan_s + 8; s++)
+        if (core_store_get_at(STORE(midi_ca), item, scan_t, (unsigned)s)
+            | core_store_get_at(STORE(midi_cb), item, scan_t, (unsigned)s)
+            | core_store_get_at(STORE(midi_fl), item, scan_t, (unsigned)s))
+            scan_found |= (uint16_t)(1u << scan_t);
+    scan_s += 8;
+    if (scan_s >= 64) {
+        if (scan_found >> scan_t & 1u)
+            chordy |= (uint16_t)(1u << scan_t);
+        else
+            chordy &= (uint16_t)~(1u << scan_t);
+        scan_found &= (uint16_t)~(1u << scan_t);
+        scan_s = 0;
+        scan_t = (scan_t + 1) % TRACKS;
+    }
+    active = (uint16_t)(midi_mm | (sendmidi & chordy));
+    midi_stats.magic = 0x4d494431u;
+    midi_stats.active = active;
+    midi_stats.sendmidi = sendmidi;
+    midi_stats.chordy = chordy;
+    midi_stats.mm = midi_mm;
+}
+
+/* ---- SETTINGS > MIDI CHORD TEST: a fixed set of chords on the current
+ * track's trigs of the current pattern, for the emulator gate (chord entry
+ * by pads and MIDI comes in the next build) ---- */
+
+extern void core_additem(void *menu, const void *row);
+extern void midi_test_label(void);
+
+static unsigned enc7(int v)
+{
+    return (unsigned)v & 127u;
+}
+
+static void midi_test_select(void)
+{
+    int p = core_current_pattern(), t = core_current_track(), s, k = 0;
+    void *item;
+    if ((unsigned)p >= 128 || (unsigned)t >= TRACKS)
+        return;
+    item = pattern_item(p);
+    for (s = 0; s < 64; s++) {
+        unsigned a = 0, b = 0, f = 0;
+        if (core_step_trig(p, t, s) != CORE_STEP_NOTE)
+            continue;
+        switch (k++ % 4) {                      /* by the trig's order on the track */
+        case 0:                                 /* major triad on stock's note */
+            a = enc7(4) << 14 | enc7(7) << 7;
+            break;
+        case 1:                                 /* minor 7th */
+            a = enc7(3) << 14 | enc7(7) << 7 | enc7(10);
+            break;
+        case 2:                                 /* absolute C5 + octaves either side, PITCH SET */
+            a = 72u << 21 | enc7(-12) << 14 | enc7(12) << 7;
+            f = FL_PITCH;
+            break;
+        case 3:                                 /* fifth with GLIDE; 8 notes on step 4 */
+            a = enc7(7) << 14 | enc7(12) << 7 | enc7(16);
+            b = enc7(19) << 21 | enc7(24) << 14 | enc7(28) << 7 | enc7(31);
+            f = FL_GLIDE;
+            break;
+        }
+        core_store_set_at(STORE(midi_ca), item, t, (unsigned)s, a);
+        core_store_set_at(STORE(midi_cb), item, t, (unsigned)s, b);
+        core_store_set_at(STORE(midi_fl), item, t, (unsigned)s, f);
+    }
+    chordy |= (uint16_t)(1u << t);
+    core_project_edited();
+}
+
+static int midi_nothing(void)
+{
+    return 0;
+}
+
+static const void *const midi_test_row[4] = {
+    (const void *)midi_test_label, (const void *)midi_test_select,
+    (const void *)midi_nothing, (const void *)midi_nothing,
+};
+
+void midi_settings(void *menu)
+{
+    core_additem(menu, midi_test_row);
+}

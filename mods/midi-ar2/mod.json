@@ -1,0 +1,30 @@
+{
+ "id": "midi-ar2",
+ "version": "0.1.0",
+ "title": "MIDI",
+ "category": "Framework",
+ "license": "GPL-2.0-or-later",
+ "author": "Iced-Cream",
+ "description": "Chords over MIDI for the Analog Rytm MKII (phase 1). Each step keeps a chord (a root and up to 7 more notes, -64..+63 semitones from it) and LEGATO, GLIDE, ARP RESTART and PITCH SET flags, moved with the step by core's per-step fields. A sound track with TRK SEND MIDI sends a step's whole chord on its channel to OUTPUT TO, with its own note-offs, in place of stock's single note; the voice still plays the root. MIDI-machine tracks (midimachine-ar2) send their notes through the same sender. Accent trigs add the track's accent to the MIDI velocity. With no chord on a step, and no MIDI machine, nothing changes. SETTINGS > MIDI CHORD TEST writes a set of test chords on the current track.",
+ "device": "analog-rytm-mk2",
+ "os": "1.74",
+ "sources": ["midi.c", "label.s"],
+ "defsym": {"STRING_CTOR": "0x401bcff0"},
+ "storage": [
+  {"sym": "midi_ca", "scope": "step", "bits": 28},
+  {"sym": "midi_cb", "scope": "step", "bits": 28},
+  {"sym": "midi_fl", "scope": "step", "bits": 4},
+  {"sym": "midi_arp", "scope": "track", "bytes": 22}
+ ],
+ "subscribe": [
+  {"event": "ev_tick", "fn": "midi_tick", "order": 60},
+  {"event": "ev_settings", "fn": "midi_settings", "order": 60},
+  {"event": "ev_seq_step", "fn": "midi_seq_step", "order": 50},
+  {"event": "ev_seq_tick", "fn": "midi_seq_tick", "order": 50},
+  {"event": "ev_transport", "fn": "midi_transport", "order": 50},
+  {"event": "std_seq_midi", "fn": "midi_seq_midi", "order": 50}
+ ],
+ "exports": ["midi_mm", "midi_route", "midi_send_msg", "midi_channel", "midi_stats"],
+ "resources": {"names": ["settings:MIDI CHORD TEST"], "core": "0.38"},
+ "requires": ["core"]
+}
