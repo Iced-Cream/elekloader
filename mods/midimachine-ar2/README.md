@@ -12,8 +12,10 @@ voice, so it never cuts its pair partner either.
   slides and scenes reach the receiver.
 - SMPL A..H (#A..#H, a SMPL machine) are the CC number each SRC knob sends,
   0..127, CC 16..23 by default, as a Digitone's destination select. They are
-  the sound's own SMPL words, so they store with the sound and can be
-  p-locked. A new number sends the knob's value on it once it has held for
+  the sound's own SMPL words (C smpl-knob-c's own value), so they store
+  with the sound. They can be p-locked, but a locked number sends only when
+  it holds for the settle below, so a lock on a short step may send nothing.
+  Incoming CCs 24-31 on the track's channel move them, as for any SMPL page. A new number sends the knob's value on it once it has held for
   about 0.2 s (300 audio blocks), so a turn across numbers sends
   only on the one it stops at (120..127 are channel mode messages).
 - No CCs while the track's sound runs another machine (a list preview
