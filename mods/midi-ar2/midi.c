@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* midi-ar2 (phase 1): chords, absolute pitch, glide and legato over MIDI on
- * the Analog Rytm MKII, on core-ar2 0.38 (poly-seq design.md, sections 4, 6.1
+ * the Analog Rytm MKII, on core-ar2 0.39 (poly-seq design.md, sections 4, 6.1
  * and 12d).
  *
  * Step fields: midi_ca (root 7 bits, offsets 1..3, 7 bits each, signed),

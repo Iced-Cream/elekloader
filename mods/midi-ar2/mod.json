@@ -25,6 +25,6 @@
   {"event": "std_seq_midi", "fn": "midi_seq_midi", "order": 50}
  ],
  "exports": ["midi_mm", "midi_route", "midi_send_msg", "midi_channel", "midi_stats"],
- "resources": {"names": ["settings:MIDI CHORD TEST"], "core": "0.38"},
+ "resources": {"names": ["settings:MIDI CHORD TEST"], "core": "0.39"},
  "requires": ["core"]
 }

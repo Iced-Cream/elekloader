@@ -1,6 +1,6 @@
 # midi-ar2
 
-Chords over MIDI for the Analog Rytm MKII (core-ar2 0.38, OS 1.74), phase 1 of a
+Chords over MIDI for the Analog Rytm MKII (core-ar2 0.39, OS 1.74), phase 1 of a
 polyphonic MIDI sequencer. Each step can hold a chord: a root and up to 7 more
 notes, each -64..+63 semitones from it, with LEGATO, GLIDE, ARP RESTART and
 PITCH SET flags. The step fields move with the step wherever stock moves it
@@ -30,7 +30,7 @@ recording come in the next phase.
 
 | | |
 |---|---|
-| needs | core-ar2 0.38: `ev_seq_step`, `ev_seq_tick`, `ev_transport`, `std_seq_midi`, `core_trig_step`, `core_step_delay`, `core_midi_try_send`, `core_midi_din_try_send`, per-step storage |
+| needs | core-ar2 0.39: `ev_seq_step`, `ev_seq_tick`, `ev_transport`, `std_seq_midi`, `core_trig_step`, `core_step_delay`, `core_midi_try_send`, `core_midi_din_try_send`, per-step storage |
 | events | `ev_tick` and `ev_settings` (order 60); `ev_seq_step`, `ev_seq_tick`, `ev_transport` and `std_seq_midi` (order 50) |
 | exports | `midi_mm`, `midi_route`, `midi_send_msg`, `midi_channel`, `midi_stats` |
 | storage | `midi_ca` and `midi_cb`, 28 bits a step each (the chord's 56 bits); `midi_fl`, 4 bits a step; `midi_arp`, 22 bytes a track (kept for the arpeggiator) |
