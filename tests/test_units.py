@@ -3029,6 +3029,45 @@ def test_core_ar2_0_23_turns_through_the_dial():
     assert test_core_ar2_scale.main() == 0
 
 
+def test_core_ar2_0_38_moves_a_patterns_locks():
+    """core-ar2 0.38's patadopt.c: core_pattern_locks_map moves a track's stock p-locks by a
+    permutation, only inside the handler's call for that pattern, and core_pattern_sound reads the
+    pattern's kit. Built for the computer and run by tests/test_core_ar2_patadopt.py."""
+    import shutil
+    if not shutil.which('cc') or not os.path.exists(os.path.join(HERE, 'core_ar2_patadopt_host.c')):
+        print('  skipped: no cc, or not the repository\'s folders')
+        return
+    sys.path.insert(0, HERE)
+    import test_core_ar2_patadopt
+    assert test_core_ar2_patadopt.main() == 0
+
+
+def test_core_ar2_0_38_adopts_patterns_at_the_boots_load():
+    """core-ar2 0.38: proj_finish hands patterns over by the layout ID taken before stored_clear (at the
+    boot's load from is S, and the clear writes this build's ID into it; emulator gate 2026-12-20), 0
+    included, and a pattern whose kit's sounds carry no known ID goes over even under a known header,
+    which a build without storage leaves as an earlier build wrote it (unit run T726)."""
+    src = open(os.path.join(HERE, '..', 'mods', 'core-ar2', 'store.c')).read()
+    body = src[src.index('static void proj_finish(unsigned char *from)'):]
+    body = body[:body.index('\n}\n')]
+    clear = body.index('stored_clear();')
+    call = body.index('patterns_adopt(')
+    assert clear < call
+    gate = body[clear:call]
+    assert 'store_id(from)' not in gate, 'patterns_adopt is gated by the ID after the clear'
+    assert 'known_id(loaded_id)' not in gate, 'a known header alone does not skip the patterns'
+    assert 'patterns_adopt(from, loaded_id)' in body
+    pa = src[src.index('static void patterns_adopt('):]
+    pa = pa[:pa.index('\n}\n')]
+    assert 'kid = core_patadopt_id(live, id)' in pa
+    assert 'if (known_id(id) && known_id(kid))' in pa
+    kit = src[src.index('int st_kit_load('):]
+    assert 'core_patadopt_kit_loaded(live, kit_patterns_id(src, id))' in kit[:kit.index('\n}\n')]
+    kp = src[src.index('static unsigned kit_patterns_id('):]
+    kp = kp[:kp.index('\n}\n')]
+    assert 'SOUND_SPARE + 3' in kp, 'the sounds\' IDs decide'
+
+
 def test_core_extension_starts_when_the_guard_lifts():
     """core-ar2 0.36 and core-a4mk2 0.17: core_store_guard(0) after a load core guarded by itself starts the
     extension that load left out, so extension fields take writes again before the next load. Built for the
