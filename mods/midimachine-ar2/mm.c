@@ -161,6 +161,7 @@ void mm_seq_tick(void)
 {
     int t, k, sent = 0, ch;
     const volatile uint16_t *w;
+    const void *snd;
     unsigned char msg[3];
     if (!mask)
         return;
@@ -173,6 +174,12 @@ void mm_seq_tick(void)
     ch = midi_channel(t);
     w = core_track_words(t);
     if (ch < 0 || !w)
+        return;
+    /* the audio side's machine (PLAYING) trails the sound's: while the sound
+     * already runs another machine (a list preview, a change away), its
+     * SMPL words hold that machine's defaults, not CC numbers */
+    snd = core_track_sound(t);
+    if (!snd || smpl_sound_machine(snd) != &mm_smpl)
         return;
     for (k = 0; k < KNOBS && sent < CC_PER_TICK; k++) {
         int v = value_of(w, k), n = number_of(t, w, k);
