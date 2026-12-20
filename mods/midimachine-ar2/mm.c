@@ -17,7 +17,8 @@
  * select). At ev_seq_tick, one MIDI-machine track a tick, each knob's value
  * (core_track_words, after the p-locks) and its CC number (the SMPL knob,
  * p-locks included) are compared with what was
- * last sent: a new value, or a new number, sends the value on that number.
+ * last sent: a new value sends at once, a new number once it has held for
+ * SETTLE ticks (a select turned across numbers sends on the last only).
  * At most CC_PER_TICK go out a tick, so a scene change of 8 values takes 4
  * ticks. The numbers are the SMPL machine's knobs, stored with the sound:
  * A, B, D..H the track's SMPL words (core_track_words 17..24, after the
@@ -94,6 +95,14 @@ const struct smpl_machine mm_smpl = {
 static uint16_t mask;
 static uint8_t last[TRACKS][KNOBS];             /* 0x80 | value sent; 0: not sent yet */
 static uint8_t lastn[TRACKS][KNOBS];            /* the CC number it went on */
+/* A new number waits SETTLE clock ticks (about 0.2 s at 120 BPM) unchanged
+ * before the value goes out on it, so a turn of a select across numbers
+ * sends on the one it stops at, not on each it passes (120..127 are the
+ * channel mode messages) */
+#define SETTLE 10
+static uint8_t seen[TRACKS][KNOBS];             /* 0x80 | the number last read; 0: none */
+static uint16_t seen_at[TRACKS][KNOBS];         /* the tick it was first read */
+static uint16_t now;
 static int rr;
 
 /* knob k's value: SRC A..G are sound indices 10..16, H is 9 (LEV) */
@@ -139,7 +148,7 @@ void mm_tick(void *ctrl)
             else
                 core_trig_veto_clear((unsigned)t, CORE_VETO_MACHINE);
             for (k = 0; k < KNOBS; k++)
-                last[t][k] = 0;
+                last[t][k] = seen[t][k] = 0;
         }
         if (m & bit) {
             void *snd = core_track_sound(t);
@@ -166,6 +175,7 @@ void mm_seq_tick(void)
     if (!mask)
         return;
     mm_stats.ticks++;
+    now++;
     for (t = rr; t < rr + TRACKS; t++)
         if (mask >> (t % TRACKS) & 1u)
             break;
@@ -183,7 +193,16 @@ void mm_seq_tick(void)
         return;
     for (k = 0; k < KNOBS && sent < CC_PER_TICK; k++) {
         int v = value_of(w, k), n = number_of(t, w, k);
-        if (n < 0 || (last[t][k] == (0x80 | v) && lastn[t][k] == n))
+        if (n < 0)
+            continue;
+        if (seen[t][k] != (0x80 | n)) {
+            seen[t][k] = (uint8_t)(0x80 | n);
+            seen_at[t][k] = now;
+        }
+        if (lastn[t][k] != n || !last[t][k]) {
+            if ((uint16_t)(now - seen_at[t][k]) < SETTLE)
+                continue;                       /* a new number: not settled yet */
+        } else if (last[t][k] == (0x80 | v))
             continue;
         msg[0] = (unsigned char)(0xb0 | ch);
         msg[1] = (unsigned char)n;
