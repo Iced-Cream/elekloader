@@ -1,8 +1,8 @@
 # midimachine-ar2
 
-MIDI, a machine for every track of the Analog Rytm MKII (core-ar2 0.38, OS
+MIDI, a machine for every track of the Analog Rytm MKII (core-ar2 0.39, OS
 1.74). It sits just before DISABLE in every track's machine list (FUNC + SRC;
-core-ar2 0.38 keeps DISABLE last). A track
+core-ar2 0.39 keeps DISABLE last). A track
 running it makes no sound: core's trig-intake veto keeps its trigs from the
 voice, so it never cuts its pair partner either.
 
@@ -26,7 +26,7 @@ It also loads from /mods through the Drive Loader.
 
 | | |
 |---|---|
-| needs | core-ar2 0.38 (`core_trig_veto`, `core_track_words`, DISABLE last), smpl-machines 0.7, smpl-knob-c 0.1 (knob C's own value, not SMP's sample slot), midi-ar2 |
+| needs | core-ar2 0.39 (`core_trig_veto`, `core_track_words`, DISABLE last), smpl-machines 0.7, smpl-knob-c 0.1 (knob C's own value, not SMP's sample slot), midi-ar2 |
 | events | `ev_tick` (order 50), `ev_seq_tick` (order 60) |
 | contributes | the MIDI machine to `core_machines` (hidden slot 46) and its SMPL machine to `smpl_machines` (one id from its pool) |
 | exports | `mm_stats` |

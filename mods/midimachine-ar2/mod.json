@@ -22,6 +22,6 @@
   {"event": "ev_seq_tick", "fn": "mm_seq_tick", "order": 60}
  ],
  "exports": ["mm_stats"],
- "resources": {"core": "0.38"},
+ "resources": {"core": "0.39"},
  "requires": ["core", "smpl-machines", "smpl-knob-c", "midi-ar2"]
 }
