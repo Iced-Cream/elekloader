@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* midimachine-ar2 (phase 1): the MIDI machine (poly-seq design.md, section 5).
+/* midimachine-ar2 0.2: the MIDI machine (poly-seq design.md, section 5).
  *
  * Slot 46 (RS TEST's records, all eight; core gives a record a mod knob uses
  * CC 16 + k and NRPN 1:k), voice mask 0xff and home -1, so every track's
- * machine list offers it, last, with the shared machines. Its
+ * machine list offers it, just before DISABLE (core 0.38 keeps DISABLE
+ * last). Its
  * engine is stock's DISABLE: the voice never starts for it (the veto), so
  * the engine only runs for a voice the track owned before the veto.
  *
@@ -11,12 +12,16 @@
  * track, as smpl-machines reads it) get CORE_VETO_MACHINE and their bit in
  * midi-ar2's midi_mm; the sound's mm_out goes to midi_route.
  *
- * CCs: at ev_seq_tick, one MIDI-machine track a tick, its 16 knob values
- * (SRC: core_track_words, after the p-locks; SMPL: smpl_engine_word) are
- * compared with what was last sent; at most CC_PER_TICK go out a tick, so a
- * scene change of 16 values takes 8 ticks. A knob's CC number is its mm_cc
- * element, kept XOR its default (SRC A..H 16..23, SMPL A..H 24..31; a
- * stored value equal to the default is 0 = off). No per-block work.
+ * CCs (0.2): SRC A..H are 8 CC values and SMPL A..H the CC number each
+ * SRC knob sends (0..127, defaults 16..23, as a Digitone's destination
+ * select). At ev_seq_tick, one MIDI-machine track a tick, each knob's value
+ * (core_track_words, after the p-locks) and its CC number (smpl_engine_word,
+ * the SMPL machine's word, p-locks included) are compared with what was
+ * last sent: a new value, or a new number, sends the value on that number.
+ * At most CC_PER_TICK go out a tick, so a scene change of 8 values takes 4
+ * ticks. The numbers are the SMPL machine's knob words (knob C its own value
+ * through smpl-knob-c, not SMP's sample slot), stored with the sound. No
+ * per-block work.
  */
 #include <stdint.h>
 #include "analog-rytm-mk2/machines.h"
@@ -25,13 +30,12 @@
 #include "analog-rytm-mk2/seq.h"
 #include "analog-rytm-mk2/voice.h"
 
-STORE_FIELD(mm_cc);
 STORE_FIELD(mm_out);
 SMPL_MACHINES;
 
 #define SLOT 46
 #define TRACKS 12
-#define KNOBS 16
+#define KNOBS 8
 #define CC_PER_TICK 2
 #define PLAYING ((const volatile int8_t *)0x8000ea00)   /* the SRC machine the audio side plays, by track */
 
@@ -69,29 +73,31 @@ const struct core_machine mm_machine = {
     mm_looks,
 };
 
-#define K(l, n) {l, n, 0, 0, 127 << 8, 0, 0}
+/* SMPL A..H: the CC number SRC A..H sends, 0..127, defaults 16..23 */
+#define K(l, n, d) {l, n, 0, 0, 127 << 8, (d) << 8, 0}
 const struct smpl_machine mm_smpl = {
-    SMPL_MACHINE(0), "MIDI CC 9-16", "MIDI", 0xff, SMPL_REQUIRED, SMPL_OWN_C, SLOT, 0,
-    {K("CC9", "CC 9"), K("CC10", "CC 10"), K("CC11", "CC 11"), K("CC12", "CC 12"),
-     K("CC13", "CC 13"), K("CC14", "CC 14"), K("CC15", "CC 15"), K("CC16", "CC 16")},
+    SMPL_MACHINE(0), "MIDI CC NUMBERS", "MIDI", 0xff, SMPL_REQUIRED, SMPL_OWN_C, SLOT, 0,
+    {K("#A", "CC A NUMBER", 16), K("#B", "CC B NUMBER", 17), K("#C", "CC C NUMBER", 18),
+     K("#D", "CC D NUMBER", 19), K("#E", "CC E NUMBER", 20), K("#F", "CC F NUMBER", 21),
+     K("#G", "CC G NUMBER", 22), K("#H", "CC H NUMBER", 23)},
     0, 0, 0, 0xff, 0,                         /* unsmoothed: the value as locked, no ramp of CCs */
 };
 
 static uint16_t mask;
 static uint8_t last[TRACKS][KNOBS];             /* 0x80 | value sent; 0: not sent yet */
-static uint8_t ccn[TRACKS][KNOBS];              /* the CC numbers, 0 off (from the sound at ev_tick) */
+static uint8_t lastn[TRACKS][KNOBS];            /* the CC number it went on */
 static int rr;
 
-/* knob k: SRC A..G are sound indices 10..16, H is 9 (LEV); SMPL A..H 17..24 */
-static int value_of(int t, int k)
+/* knob k's value: SRC A..G are sound indices 10..16, H is 9 (LEV) */
+static int value_of(const volatile uint16_t *w, int k)
 {
-    if (k < 8) {
-        const volatile uint16_t *w = core_track_words(t);
-        if (!w)
-            return -1;
-        return w[k == 7 ? 9 : 10 + k] >> 8 & 127;
-    }
-    return (int)(uint16_t)smpl_engine_word(t, k - 8) >> 8 & 127;
+    return w[k == 7 ? 9 : 10 + k] >> 8 & 127;
+}
+
+/* knob k's CC number: SMPL knob k's word */
+static int number_of(int t, int k)
+{
+    return (int)(uint16_t)smpl_engine_word(t, k) >> 8 & 127;
 }
 
 void mm_tick(void *ctrl)
@@ -118,10 +124,6 @@ void mm_tick(void *ctrl)
             void *snd = core_track_sound(t);
             unsigned o = snd ? core_store_get(STORE(mm_out), snd, 0) : 0;
             midi_route[t] = (uint8_t)o;
-            for (k = 0; k < KNOBS; k++) {
-                unsigned v = snd ? core_store_get_at(STORE(mm_cc), snd, 0, (unsigned)k) : 0;
-                ccn[t][k] = (uint8_t)((v ^ (16u + (unsigned)k)) & 127u);
-            }
         }
     }
     mask = m;
@@ -137,6 +139,7 @@ void mm_tick(void *ctrl)
 void mm_seq_tick(void)
 {
     int t, k, sent = 0, ch;
+    const volatile uint16_t *w;
     unsigned char msg[3];
     if (!mask)
         return;
@@ -147,18 +150,20 @@ void mm_seq_tick(void)
     t %= TRACKS;
     rr = t + 1;
     ch = midi_channel(t);
-    if (ch < 0)
+    w = core_track_words(t);
+    if (ch < 0 || !w)
         return;
     for (k = 0; k < KNOBS && sent < CC_PER_TICK; k++) {
-        int v = value_of(t, k);
-        if (v < 0 || !ccn[t][k] || last[t][k] == (0x80 | v))
+        int v = value_of(w, k), n = number_of(t, k);
+        if (last[t][k] == (0x80 | v) && lastn[t][k] == n)
             continue;
         msg[0] = (unsigned char)(0xb0 | ch);
-        msg[1] = ccn[t][k];
+        msg[1] = (unsigned char)n;
         msg[2] = (unsigned char)v;
         if (!midi_send_msg(t, 3, msg))
             break;                              /* not now: again next time */
         last[t][k] = (uint8_t)(0x80 | v);
+        lastn[t][k] = (uint8_t)n;
         mm_stats.ccs++;
         mm_stats.last_cc[0] = msg[0];
         mm_stats.last_cc[1] = msg[1];
