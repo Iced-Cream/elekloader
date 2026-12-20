@@ -3043,9 +3043,10 @@ def test_core_ar2_0_38_moves_a_patterns_locks():
 
 
 def test_core_ar2_0_38_adopts_patterns_at_the_boots_load():
-    """core-ar2 0.38: proj_finish hands patterns over by the layout ID taken before stored_clear. At the
-    boot's load from is S itself, and stored_clear writes this build's ID into it, so a test of
-    store_id(from) after the clear never adopted (found in the emulator gate, 2026-12-20)."""
+    """core-ar2 0.38: proj_finish hands patterns over by the layout ID taken before stored_clear (at the
+    boot's load from is S, and the clear writes this build's ID into it; emulator gate 2026-12-20), 0
+    included, and a pattern whose kit's sounds carry no known ID goes over even under a known header,
+    which a build without storage leaves as an earlier build wrote it (unit run T726)."""
     src = open(os.path.join(HERE, '..', 'mods', 'core-ar2', 'store.c')).read()
     body = src[src.index('static void proj_finish(unsigned char *from)'):]
     body = body[:body.index('\n}\n')]
@@ -3054,13 +3055,17 @@ def test_core_ar2_0_38_adopts_patterns_at_the_boots_load():
     assert clear < call
     gate = body[clear:call]
     assert 'store_id(from)' not in gate, 'patterns_adopt is gated by the ID after the clear'
-    assert 'known_id(loaded_id)' in gate
-    assert 'loaded_id &&' not in gate, 'a project with no storage (ID 0) is handed over too'
+    assert 'known_id(loaded_id)' not in gate, 'a known header alone does not skip the patterns'
     assert 'patterns_adopt(from, loaded_id)' in body
-    # each pattern with its kit's ID: the image's may be junk at the boot (2026-12-20)
+    pa = src[src.index('static void patterns_adopt('):]
+    pa = pa[:pa.index('\n}\n')]
+    assert 'kid = core_patadopt_id(live, id)' in pa
+    assert 'if (known_id(id) && known_id(kid))' in pa
     kit = src[src.index('int st_kit_load('):]
-    assert 'core_patadopt_kit_loaded(live, id)' in kit[:kit.index('\n}\n')]
-    assert 'core_patadopt_id(live, id)' in src
+    assert 'core_patadopt_kit_loaded(live, kit_patterns_id(src, id))' in kit[:kit.index('\n}\n')]
+    kp = src[src.index('static unsigned kit_patterns_id('):]
+    kp = kp[:kp.index('\n}\n')]
+    assert 'SOUND_SPARE + 3' in kp, 'the sounds\' IDs decide'
 
 
 def test_core_extension_starts_when_the_guard_lifts():

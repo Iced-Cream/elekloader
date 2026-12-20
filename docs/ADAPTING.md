@@ -2374,15 +2374,19 @@ another layout are dropped as before. A mod that wants its older build to
 keep reading the same projects pins its fields to its older bytes with `offset` ("A field on fixed bits",
 above); the handler then has nothing to move.
 
-**Patterns (core-ar2 0.38).** After a project load whose image carries a
-layout ID the build does not read (0 for a stock project or one saved
-before the mod used core storage), once the whole project is in, each of
-its 129 patterns comes to the same handlers with `scope` `STORE_PATTERN`:
-`live` the live pattern (the working pattern first, then
+**Patterns (core-ar2 0.38).** After a project load, once the whole project
+is in, each of its 129 patterns that is not in the build's layout comes to
+the same handlers with `scope` `STORE_PATTERN`: every pattern when the
+image carries a layout ID the build does not read (0 for a stock project or
+one saved before the mod used core storage), and otherwise a pattern whose
+kit's sounds carry no ID the build reads (a build without core storage
+keeps the header an earlier build wrote). `live` is the live pattern (the
+working pattern first, then
 `core_pattern_item(0..127)`), `src` its stored pattern (13,101 B), `id` the
-layout ID its kit carried at that kit's load (the image's when it has no
-kit): a project no core with storage saved may hold anything in its store
-bytes, and at boot those are what memory held. It comes before `ev_project`, at boot too. A single
+layout ID its kit's sounds carried at that kit's load (the kit's own when
+they differ, the image's for a pattern with no kit): stock rewrites the
+sounds' IDs with every load, while a project no core with storage saved
+may hold anything in its store bytes. It comes before `ev_project`, at boot too. A single
 pattern's SysEx dump is not handed over: without mod rows it carries no
 layout ID, so a dump of this layout's own pattern could not be told from a
 stock one. Two calls help a mod whose older build kept its machine's knobs

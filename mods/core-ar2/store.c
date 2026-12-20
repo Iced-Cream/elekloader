@@ -1073,6 +1073,19 @@ static int kit_sounds_ok(const unsigned char *src)
     return 1;
 }
 
+/* (0.38) the layout ID a kit's patterns go by: its 12 sounds' when they
+ * agree (every load rewrites them; a build without storage saves them 0),
+ * else the kit's own (the ID word stays as an earlier build left it) */
+static unsigned kit_patterns_id(const unsigned char *src, unsigned id)
+{
+    unsigned s0 = rd32(src + STORED_KIT_SOUNDS + SOUND_SPARE + 3);
+    int t;
+    for (t = 1; t < 12; t++)
+        if (rd32(src + STORED_KIT_SOUNDS + SOUND_STORED * t + SOUND_SPARE + 3) != s0)
+            return id;
+    return s0;
+}
+
 /* (0.38) patadopt.c: the ID each kit last loaded with, its patterns' */
 void core_patadopt_kit_loaded(const unsigned char *live, unsigned id);
 unsigned core_patadopt_id(const unsigned char *pattern, unsigned dflt);
@@ -1084,7 +1097,7 @@ int st_kit_load(unsigned char *live, unsigned char *src)
         int ok;
         if (known_id(id) && !kit_sounds_ok(src))
             id = 0;                             /* re-saved by a build with no kit fields */
-        core_patadopt_kit_loaded(live, id);     /* (0.38) its patterns' ID */
+        core_patadopt_kit_loaded(live, kit_patterns_id(src, id));   /* (0.38) */
         ok = st_image && known_id(id) && src[KIT_SPARE + 12] == gen(SC_KIT);
         for (j = 0; j < 8; j++)
             live[KIT_HOME + j] = ok ? src[KIT_SPARE + j] : 0;
@@ -1279,13 +1292,21 @@ int core_patadopt_end(void);
 static void patterns_adopt(unsigned char *from, unsigned id)
 {                                       /* each with its kit's ID (patadopt.c) */
     unsigned char *live;
+    unsigned kid;
     int n;
     if (!*ev_store_adopt)
         return;
     for (n = 0; n < 129; n++) {
         live = core_patadopt_live(n);
+        kid = core_patadopt_id(live, id);
+        /* a header this build knows can be another build's, left in the
+         * stored project by a build without storage (its loads and saves
+         * keep these bytes): the pattern's kit's sounds, which every load
+         * rewrites, decide (decided 2026-12-20, unit run T726) */
+        if (known_id(id) && known_id(kid))
+            continue;
         core_patadopt_begin(live);
-        adopt(SC_PATTERN, live, from + STORED_PATTERN0 + STORED_PATTERN_SIZE * n, core_patadopt_id(live, id));
+        adopt(SC_PATTERN, live, from + STORED_PATTERN0 + STORED_PATTERN_SIZE * n, kid);
         if (core_patadopt_end() && !guard)
             LOCKS_REBUILD(S + STORED_PATTERN0 + STORED_PATTERN_SIZE * n + REC_LOCKS, live + LIVE_LOCKS, 0);
     }
@@ -1322,10 +1343,10 @@ static void proj_finish(unsigned char *from)
     } else
         stored_clear();
     moved_set(pmv, nmv, 0, 0);
-    /* (0.38) once the kits are in too, when the image's patterns are not
-     * in this layout: by the ID taken before the clear, which at the boot's
-     * load (from == S) has written this build's; 0 (no storage) included */
-    if (from && st_image && !known_id(loaded_id))
+    /* (0.38) once the kits are in too, each pattern not in this layout: by
+     * the ID taken before the clear, which at the boot's load (from == S)
+     * has written this build's (0, no storage, included), or by its kit's */
+    if (from && st_image)
         patterns_adopt(from, loaded_id);
     load_boot = ext_boot;                /* the guard's lift starts the extension as this load would */
     core_ext_finish(ext_boot, proj_slot);    /* (0.28) the loaded project's extension */

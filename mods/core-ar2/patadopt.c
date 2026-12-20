@@ -27,9 +27,11 @@
  * unreadable: a project no core with storage has saved has whatever was
  * in its store bytes, and at the boot's load those are the stored
  * project's in memory, which nothing cleared (0.5.3's state read
- * 0xa72c2d8a, emulator gate 2026-12-20). So a pattern is handed over with
- * the layout ID its kit carried at that kit's last load (st_kit_load),
- * decided 2026-12-20.
+ * 0xa72c2d8a, emulator gate 2026-12-20), or another build's ID that such
+ * a build kept (unit run T726). So a pattern is handed over with the
+ * layout ID its kit's sounds carried at that kit's last load (st_kit_load:
+ * every load rewrites them), and also under a known header when that ID is
+ * not known, decided 2026-12-20.
  *
  * The pattern's kit: its settings' data (the live pattern +85683, the
  * object 0x400ab34a gives) holds it at +4, a signed byte, -1 for none
