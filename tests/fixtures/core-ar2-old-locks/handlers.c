@@ -3,7 +3,7 @@
  * project of another layout with two mod lock rows in pattern 3, handed to a handler that takes one. */
 #include "../../../mods/core-ar2/rows.c"
 
-#define FIELD_KIT 0x20000001u           /* a kit field, code 44 here: 0..100 */
+#define FIELD_KIT (in_ext ? 0x80000001u : 0x20000001u)  /* a kit field, code 44 here: 0..100; or in the kits' extension */
 #define FIELD_SOUND 0x30000001u         /* a sound field, code 43 here */
 #define PAT 3
 
@@ -13,7 +13,7 @@ static char entries[2];                 /* the two fields' core_param_locks entr
 #define KIT_P ((const struct core_lock_param *)&entries[0])
 #define SOUND_P ((const struct core_lock_param *)&entries[1])
 
-int in_keep, in_had, in_poor;           /* the test's: forget's keep, old_take's had, no memory */
+int in_keep, in_had, in_poor, in_ext;   /* the test's: forget's keep, old_take's had, no memory, the kit field's home */
 int out_ents_kept, out_ents_after, out_set, out_n43, out_n44, out_put, out_bad[8], out_late;
 int out_steps[4];                       /* the handler's field on step 0, 5, 63 and its neighbour's lock */
 int news, deletes;
@@ -34,6 +34,7 @@ void stub_delete(void *p) { deletes += p != 0; }
 int core_lock_code(unsigned f) { return f == FIELD_KIT ? 44 : f == FIELD_SOUND ? 43 : 0; }
 const struct core_lock_param *core_lock_by_code(unsigned c) { return c == 44 ? KIT_P : c == 43 ? SOUND_P : 0; }
 unsigned core_lock_field(const struct core_lock_param *p) { return p == KIT_P ? FIELD_KIT : FIELD_SOUND; }
+int core_lock_on_track(const struct core_lock_param *p, int track) { return (p == KIT_P) == (track == 12); }
 int core_lock_min(const struct core_lock_param *p) { (void)p; return 0; }
 int core_lock_max(const struct core_lock_param *p) { (void)p; return 100; }
 int core_lock_shift(const struct core_lock_param *p) { (void)p; return 0; }

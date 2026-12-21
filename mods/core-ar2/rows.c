@@ -128,6 +128,7 @@ struct ledger {
 struct core_lock_param;
 const struct core_lock_param *core_lock_by_id(int id, unsigned *code);
 const struct core_lock_param *core_lock_by_code(unsigned code);
+int core_lock_on_track(const struct core_lock_param *p, int track);
 const struct core_lock_param *core_lock_set_param(void *set, int id, unsigned *code, unsigned char **item);
 int core_lock_code(unsigned field);
 unsigned core_lock_field(const struct core_lock_param *p);
@@ -894,7 +895,7 @@ int core_pattern_locks_put(void *pattern, int track, unsigned field, const short
     unsigned a, at;
     int code, i, k, s, end;
     if (!old_pattern(pattern) || (unsigned)track > 12 || !v || !(code = core_lock_code(field)) ||
-        !(p = core_lock_by_code(code)) || (field >> 28 == 2) != (track == 12))   /* a kit field: the FX track's */
+        !(p = core_lock_by_code(code)) || !core_lock_on_track(p, track))   /* a kit field, in its extension too: the FX track's */
         return -1;
     a = store_of(old_k) + TRACK_LOCKS * track;
     l = led[old_k];
