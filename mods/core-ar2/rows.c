@@ -1037,13 +1037,13 @@ void core_lock_record(int track, int code, int value)
         core_rows_paste(rec, step, code, value << 8);
 }
 
-/* ---- playback: a trig's locks, step its step's in the live pattern, 0 none.
- * From the audio interrupt as it takes the trig to play (seq.c's
- * core_seq_take): it only reads the ledger, whose arrays the tasks swap with
+/* ---- playback: a trig's locks, step its step's in the live pattern. From
+ * the audio interrupt as it takes the trig to play (seq.c's core_seq_take),
+ * or with interrupts masked for a live play: it only reads the ledger, whose arrays the tasks swap with
  * interrupts masked ---- */
 void core_rows_trig(int track, unsigned step)
 {
-    struct ledger *l = step ? led[region_of(step)] : 0;
+    struct ledger *l = led[region_of(step)];
     int i, c, n;
     if ((unsigned)track >= 13)
         return;

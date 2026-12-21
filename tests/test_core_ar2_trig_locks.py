@@ -35,9 +35,9 @@ class TrigLocks(unittest.TestCase):
             uc.mem_write(at, struct.pack('>HI', 0x4ef9, img.sym[sym]))
         uc.emu_start(img.sym['_start'], img.sym['done'], count=3000000)
         self.assertEqual(uc.reg_read(R.UC_M68K_REG_PC), img.sym['done'])
-        self.assertEqual(img.get(uc, 'outs'), 9)
-        got = struct.unpack('>9i', struct.pack('>9I', *img.get(uc, 'out', 9)))
-        self.assertEqual(got, (-1, -1, 10, 10, 20, 20, -1, -1, 10))
+        self.assertEqual(img.get(uc, 'outs'), 10)
+        got = struct.unpack('>10i', struct.pack('>10I', *img.get(uc, 'out', 10)))
+        self.assertEqual(got, (-1, -1, 10, 10, 20, 20, -1, 20, -1, -1))
 
 
 if __name__ == '__main__':

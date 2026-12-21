@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  * tests/test_core_ar2_trig_locks.py: core-ar2's rows.c and seq.c as they are, the rest of core as stubs, and go():
- * the calls stock's clock, UI task and audio interrupt make around three steps of the FX track, with out[] the
+ * the calls stock's clock, UI task and audio interrupt make around a few steps of the FX track, with out[] the
  * track's mod lock (core_lock_value) after each. */
 #include "../../../mods/core-ar2/rows.c"
 
@@ -13,7 +13,7 @@
 volatile unsigned core_follow_flags, core_rows_lo = ~0u, core_rows_hi;
 const unsigned core_store_ids[2] = {0x1234, 0};
 const unsigned ev_seq_step[1], ev_seq_tick[1], ev_transport[1];
-void core_seq_made(int track, unsigned locks);
+void core_seq_made(int track, unsigned out, unsigned locks);
 void core_seq_fired(int track, int slot, const volatile unsigned char *clock);
 void core_seq_take(int track, int slot);
 void core_seq_exit(void);
@@ -41,43 +41,51 @@ void core_steps_clear(unsigned a, unsigned b, int quiet) { (void)a; (void)b; (vo
 int out[16], outs;
 static void note(void) { out[outs++] = core_lock_value(FX, 1); }
 
+#define SLOT(s) (0x42ac2aa0u + 0x414 * FX + 0x15c * (s))       /* where stock puts a trig's locks */
+#define FIRST (0x42ac18f0u + 0x15c * FX)
+#define LIVE (0x42ade3f0u + 0x15c * FX)
 static unsigned char bytes[0x100];              /* the clock's per-track bytes, its %a3 inside */
-static void fire(unsigned locks, int slot, int trig)
+static void fire(unsigned locks, int slot)      /* the clock's step, 0 for one without a trig */
 {
-    RECORD = trig;
-    core_seq_made(FX, locks);
+    RECORD = locks != 0;
+    if (locks)
+        core_seq_made(FX, SLOT(slot), locks);
     core_seq_fired(FX, slot, bytes + 0xc0);
 }
 
 void go(void)
 {
-    unsigned s = store_of(1) + TRACK_LOCKS * FX;      /* pattern A01: 0 is the working one */
+    unsigned s = store_of(1) + TRACK_LOCKS * FX;        /* pattern A01: 0 is the working one */
     struct ent seed[2] = {{.addr = s, .code = CODE, .value = 10}, {.addr = s + STEP_LOCKS, .code = CODE, .value = 20}};
     replace(s, s + STEPS_LOCKS, seed, 2);
 
-    core_seq_made(FX, s);                       /* stopped: the UI task makes step 1 */
+    core_seq_made(FX, FIRST, s);                /* stopped: the UI task makes step 1 */
     note();                                     /* 0: nothing plays yet */
     QUEUE[FX] = 1;
     STATE = 1;
-    fire(s + STEP_LOCKS, 1, 1);                 /* PLAY's tick makes step 2 too */
+    fire(s + STEP_LOCKS, 1);                    /* PLAY's tick makes step 2 too */
     core_seq_exit();
     note();                                     /* 1: still nothing */
     core_seq_take(FX, 0);
     note();                                     /* 2: step 1 sounds */
-    fire(s + STEP_LOCKS * 2, 2, 1);             /* at its boundary the clock makes step 3, which has no lock */
+    fire(s + STEP_LOCKS * 2, 2);                /* at its boundary the clock makes step 3, which has no lock */
     note();                                     /* 3 */
     core_seq_take(FX, 1);
     note();                                     /* 4: step 2 sounds */
-    fire(s, 3, 0);                              /* a step whose condition failed */
-    core_seq_take(FX, 3);                       /* so a pad's play in that slot: no step, the last trig's stay */
+    fire(0, 0);
     note();                                     /* 5 */
     core_seq_take(FX, 2);
     note();                                     /* 6: step 3 sounds */
-    fire(s + STEP_LOCKS, 0, 1);
+    core_seq_made(FX, LIVE, s + STEP_LOCKS);
+    note();                                     /* 7: a live play of step 2 */
+    fire(s + STEP_LOCKS, 1);                    /* a muted track's trig: dropped before the take */
+    fire(s + STEP_LOCKS * 2, 1);
+    core_seq_take(FX, 1);
+    note();                                     /* 8: the slot's next trig has its own */
+    fire(s + STEP_LOCKS, 0);
     STATE = 0;
     core_seq_exit();                            /* STOP empties the queue */
-    note();                                     /* 7 */
-    core_seq_made(FX, s);                       /* the UI task makes a step and plays it, stopped */
+    core_seq_made(FX, FIRST, s + STEP_LOCKS * 2);       /* another first step (a remap's), without a lock */
     core_seq_take(FX, 0);
-    note();                                     /* 8 */
+    note();                                     /* 9: that one, not the queued step 2 nor step 1 */
 }
