@@ -3,7 +3,7 @@
  *
  * Slot 46 (RS TEST's records, all eight; core gives a record a mod knob uses
  * CC 16 + k and NRPN 1:k), voice mask 0xff and home -1, so every track's
- * machine list offers it, just before DISABLE (core 0.38 keeps DISABLE
+ * machine list offers it, just before DISABLE (core 0.39 keeps DISABLE
  * last). Its
  * engine is stock's DISABLE: the voice never starts for it (the veto), so
  * the engine only runs for a voice the track owned before the veto.

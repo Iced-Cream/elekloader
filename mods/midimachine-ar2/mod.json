@@ -5,7 +5,7 @@
  "category": "Machines",
  "license": "GPL-2.0-or-later",
  "author": "Iced-Cream",
- "description": "MIDI, a machine for every track of the Analog Rytm MKII (hidden slot 46, voice mask 0xff). A track running it makes no sound: its trigs never reach the voice (core 0.38's trig-intake veto), so it never cuts its pair partner. Its trigs go out as MIDI notes through midi-ar2 (chords, accent, glide as CC 65, legato), on the track's channel or the sound's own, SRC A-H are 8 CC values and SMPL A-H (a SMPL machine) the CC number each one sends (0-127, CC 16-23 by default); a new value or a new number sends the value, so p-locks, slides and scenes reach the receiver. It sits just before DISABLE in every machine list.",
+ "description": "MIDI, a machine for every track of the Analog Rytm MKII (hidden slot 46, voice mask 0xff). A track running it makes no sound: its trigs never reach the voice (core 0.39's trig-intake veto), so it never cuts its pair partner. Its trigs go out as MIDI notes through midi-ar2 (chords, accent, glide as CC 65, legato), on the track's channel or the sound's own, SRC A-H are 8 CC values and SMPL A-H (a SMPL machine) the CC number each one sends (0-127, CC 16-23 by default); a new value or a new number sends the value, so p-locks, slides and scenes reach the receiver. It sits just before DISABLE in every machine list.",
  "device": "analog-rytm-mk2",
  "os": "1.74",
  "sources": ["mm.c"],
