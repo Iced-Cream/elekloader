@@ -4262,7 +4262,15 @@ its resources, and the linker refuses it next to a machine in that slot.
 A filled TEST slot's SRC page shows the knobs in the public machines'
 order (core-ar2 0.15), `knobs[1..7]` on A..G and LEV on H (stock's TEST
 pages put LEV on A, mods/core-ar2/README.md "TEST slots: knob order and
-knob looks (0.15)"). A TEST record keeps the test machine's look (some draw
+knob looks (0.15)"). A hidden slot 34..43 keeps its stock machine's
+order, LEV on H but the rest on A..G in that machine's own order (40, 41
+and 42 shuffle them), unless the entry sets `CORE_MACHINE_ORDER` in
+`flags` (core-ar2 0.38), which gives it the public order too. A record's
+CC and NRPN follow its sound index (CC 16 + k, NRPN 1:k for index 9 + k)
+whichever knob shows it, except in an entry with `CORE_MACHINE_ORDER`
+(core-ar2 0.38; hidden or TEST slot), which gets them by knob,
+CC 16..23 and NRPN 1:0..7 on A..H (LEV on H: CC 23), in and out, so a
+machine whose older build kept LEV on A keeps its MIDI numbers. A TEST record keeps the test machine's look (some draw
 as switches, or as ERR above 7); set `CORE_MACHINE_LOOKS` in the entry's
 `flags` and point `looks` at eight `{look, ui}`, one per knob, to draw one
 as any stock knob (`look`, a stock id; 0 keeps the record's) or with a UI
@@ -4280,6 +4288,39 @@ const struct core_machine my_machine = {
     45, my_engine, -1, 0xff, CORE_MACHINE_LOOKS, "MY VOICE", "MYVC",
     {/* knobs */}, my_looks};
 ```
+
+A machine whose knobs need value texts or labels of its own (an engine's
+name on its ENG knob, labels that change with ENG) sets
+`CORE_MACHINE_FNS` (core-ar2 0.38) and points `fns` at a
+`struct core_machine_fns`, which answers by knob, `k` being `knobs[]`'
+index (0 is LEV), so no stock record id is needed:
+
+```c
+static int my_text(int32_t k, int32_t value, char *buf)   /* value 8.8 */
+{
+    if (k != 1)
+        return 0;                       /* the look's own text */
+    strcpy(buf, names[(value * 4) >> 15]);   /* up to 11 characters */
+    return 1;
+}
+static const struct core_knob_face *my_face(int32_t k, void *sound)
+{
+    return k >= 2 ? &faces[engine_of(sound)][k - 2] : 0;   /* sound 0: the current track's */
+}
+static const struct core_machine_fns my_fns = {my_text, my_face};
+const struct core_machine my_machine = {
+    45, my_engine, -1, 0xff, CORE_MACHINE_LOOKS | CORE_MACHINE_FNS, "MY VOICE", "MYVC",
+    {/* knobs */}, my_looks, &my_fns};
+```
+
+The text is asked after the mods' `core_params` entries, wherever stock
+asks a value's text (the header as the knob turns, the bottom bar), and by
+a number look (look 41, SMP's), which draws it in place of the graphic: a
+knob that shows a name rather than a dial takes look 41. The face is
+asked after the mods' `core_knob_faces` entries, with their rules
+(`pages.h`); a face with no `look`, `ui` or range keeps the knob's
+`CORE_MACHINE_LOOKS` look. Both are called in the UI task, often: answer
+from RAM.
 
 The engine is called once per 32-frame block for each voice running the
 machine, from the audio interrupt, as stock's are: `frame` is the analog
