@@ -1484,10 +1484,7 @@ boot. A01 cleared, track 1 trigs on steps 1, 5, 9 and 13, 127 BPM: every
 set on the calls made while steps 4, 8, 12 and 16 start (one step ahead),
 4 trigs a loop; `core_tempo` 15,240. PLAY: `ev_transport(1)`, then on the
 same tick the seed (steps 0x1fff | `CORE_SEQ_FIRST`, trigs 0x1) and step
-2's call; with lock-check's LCA p-locked to 4 on step 1 and 0 on step 5,
-`core_lock_now` holds step 1's lock (5) at step 2 and step 5's (1) at
-step 7, where 0.10 left step 1 without its
-lock on the first loop. Step 9 on the FILL condition: 3 trigs a loop, 4
+2's call. Step 9 on the FILL condition: 3 trigs a loop, 4
 while FILL is held. Step 5 at +2/384 microtiming: the same calls at the
 same ticks. Track 1 to 1/2x mid-pattern (SCALE menu, per-track mode):
 `core_track_speed(0)` 2 then 4, track 1 alone every 48 ticks from its next
@@ -1495,16 +1492,13 @@ step, the others every 24, each its own call. A02 selected while A01 plays:
 `core_pattern_next` 1 while `core_pattern_now` stays 0 until the switch,
 then both 1. STOP: `ev_transport(0)`, no more step calls; BD and SD pads
 while stopped make none; PLAY again seeds again (A02, trigs 0x117).
-Retrigs weren't set in the emulator (the RTRG popup's switch didn't change
-with knob A, its push or YES); the trace's count shows they add no
-trig_fire call. Cost, DMA timer 0 ticks in a measuring build
+Retrigs weren't set in the emulator. Cost, DMA timer 0 ticks in a measuring build
 (`-DCORE_SEQ_MEASURE`, core's parts and the subscribers, of the 88,010 a
 1/1500 s block): a tick with a step, one subscriber 289 to 292 (0.33%),
 three 555 to 558 (0.63%); the PLAY tick (seed, two calls, `ev_transport`)
 516 and 1,047 (1.19%, once a PLAY, with the two extra subscribers'
 work); a tick without a step 23 playing, 28 stopped. Core's .run is 45,788
-bytes (+980), .bss 22,608; core + sidecar-check 0.4 take 84,044 of the
-128 KB area. Tempo on a unit is left for the run. Not yet on a unit.
+bytes (+980), .bss 22,608. Tempo on a unit is left for the run. Not yet on a unit.
 
 Part 6, payloads and the bigger area (core 0.11 + sidecar-check 0.6 +
 lock-check 1.11, build SC61), in analog-emu (dtboot, OS 1.74, upstream

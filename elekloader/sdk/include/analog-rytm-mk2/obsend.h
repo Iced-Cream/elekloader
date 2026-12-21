@@ -2,7 +2,7 @@
 /* Copyright (C) 2026 irpina, Iced-Cream and the elekloader contributors. */
 /* Part of elekloader, https://github.com/elekloader/elekloader (see NOTICE). */
 /* core-ar2 0.38: ev_ob_send, the Overbridge stream to the computer just before
- * stock writes it (docs/ADAPTING.md, "The stream to the computer"; mods/core-ar2/
+ * stock writes it (docs/ADAPTING.md, `ev_ob_send`; mods/core-ar2/
  * modpoints.s).
  *
  *   "subscribe": [{"event": "ev_ob_send", "fn": "my_ob", "order": 50}],
