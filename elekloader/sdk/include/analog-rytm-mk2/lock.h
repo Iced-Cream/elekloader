@@ -100,8 +100,8 @@ int core_lock_code(unsigned field);
 int core_lfo_offset(int track, unsigned field);
 
 /* core-ar2 0.8: the field's p-lock on the trig track (0..12) last played,
- * in min..max, or -1 when that trig has none. Set with the trig's other locks,
- * before it sounds; the mod uses it in place of the sound's value for that
+ * in min..max, or -1 when that trig has none. Set in the audio block
+ * that takes the trig to play, before its voices; the mod uses it in place of the sound's value for that
  * trig. A p-lock is set like a stock one: a trig held, the parameter's knob
  * (its id) turned. It is a lock row in the pattern, coded by the field's
  * lock code, so it shares the pattern's 72 rows with stock's (71 used at

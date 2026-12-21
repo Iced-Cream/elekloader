@@ -40,8 +40,10 @@
  *   - live recording: a mod parameter's knob turned and its NRPN or CC
  *     received (pages.s, midi.c) lock the value on the step the track
  *     plays, as stock's live record (0x400af762) locks its own;
- *   - playback (0x4009a954, a trig's locks): core notes the trig's mod
- *     locks per track, which mods read with core_lock_value.
+ *   - playback (0x4009a954, a trig's locks, made a step ahead of the sound):
+ *     core notes the step's locks (seq.c), and when the audio interrupt takes
+ *     the trig to play, its mod locks per track, which mods read with
+ *     core_lock_value.
  *
  * After a change to a live pattern's locks, core writes its mod rows into
  * the stored pattern, as stock's rebuild would (stock does not rebuild for a
@@ -1035,17 +1037,16 @@ void core_lock_record(int track, int code, int value)
         core_rows_paste(rec, step, code, value << 8);
 }
 
-/* ---- playback: the trig's locks (0x4009a954: track, out, the step's
- * locks, ...) ---- */
-void core_seq_edge(void);
-
+/* ---- playback: a trig's locks, step its step's in the live pattern, 0 none.
+ * From the audio interrupt as it takes the trig to play (seq.c's
+ * core_seq_take): it only reads the ledger, whose arrays the tasks swap with
+ * interrupts masked ---- */
 void core_rows_trig(int track, unsigned step)
 {
-    struct ledger *l = led[region_of(step)];
+    struct ledger *l = step ? led[region_of(step)] : 0;
     int i, c, n;
     if ((unsigned)track >= 13)
         return;
-    core_seq_edge();                    /* (0.11) the first step after PLAY first (seq.c) */
     for (i = 0; i < now_n[track]; i++)
         core_lock_now[track][now_set[track][i]] = 0;
     n = 0;

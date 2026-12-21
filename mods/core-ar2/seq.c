@@ -23,10 +23,10 @@
  * The first step after PLAY: its trig record was made before PLAY, so the
  * clock doesn't call trig_fire for it and core's trig-locks site
  * (0x4009a954) doesn't see it on the first loop. At the tick the play state
- * becomes 1, core seeds it: each track with a trig waiting in the trig
- * queue (stock made it, its condition evaluated) takes step 1's mod locks
- * in the playing pattern (core_lock_value), and ev_seq_step(0x1fff |
- * CORE_SEQ_FIRST, trigs) comes first, trigs being those tracks.
+ * becomes 1, core seeds it: ev_seq_step(0x1fff | CORE_SEQ_FIRST, trigs)
+ * comes first, trigs being the tracks with a trig waiting in the trig queue
+ * (stock made it, its condition evaluated). Its mod locks (core_lock_value)
+ * are step 1's in the playing pattern, from when that trig is taken to play.
  */
 
 #include <stdint.h>
@@ -88,6 +88,13 @@ static int state;                               /* the play state the last tick 
 static int seeded;                              /* the first step after PLAY was seeded */
 static uint32_t seed_trigs;
 
+/* where the trigs' locks are, for their mod locks (rows.c), which switch when
+ * the audio interrupt takes the trig to play, as stock's own do: made, the
+ * step the trig-locks site saw last on each track; due, each queue slot's
+ * (NO_LOCKS: a trig whose locks the site did not see; 0: not the clock's) */
+#define NO_LOCKS 1u
+static volatile uint32_t made[TRACKS], due[TRACKS][4];
+
 #ifdef CORE_SEQ_MEASURE
 /* a measuring build only (-DCORE_SEQ_MEASURE): DMA timer 0 ticks core's
  * parts took on the ticks with a step, the subscribers included */
@@ -100,29 +107,32 @@ struct { char magic[4]; uint32_t n, sum, max, fired, idle_n, idle_sum; } core_se
 #define FIRED_DONE() do {} while (0)
 #endif
 
-/* the first step after PLAY: its mod locks and its trigs. The clock's
- * PLAY tick also makes step 2's trigs, and the trig-locks site sets their
- * locks at once, so the seed runs before the first of them: at the first
- * of the trig-locks site (rows.c), the fired site and the exit on that
- * tick, while the trig queue holds only step 1's trigs. */
+/* the first step after PLAY: its trigs. The clock's PLAY tick also makes
+ * step 2's, so the seed runs before the first of them: at the first of the
+ * trig-locks site (rows.s), the fired site and the exit on that tick, while
+ * the trig queue holds only step 1's trigs. */
 void core_seq_edge(void)
 {
-    int p, t;
-    unsigned obj;
+    int t;
     uint32_t m = 0;
     if (seeded || state == 1 || PLAY_STATE != 1)
         return;
     seeded = 1;
-    p = PATTERN_NOW;
-    if ((unsigned)p < 128) {
-        obj = PATTERNS + PATTERN_SIZE * (unsigned)p;
+    if ((unsigned)PATTERN_NOW < 128)
         for (t = 0; t < TRACKS; t++)
-            if (QUEUED[t]) {
+            if (QUEUED[t])
                 m |= 1u << t;
-                core_rows_trig(t, obj + LOCKS + TRACK_LOCKS * t);
-            }
-    }
     seed_trigs = m;
+}
+
+/* 0x4009a954 (rows.s): trig_fire is at the locks of the step it makes for
+ * track. From the clock, or from the UI task for a step it makes itself (the
+ * first before PLAY) */
+void core_seq_made(int track, unsigned locks)
+{
+    core_seq_edge();
+    if ((unsigned)track < TRACKS)
+        made[track] = locks;
 }
 
 /* (0.34) the trig queue's steps (core_trig_step): the step each
@@ -172,16 +182,20 @@ static int speed_in(unsigned obj, int track)
  * queued it in slot */
 void core_seq_fired(int track, int slot, const volatile unsigned char *clock)
 {
+    uint32_t locks;
     T0();
     if ((unsigned)track >= TRACKS)
         return;
     core_seq_edge();
+    locks = made[track];
+    made[track] = 0;
     steps |= 1u << track;
     if (TRIG_RECORD) {
         trigs |= 1u << track;
         if ((unsigned)slot < SLOTS) {
             int p = clock[CLOCK_FLAG] > 0 ? PATTERN_FLAGGED : PATTERN_NOW;
             unsigned obj = PATTERNS + PATTERN_SIZE * (unsigned)p;
+            due[track][slot] = locks ? locks : NO_LOCKS;
             queued[track][slot] = (unsigned)p < 128 ?
                 PACK(p, landing(obj, track, clock[CLOCK_STEP]) & 63, speed_in(obj, track) & 7) : 0;
         }
@@ -195,17 +209,25 @@ void core_seq_fired(int track, int slot, const volatile unsigned char *clock)
  * slot 0, a pad's or a trig key's play, which has no step */
 void core_seq_take(int track, int slot)
 {
-    uint32_t q;
+    uint32_t q, l;
     int p;
     if ((unsigned)track >= TRACKS || (unsigned)slot >= SLOTS)
         return;
     q = queued[track][slot];
+    l = due[track][slot];
     queued[track][slot] = 0;
+    due[track][slot] = 0;
     if (!q && slot == 0 && (unsigned)(p = PLAY_PATTERN[track]) < 128) {
         unsigned obj = PATTERNS + PATTERN_SIZE * (unsigned)p;
         q = PACK(p, landing(obj, track, PLAY_STEP[track]) & 63, speed_in(obj, track) & 7);
+        if (!l && PLAY_STATE == 1)              /* the first step after PLAY */
+            l = obj + LOCKS + TRACK_LOCKS * (unsigned)track;
     }
     taken[track] = q;
+    if (!l && PLAY_STATE != 1)                  /* stopped: the step the UI task made last */
+        l = made[track];
+    if (l)                                      /* else a pad's play: the last trig's locks stay */
+        core_rows_trig(track, l == NO_LOCKS ? 0 : l);
 }
 
 int core_trig_step(int track, struct core_trig_step *out)
@@ -243,7 +265,7 @@ void core_seq_exit(void)
             int t, k;
             for (t = 0; t < TRACKS; t++)
                 for (k = 0; k < SLOTS; k++)
-                    queued[t][k] = 0;
+                    queued[t][k] = due[t][k] = 0;
         }
         state = now;
         for (x = ev_transport; *x; x++)

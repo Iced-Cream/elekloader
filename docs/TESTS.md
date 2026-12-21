@@ -71,6 +71,7 @@ python tests/test_core_ar2_sample.py  # needs the unicorn module and m68k-linux-
 python tests/test_core_ar2_fx_sends.py   # the same needs: core-ar2 0.27's ev_fx_sends, run on a ColdFire
 python tests/test_core_ar2_ob_send.py   # the same needs: core-ar2 0.38's ev_ob_send at stock's Overbridge writer
 python tests/test_core_ar2_old_locks.py   # the same needs: core-ar2 0.38's old mod p-locks for ev_store_adopt's handlers
+python tests/test_core_ar2_trig_locks.py   # the same needs: when a trig's mod p-locks switch in core-ar2
 ELEKLOADER_STOCK=Digitakt_OS1.53.syx ELEKLOADER_MODS=path/to/mods python tests/test_link.py
 ELEKLOADER_STOCK=... ELEKLOADER_STOCK_154=Digitakt_OS1.54.syx ELEKLOADER_MODS=... python tests/test_sdk.py   # the example needs the cross compiler
 ELEKLOADER_RELEASES=folder/of/stock/files python tests/test_releases.py   # every known release, and its cores
