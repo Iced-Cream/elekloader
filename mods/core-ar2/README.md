@@ -23,6 +23,7 @@ images and checked by the code around it
 | `ev_settings` | 0x400db87e | 0x400db8ea | 0x40058800 | the SETTINGS menu's builder, 0x400db174 (1.73); rejoins 6 bytes on |
 | `ev_render_in` | 0x4011fb02 | 0x4011fb6e | 0x40077428 | the audio interrupt (vector 191), 32 frames a block |
 | `ev_render_out` | 0x40121656 | 0x401216c2 | 0x400784c8 | its only exit; the frame is 0xb4 (the Digitakt's 0xa8) |
+| `ev_ob_send` (`keep2`, 0.38) | — | 0x4011fe74, 0x401214b8 | — | the audio interrupt's two calls (one on each of its paths) of the routine that writes the Overbridge stream's packets, 0x40005c6e: the handlers see the 32 frames first |
 
 1.74's main OS is 1.73's with code added for Outbox 8's main-output
 routing, so its sites and routines are 1.73's moved (+0x6c, `FN_MGR`

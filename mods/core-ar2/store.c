@@ -1263,7 +1263,7 @@ int st_proj_init(void *project, int a, int b, int c)
  * mods are linked (main() at 0x40100966, the hook at 0x401009e0), so it
  * leaves the stored project as it is and tells no mod: core finishes it at
  * the hook, after ev_boot_drive (core_boot_drive below). */
-void core_rows_forget(void);
+void core_rows_forget(int keep);
 
 static void guard_take(const unsigned char *img);
 static void stored_clear(void);
@@ -1275,7 +1275,8 @@ static void stored_clear(void);
  * pattern (13,101 B) in the loaded image, id the image's layout ID. The
  * project load reads the patterns before the kits (0x4000cd2e), so this
  * waits for the whole load. A pattern whose stock locks a handler moved
- * (core_pattern_locks_map) has its rows rebuilt into the stored project
+ * (core_pattern_locks_map), or in which it set locks of its own
+ * (core_pattern_locks_put), has its rows rebuilt into the stored project
  * at once (0x40009216, through rows.c's core_rebuild), unless the guard
  * keeps the stored project as saved: the stored project's header is this
  * build's from here on, so no later load of the pattern from it comes
@@ -1288,12 +1289,16 @@ static void stored_clear(void);
 unsigned char *core_patadopt_live(int n);
 void core_patadopt_begin(unsigned char *live);
 int core_patadopt_end(void);
+void core_rows_old_take(int n, int had);         /* rows.c: its old mod rows, for the handlers */
+int core_rows_old_done(void);
 
-static void patterns_adopt(unsigned char *from, unsigned id)
+/* old: the image's mod rows are another layout's (core_rows_forget kept them
+ * for the handlers) */
+static void patterns_adopt(unsigned char *from, unsigned id, int old)
 {                                       /* each with its kit's ID (patadopt.c) */
     unsigned char *live;
     unsigned kid;
-    int n;
+    int n, set;
     if (!*ev_store_adopt)
         return;
     for (n = 0; n < 129; n++) {
@@ -1305,9 +1310,11 @@ static void patterns_adopt(unsigned char *from, unsigned id)
          * rewrites, decide (decided 2026-12-20, unit run T726) */
         if (known_id(id) && known_id(kid))
             continue;
+        core_rows_old_take(n, old);
         core_patadopt_begin(live);
         adopt(SC_PATTERN, live, from + STORED_PATTERN0 + STORED_PATTERN_SIZE * n, kid);
-        if (core_patadopt_end() && !guard)
+        set = core_rows_old_done();
+        if ((core_patadopt_end() | set) && !guard)
             LOCKS_REBUILD(S + STORED_PATTERN0 + STORED_PATTERN_SIZE * n + REC_LOCKS, live + LIVE_LOCKS, 0);
     }
 }
@@ -1317,7 +1324,7 @@ static struct moved pmv[MOVES_MAX];
 
 static void proj_finish(unsigned char *from)
 {
-    int s, nmv;
+    int s, nmv, old;
     unsigned dropped = 0;
     /* (0.24) the load's slot and the layout its image carried; a layout
      * this build can't read turns the guard on in per-project mode, and
@@ -1328,8 +1335,9 @@ static void proj_finish(unsigned char *from)
     guard = guard_auto && loaded_id && !known_id(loaded_id);
     /* its mod p-locks' codes are its layout's (rows.c, 0.8); no trig of it
      * has played yet */
-    if (!from || !known_id(store_id(from)))
-        core_rows_forget();
+    old = !from || !known_id(store_id(from));
+    if (old)                             /* kept for patterns_adopt below when it runs */
+        core_rows_forget(from && st_image && *ev_store_adopt);
     core_rows_now_reset();
     for (s = SC_GLOBAL; s <= SC_PROJECT; s++)
         if (!store_ok(from, s))
@@ -1347,7 +1355,7 @@ static void proj_finish(unsigned char *from)
      * the ID taken before the clear, which at the boot's load (from == S)
      * has written this build's (0, no storage, included), or by its kit's */
     if (from && st_image)
-        patterns_adopt(from, loaded_id);
+        patterns_adopt(from, loaded_id, old);
     load_boot = ext_boot;                /* the guard's lift starts the extension as this load would */
     core_ext_finish(ext_boot, proj_slot);    /* (0.28) the loaded project's extension */
     core_sample_sync();                  /* (0.30) its sample slots' identities: fields of a changed slot cleared */

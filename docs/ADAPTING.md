@@ -2403,6 +2403,13 @@ right knobs (`analog-rytm-mk2/store.h`):
   at once (unless the guard keeps it as saved), so the pattern is adopted
   once; later loads read this build's header. 1 moved, 0 nothing to move,
   -1 a bad argument.
+- **`core_pattern_old_locks(pattern, track, code, out)`** and
+  **`core_pattern_locks_put(pattern, track, field, v)`**, inside the
+  handler's call only: a mod whose older build kept its p-locks as lock rows
+  of its own reads such a row by the code that build gave it (42..127) and
+  sets it as its lockable field's locks, 64 steps at a time, -1 for none.
+  Only a project whose image carries an ID the build does not read has old
+  rows to read; the ones no handler took are dropped, as all were before.
 
 **When a project changes.** A mod that keeps its own copy of a field, or
 sets things up per project, subscribes to `ev_project`:
@@ -3184,6 +3191,11 @@ note): keep them short, never wait, and send MIDI only with
 - `ev_analog_frame` (core 0.37), `void f(uint32_t *frame)`: the analog
   voices' control frame, once an audio block, before stock sends it;
   `ev_voice_start` and `ev_voice_end` say which track owns each voice.
+- `ev_ob_send` (core 0.38), `void f(int32_t *frames, int32_t n)`
+  (`analog-rytm-mk2/obsend.h`): the receive buffer, 32 frames of 12 words
+  (the main mix, the eight voices, the audio input), once an audio block just before
+  stock writes it to the computer as the Overbridge stream. What a handler
+  writes there changes only that stream. It may use the MAC unit.
 - `core_track_words(t)` (core 0.37): track t's (0..12) 42 parameter words
   after its p-locks and before the LFO, as `ev_param_block`'s pre 1 sees
   them (the send levels among them).

@@ -130,9 +130,26 @@ typedef void (*ev_store_adopt_fn)(unsigned scope, void *live, const unsigned cha
  * moves to code map[c], with its fine part. map is 42 bytes, a permutation
  * of 0..41, so the pattern's rows keep their count. 1 when a lock moved, 0
  * when none did, -1 for a bad argument. A mod's own lock codes (42..127)
- * are not touched. */
+ * are not touched.
+ *
+ * core_pattern_old_locks: only inside that call too: the mod lock row of
+ * code (42..127, as the build that saved the project numbered it) on track
+ * (0..12) in a project whose image carries a layout ID this build does not
+ * read: out[step] its value, -1 none, for 64 steps; the count, 0 for none,
+ * -1 for a bad argument. Such rows are dropped when the handlers are done,
+ * since a code means nothing in another layout. A row says nothing about who
+ * wrote it: take only codes and tracks the mod's own older build used, and
+ * only where something else (the kit, say) shows that build saved it.
+ *
+ * core_pattern_locks_put: only inside that call: the p-locks of the mod's
+ * lockable field on track (a kit field's is 12) become v[0..63], -1 none.
+ * 1 when set, 0 when there was no memory, -1 for a bad argument. Core
+ * writes them into the stored project's rows at once, under stock's 71 as
+ * ever: a handler that puts no more rows than it read has room. */
 void *core_pattern_sound(void *pattern, int track);
 int core_pattern_locks_map(void *pattern, int track, const unsigned char *map);
+int core_pattern_old_locks(void *pattern, int track, int code, short *out);
+int core_pattern_locks_put(void *pattern, int track, unsigned field, const short *v);
 
 /* core-ar2 0.24: per-project layouts (mods/core-ar2/store.c, its "per-project
  * state" comment), for a Drive Loader that gives each project slot its own

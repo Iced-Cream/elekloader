@@ -134,6 +134,7 @@ unsigned core_lock_field(const struct core_lock_param *p);
 int core_lock_min(const struct core_lock_param *p);
 int core_lock_max(const struct core_lock_param *p);
 int core_lock_shift(const struct core_lock_param *p);
+static int clamp(const struct core_lock_param *p, int v);
 unsigned core_store_get(unsigned field, void *item, int index);
 extern const unsigned core_store_ids[];         /* this build's layout ID first */
 
@@ -806,15 +807,128 @@ void core_dump_in(unsigned char *buf)
 }
 
 /* st_proj_load: a project of a layout this build does not read keeps no mod
- * locks */
-void core_rows_forget(void)
+ * locks. keep (store.c, when patterns will be handed to ev_store_adopt's
+ * handlers): the stored rows go now, and the locks they held stay in the
+ * ledger until each pattern's turn (core_rows_old_take). */
+void core_rows_forget(int keep)
 {
     int k;
     for (k = 0; k < 129; k++) {
         unappend(stored_rows(k));
-        drop(store_of(k), store_of(k) + STORE_LOCKS);
+        if (!keep)
+            drop(store_of(k), store_of(k) + STORE_LOCKS);
         core_steps_clear(store_of(k), store_of(k) + STORE_LOCKS, 1);
     }
+}
+
+/* ---- (0.38) an old project's mod rows, for ev_store_adopt's handlers ----
+ * A lock code belongs to a layout, so the rows of a project this build does
+ * not read can't stay under their codes. While its patterns are handed over
+ * (store.c, patterns_adopt), a handler reads the rows of the pattern in hand
+ * by the code its older build gave them, and sets what it knows as locks of
+ * its own fields. */
+static struct ent *old;                 /* the pattern in hand's, by address then code */
+static int old_n, old_k = -1;           /* their count; the pattern, -1 outside a handler's call */
+static int old_set;                     /* a handler set locks in it */
+
+/* pattern k's old locks leave the ledger for its handlers' calls; with had 0
+ * (a pattern whose rows this build could read) its ledger stays */
+void core_rows_old_take(int k, int had)
+{
+    struct ledger *l;
+    int i;
+    old = 0;
+    old_n = old_set = 0;
+    old_k = k;
+    if (!had)
+        return;
+    l = led[k];
+    if (l && l->n > dead[k] && (old = (struct ent *)NEW(sizeof(struct ent) * l->n)) != 0)
+        for (i = 0; i < l->n; i++)
+            if (l->e[i].code <= LAST_CODE)
+                old[old_n++] = l->e[i];
+    drop(store_of(k), store_of(k) + STORE_LOCKS);
+}
+
+/* 1 when a handler set locks in the pattern (its rows are then rebuilt) */
+int core_rows_old_done(void)
+{
+    if (old)
+        DELETE(old);
+    old = 0;
+    old_n = 0;
+    old_k = -1;
+    return old_set;
+}
+
+static int old_pattern(const void *pattern)
+{
+    return old_k >= 0 && (unsigned)pattern == LIVE_PATTERNS + PATTERN_SIZE * old_k;
+}
+
+/* store.h: the pattern in hand's old rows of code on track, a value a step
+ * (-1 none); their count, -1 for a bad argument */
+int core_pattern_old_locks(void *pattern, int track, int code, short *out)
+{
+    unsigned a;
+    int i, n = 0;
+    if (!old_pattern(pattern) || (unsigned)track > 12 || code < FIRST_CODE || code > LAST_CODE || !out)
+        return -1;
+    for (i = 0; i < 64; i++)
+        out[i] = -1;
+    a = store_of(old_k) + TRACK_LOCKS * track;
+    for (i = 0; i < old_n; i++)
+        if (old[i].code == code && old[i].addr >= a && old[i].addr < a + STEPS_LOCKS) {
+            out[(old[i].addr - a) / STEP_LOCKS] = old[i].value;
+            n++;
+        }
+    return n;
+}
+
+/* store.h: field's p-locks on track become v[0..63] (-1 none) */
+int core_pattern_locks_put(void *pattern, int track, unsigned field, const short *v)
+{
+    const struct core_lock_param *p;
+    struct ledger *l;
+    struct ent *add;
+    unsigned a, at;
+    int code, i, k, s, end;
+    if (!old_pattern(pattern) || (unsigned)track > 12 || !v || !(code = core_lock_code(field)) ||
+        !(p = core_lock_by_code(code)) || (field >> 28 == 2) != (track == 12))   /* a kit field: the FX track's */
+        return -1;
+    a = store_of(old_k) + TRACK_LOCKS * track;
+    l = led[old_k];
+    i = l ? lower(l, a) : 0;
+    end = l ? lower(l, a + STEPS_LOCKS) : 0;
+    if (!(add = (struct ent *)NEW(sizeof(struct ent) * (end - i + 64))))
+        return 0;
+    for (k = s = 0; s < 64; s++) {      /* by address, then code, as put keeps them */
+        int in = 0;
+        at = a + STEP_LOCKS * s;
+        for (; i < end && l->e[i].addr <= at; i++) {
+            if (l->e[i].code == DEAD || l->e[i].code == code)
+                continue;
+            if (!in && l->e[i].code > code && v[s] >= 0) {
+                add[k].addr = at;
+                add[k].code = code;
+                add[k].pad = 0;
+                add[k++].value = clamp(p, v[s]);
+                in = 1;
+            }
+            add[k++] = l->e[i];
+        }
+        if (!in && v[s] >= 0) {
+            add[k].addr = at;
+            add[k].code = code;
+            add[k].pad = 0;
+            add[k++].value = clamp(p, v[s]);
+        }
+    }
+    s = replace(a, a + STEPS_LOCKS, add, k);
+    DELETE(add);
+    if (s)
+        old_set = 1;
+    return s;
 }
 
 /* ---- trig copy and paste ---- */
@@ -871,7 +985,6 @@ static int put(unsigned addr, int code, int v);
 
 /* 0x400c058c (rows.s): (track record, step, code, value 8.8, fine) for a
  * code above 41; 1 when it was set */
-static int clamp(const struct core_lock_param *p, int v);
 
 int core_rows_paste(unsigned rec, int step, int code, int value)
 {
