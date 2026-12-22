@@ -3056,7 +3056,9 @@ def test_core_ar2_0_38_adopts_patterns_at_the_boots_load():
     gate = body[clear:call]
     assert 'store_id(from)' not in gate, 'patterns_adopt is gated by the ID after the clear'
     assert 'known_id(loaded_id)' not in gate, 'a known header alone does not skip the patterns'
-    assert 'patterns_adopt(from, loaded_id, old)' in body
+    assert 'patterns_adopt(from, loaded_id)' in body
+    # another build's project is known for one before its lock rows and its header would go
+    assert body.index('core_foreign =') < body.index('core_rows_forget(') < body.index('stored_clear()')
     pa = src[src.index('static void patterns_adopt('):]
     pa = pa[:pa.index('\n}\n')]
     assert 'kid = core_patadopt_id(live, id)' in pa

@@ -30,7 +30,7 @@ class OldLocks(unittest.TestCase):
     def setUpClass(cls):
         cls.img = Image([os.path.join(FIX, 'harness.s'), os.path.join(FIX, 'handlers.c')])
 
-    def go(self, keep=1, had=1, poor=0, ext=0):
+    def go(self, keep=1, poor=0, ext=0):
         img = self.img
         uc = img.machine()
         uc.reg_write(R.UC_M68K_REG_SR, 0x2000)      # rows.c masks interrupts
@@ -39,7 +39,7 @@ class OldLocks(unittest.TestCase):
         uc.mem_map(0x405c0000, 0xe40000)            # the stored project and the live patterns
         uc.mem_write(NEW, struct.pack('>HI', 0x4ef9, img.sym['stub_new']))
         uc.mem_write(DELETE, struct.pack('>HI', 0x4ef9, img.sym['stub_delete']))
-        for k, v in (('in_keep', keep), ('in_had', had), ('in_poor', poor), ('in_ext', ext)):
+        for k, v in (('in_keep', keep), ('in_poor', poor), ('in_ext', ext)):
             img.put(uc, k, v)
         uc.emu_start(img.sym['_start'], img.sym['done'], count=3000000)
         self.assertEqual(uc.reg_read(R.UC_M68K_REG_PC), img.sym['done'])
@@ -50,7 +50,7 @@ class OldLocks(unittest.TestCase):
 
     def test_a_handler_reads_the_old_rows_and_sets_its_own(self):
         get = self.go()
-        self.assertEqual(get('out_ents_kept'), (4,))
+        self.assertEqual(get('out_ents_kept') + get('out_took'), (4, 1))
         self.assertEqual(get('out_ents_after'), (0,))           # they left the ledger for the call
         self.assertEqual(get('out_n43') + get('out_n44'), (3, 0))
         self.assertEqual(get('out_put') + get('out_set'), (1, 1))
@@ -64,12 +64,7 @@ class OldLocks(unittest.TestCase):
 
     def test_without_handlers_the_old_rows_go_at_once(self):
         get = self.go(keep=0)
-        self.assertEqual(get('out_ents_kept'), (0,))
-        self.assertEqual(get('out_n43'), (0,))
-
-    def test_a_pattern_whose_rows_this_build_reads_offers_none_and_keeps_them(self):
-        get = self.go(had=0)
-        self.assertEqual(get('out_ents_after'), (4,))
+        self.assertEqual(get('out_ents_kept') + get('out_took'), (0, 0))
         self.assertEqual(get('out_n43'), (0,))
 
     def test_no_memory_sets_nothing(self):

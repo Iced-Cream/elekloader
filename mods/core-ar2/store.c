@@ -109,6 +109,7 @@
 #define KIT_STORED 2610
 #define STORED_KIT_SOUNDS 46                    /* a stored kit's 12 sounds, 162 B each */
 #define SOUND_STORED 162
+#define STORED_MACHINE 0x7c                     /* a stored sound's machine */
 #define POOL_AT 0x1f4397
 
 /* From the linker, out of the lockfile: the IDs this build reads (its own
@@ -213,6 +214,13 @@ static volatile int proj_slot = -1, slot_next = -1;
 #define ACTIVE_BYTE (*(volatile signed char *)0x405c8e4d)   /* stock's active slot, battery-backed; -1 none */
 static unsigned loaded_id;
 static volatile unsigned char guard, guard_auto;
+/* (0.38) foreign.c: the live project is another build's, on a boot without
+ * the +Drive's mods; its lock rows are kept and play nothing (rows.c) */
+#define AUTO_FOREIGN 2                  /* store.h CORE_GUARD_FOREIGN */
+volatile unsigned char core_foreign;
+int core_foreign_image(const unsigned char *img);
+void core_foreign_sound(unsigned char *to, unsigned was);
+void core_foreign_kits(unsigned char *to, const unsigned char *from, int all);
 static int load_boot;                   /* the last finished load was the boot's (core_store_guard) */
 
 static unsigned gen(int scope)
@@ -570,7 +578,7 @@ int st_sound_save(unsigned char *dst, unsigned char *live, int a)
 {
     unsigned f = LFO_DST, c = live ? live[LIVE_DST] : 0;
     int mine = f && c >= 42 && c <= 127 && core_lock_lfo(c), r, kept = dst && guarded_at(dst);
-    unsigned char was[SOUND_STORED];
+    unsigned char was[SOUND_STORED], machine = kept ? dst[STORED_MACHINE] : 0;
     if (f && live)
         core_store_set(f, live, 0, mine ? c - 41 : 0);
     if (kept)                           /* (0.24) the guard: the saved copy's mod bytes stay */
@@ -580,6 +588,8 @@ int st_sound_save(unsigned char *dst, unsigned char *live, int a)
         if (mine)
             dst[STORED_DST] = DST_NONE;
         sound_bytes(dst, was);
+        if (core_foreign)
+            core_foreign_sound(dst, machine);
     } else if (dst && live) {
         int j;
         if (mine)
@@ -1238,7 +1248,7 @@ int st_proj_init(void *project, int a, int b, int c)
     boot_loaded = 0;                    /* (0.14) nothing of a boot load is left to finish */
     proj_slot = slot_next = -1;         /* (0.24) a new project has no slot until its save */
     loaded_id = 0;
-    guard = 0;
+    guard = core_foreign = 0;
     core_rows_now_reset();
     store_clear(S, 0, STORE_BYTES);
     store_header(S);
@@ -1289,12 +1299,10 @@ static void stored_clear(void);
 unsigned char *core_patadopt_live(int n);
 void core_patadopt_begin(unsigned char *live);
 int core_patadopt_end(void);
-void core_rows_old_take(int n, int had);         /* rows.c: its old mod rows, for the handlers */
+int core_rows_old_take(int n);                  /* rows.c: its old mod rows, for the handlers */
 int core_rows_old_done(void);
 
-/* old: the image's mod rows are another layout's (core_rows_forget kept them
- * for the handlers) */
-static void patterns_adopt(unsigned char *from, unsigned id, int old)
+static void patterns_adopt(unsigned char *from, unsigned id)
 {                                       /* each with its kit's ID (patadopt.c) */
     unsigned char *live;
     unsigned kid;
@@ -1307,13 +1315,14 @@ static void patterns_adopt(unsigned char *from, unsigned id, int old)
         /* a header this build knows can be another build's, left in the
          * stored project by a build without storage (its loads and saves
          * keep these bytes): the pattern's kit's sounds, which every load
-         * rewrites, decide (decided 2026-12-20, unit run T726) */
+         * rewrites, decide (decided 2026-12-20, unit run T726), for its mod
+         * rows too, which then leave the stored pattern here */
         if (known_id(id) && known_id(kid))
             continue;
-        core_rows_old_take(n, old);
+        set = core_rows_old_take(n);
         core_patadopt_begin(live);
         adopt(SC_PATTERN, live, from + STORED_PATTERN0 + STORED_PATTERN_SIZE * n, kid);
-        set = core_rows_old_done();
+        set |= core_rows_old_done();
         if ((core_patadopt_end() | set) && !guard)
             LOCKS_REBUILD(S + STORED_PATTERN0 + STORED_PATTERN_SIZE * n + REC_LOCKS, live + LIVE_LOCKS, 0);
     }
@@ -1332,11 +1341,15 @@ static void proj_finish(unsigned char *from)
     proj_slot = slot_next;
     slot_next = -1;
     loaded_id = from && st_image ? store_id(from) : 0;
-    guard = guard_auto && loaded_id && !known_id(loaded_id);
+    s = loaded_id && !known_id(loaded_id);
+    guard = s && guard_auto & 1;
+    core_foreign = guard_auto & AUTO_FOREIGN && from && st_image && !*ev_store_adopt &&
+                   (s || core_foreign_image(from));
+    guard |= core_foreign;
     /* its mod p-locks' codes are its layout's (rows.c, 0.8); no trig of it
      * has played yet */
     old = !from || !known_id(store_id(from));
-    if (old)                             /* kept for patterns_adopt below when it runs */
+    if (old && !core_foreign)            /* kept for patterns_adopt below when it runs */
         core_rows_forget(from && st_image && *ev_store_adopt);
     core_rows_now_reset();
     for (s = SC_GLOBAL; s <= SC_PROJECT; s++)
@@ -1355,7 +1368,7 @@ static void proj_finish(unsigned char *from)
      * the ID taken before the clear, which at the boot's load (from == S)
      * has written this build's (0, no storage, included), or by its kit's */
     if (from && st_image)
-        patterns_adopt(from, loaded_id, old);
+        patterns_adopt(from, loaded_id);
     load_boot = ext_boot;                /* the guard's lift starts the extension as this load would */
     core_ext_finish(ext_boot, proj_slot);    /* (0.28) the loaded project's extension */
     core_sample_sync();                  /* (0.30) its sample slots' identities: fields of a changed slot cleared */
@@ -1586,6 +1599,8 @@ static void guard_take(const unsigned char *img)
 {
     to_stored(img, 2 | 8 | 0x20);
     copy_kits(S, img);
+    if (core_foreign)
+        core_foreign_kits(S, img, 1);
 }
 
 static void from_stored(unsigned char *img, int flags)
@@ -1595,8 +1610,11 @@ static void from_stored(unsigned char *img, int flags)
         for (i = 0; i < 4; i++)
             for (j = 0; j < 5; j++)
                 img[GLOBALS_AT + 80 * i + 0x4b + j] = S[GLOBALS_AT + 80 * i + 0x4b + j];
-    if (flags & 4)
+    if (flags & 4) {
         copy_kits(img, S);
+        if (core_foreign)
+            core_foreign_kits(img, S, 0);
+    }
     if (flags & 0x20)
         for (i = 0; i < 128; i++)
             sound_bytes(img + POOL_AT + SOUND_STORED * i, S + POOL_AT + SOUND_STORED * i);
@@ -1735,6 +1753,9 @@ void core_store_guard(int on)
         guard = 1;
     else if (guard) {
         guard = 0;
+        if (core_foreign && !known_id(loaded_id))
+            core_rows_forget(0);
+        core_foreign = 0;
         stored_clear();
         core_ext_unguard(load_boot, proj_slot);
         core_sample_sync();
@@ -1749,10 +1770,13 @@ int core_store_guarded(void)
 /* C4: per-project mode, from ev_boot_drive (before the boot's project load
  * finishes): a project load whose image carries a layout ID this build
  * can't read (not its own, not an ancestor) turns the guard on, before
- * ev_project. Off (the default), such a load drops that data, as before. */
+ * ev_project. Off (the default), such a load drops that data, as before.
+ * (0.38) CORE_GUARD_FOREIGN too, on a boot that loads no +Drive mod: a
+ * project another build's mods kept data in (foreign.c), whatever its ID,
+ * with its lock rows and its hidden machines. */
 void core_store_guard_auto(int on)
 {
-    guard_auto = on != 0;
+    guard_auto = on;
 }
 
 /* ---- the SysEx project commands: whole stored songs ----

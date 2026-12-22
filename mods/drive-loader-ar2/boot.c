@@ -565,13 +565,15 @@ static void write_store(void)
  * the flashed layout can't read the loaded project's +Drive fields (their extension and cold
  * stamp included), so core keeps that project's mod data as saved (core_store_guard_auto, before
  * the boot's load finishes): a save on this boot drops none of it (decided 2026-12-10). Nothing
- * is parsed, so a bad .store can't fault here. */
+ * is parsed, so a bad .store can't fault here.
+ * A boot that loads no mod keeps another build's project whole too, for the mods to convert once
+ * they load (CORE_GUARD_FOREIGN: Sidecar 0.5.3's, decided 2026-12-22). */
 void core_store_guard_auto(int on);   /* core-ar2 0.24 (analog-rytm-mk2/store.h) */
+#define GUARD_FOREIGN 2                  /* store.h CORE_GUARD_FOREIGN (core-ar2 0.38) */
 
 static void keep_data(void)
 {
-    if (exists(DL_STORE) || exists(DL_UNITS))
-        core_store_guard_auto(1);
+    core_store_guard_auto(GUARD_FOREIGN | (exists(DL_STORE) || exists(DL_UNITS)));
 }
 
 static void boot(void)
@@ -600,6 +602,7 @@ static void boot(void)
                 remove_file(".armed");
             }
             dl_skip_reason = DL_SKIP_KEY;
+            core_store_guard_auto(GUARD_FOREIGN);
         } else {                         /* the guard's flag too: [NO] has already skipped that
                                           * start, so the next boot links as ever (decided 2026-12-10) */
             remove_file(".armed");
@@ -634,8 +637,10 @@ static void boot(void)
         return;
     }
     read_store();
-    if (!n && !dl_store_prev)
-        return;                          /* no set chosen, no +Drive fields placed before */
+    if (!n && !dl_store_prev) {          /* no set chosen, no +Drive fields placed before */
+        core_store_guard_auto(GUARD_FOREIGN);
+        return;
+    }
     if (n && !dl_boot_choice) {
         dl_skip_reason = DL_SKIP_MEMORY;
         keep_data();
@@ -656,6 +661,7 @@ static void boot(void)
     t_link = DTCN0;
     if (loaded <= 0) {
         remove_file(".armed");           /* nothing runs, so nothing to guard */
+        core_store_guard_auto(GUARD_FOREIGN | (pj_mode != 0));
         return;
     }
     armed = 1;

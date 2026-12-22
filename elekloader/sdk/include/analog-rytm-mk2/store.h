@@ -164,7 +164,11 @@ int core_pattern_locks_put(void *pattern, int track, unsigned field, const short
  *   fields take writes again. core_store_guarded: on or not.
  * core_store_guard_auto(1), from ev_boot_drive: a load of a project whose
  *   layout this build can't read turns the guard on before ev_project;
- *   its sounds and kits reach their mods through ev_store_adopt. */
+ *   its sounds and kits reach their mods through ev_store_adopt.
+ *   CORE_GUARD_FOREIGN (0.38), for a boot that loads no +Drive mod: so does
+ *   a load of a project a build without core storage kept mod data in, and
+ *   its lock rows and hidden machines are kept too. */
+#define CORE_GUARD_FOREIGN 2
 extern int core_project_slot(void);
 extern unsigned core_project_layout_id(void);
 extern void core_store_guard(int on);

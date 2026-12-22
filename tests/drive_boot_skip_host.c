@@ -6,8 +6,8 @@
  *
  * KEY is 1 when [NO] is held at the boot; each FILE is a name in /mods that is there (.armed,
  * .store, .units). Runs the boot as far as a skip and prints one line:
- * "REASON r ARMED 0|1 GUARD 0|1": the skip reason, whether /mods/.armed is left, and whether
- * core's guard_auto was turned on. A boot that would go past the skips prints "REASON past". */
+ * "REASON r ARMED 0|1 GUARD g": the skip reason, whether /mods/.armed is left, and what
+ * core's guard_auto was set to. A boot that would go past the skips prints "REASON past". */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

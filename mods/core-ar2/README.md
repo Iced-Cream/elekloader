@@ -535,7 +535,7 @@ writes them into the stored pattern as rows, as stock's rebuild would.
 Pattern init (`st_pat_init`, Mod storage) also clears the pattern's mod
 locks, and a project load whose image's layout ID this build doesn't read
 (`st_proj_load`) drops every pattern's: codes are a build's, from its
-lockfile. A set or turn takes whole steps, starting a turn from the sound's
+lockfile (on a boot that loads no +Drive mods, `foreign.c` keeps them). A set or turn takes whole steps, starting a turn from the sound's
 value; values are clamped to the parameter's `min..max` and to 16383. A
 parameter above 127 (`core_lock_shift`) takes two rows per track, as stock's
 fine locks do: bits 13..7 in a row with its code and track, bits 6..0 in a
@@ -554,9 +554,7 @@ clear removes both and its undo brings them back; so do track clear and
 its undo, and a track copy, clear and paste; trig shift right twice moves
 them to steps 3 and 8, left once to 16 and 5 (wrapping); pattern clear and
 its undo; a pattern copy into A03 gives A03's stored pattern the row; after
-a power cycle with no save the pattern plays the lock (again on 26 Oct, after
-a fix: 0.8's layout check in `st_proj_load` read the ID's bytes wrongly and
-dropped every mod lock at each project load and boot). A SysEx dump of A01
+a power cycle with no save the pattern plays the lock. A SysEx dump of A01
 carries the mod row and the marker; sent back into A03 it keeps the row
 (and not the marker), and with the marker's ID changed or with no marker
 A03 gets no mod row. In the audio interrupt (26 Oct, timed with DMA timer

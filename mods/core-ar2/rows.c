@@ -127,6 +127,7 @@ struct ledger {
     struct ent e[];
 };
 
+extern volatile unsigned char core_foreign;     /* store.c (0.38) */
 struct core_lock_param;
 const struct core_lock_param *core_lock_by_id(int id, unsigned *code);
 const struct core_lock_param *core_lock_by_code(unsigned code);
@@ -834,23 +835,23 @@ static struct ent *old;                 /* the pattern in hand's, by address the
 static int old_n, old_k = -1;           /* their count; the pattern, -1 outside a handler's call */
 static int old_set;                     /* a handler set locks in it */
 
-/* pattern k's old locks leave the ledger for its handlers' calls; with had 0
- * (a pattern whose rows this build could read) its ledger stays */
-void core_rows_old_take(int k, int had)
+/* pattern k's old locks leave the ledger for its handlers' calls; 1 when it
+ * had any (its stored rows are then rebuilt without them) */
+int core_rows_old_take(int k)
 {
-    struct ledger *l;
+    struct ledger *l = led[k];
     int i;
     old = 0;
     old_n = old_set = 0;
     old_k = k;
-    if (!had)
-        return;
-    l = led[k];
-    if (l && l->n > dead[k] && (old = (struct ent *)NEW(sizeof(struct ent) * l->n)) != 0)
+    if (!l || l->n <= dead[k])
+        return 0;
+    if ((old = (struct ent *)NEW(sizeof(struct ent) * l->n)) != 0)
         for (i = 0; i < l->n; i++)
             if (l->e[i].code <= LAST_CODE)
                 old[old_n++] = l->e[i];
     drop(store_of(k), store_of(k) + STORE_LOCKS);
+    return 1;
 }
 
 /* 1 when a handler set locks in the pattern (its rows are then rebuilt) */
@@ -1045,7 +1046,7 @@ void core_lock_record(int track, int code, int value)
  * ledger, whose arrays the tasks swap with interrupts masked ---- */
 void core_rows_trig(int track, unsigned step, int keep)
 {
-    struct ledger *l = led[region_of(step)];
+    struct ledger *l = core_foreign ? 0 : led[region_of(step)];   /* another build's codes play nothing */
     int i, j, c, n;
     if ((unsigned)track >= 13)
         return;
