@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""When a trig's mod p-locks (core_lock_value) switch: as the audio interrupt takes the trig to play, not when the
+"""When a trig's mod p-locks (core_lock_value) switch: as the audio interrupt takes the trig or a live play, not when the
 sequencer makes it a step ahead (mods/core-ar2/seq.c and rows.c), run in unicorn (ColdFire V4e) with the rest of core
 as stubs (tests/fixtures/core-ar2-trig-locks). Needs the m68k-linux-gnu toolchain (or ELEKLOADER_CROSS) and the
 unicorn module; without them the test is skipped, not passed."""
@@ -18,6 +18,7 @@ from test_core_ar2_sample import CORE, ROOT, STACK, Image, _tools      # noqa: E
 
 FIX = os.path.join(ROOT, 'tests', 'fixtures', 'core-ar2-trig-locks')
 NEW, DELETE = 0x400827c4, 0x40082a4c
+REC_STATE, LIVE_RECORDING = 0x401816f4, 0x40036370       # not recording
 
 
 @unittest.skipUnless(_tools(), 'needs unicorn and the m68k-linux-gnu toolchain')
@@ -33,11 +34,14 @@ class TrigLocks(unittest.TestCase):
         uc.mem_map(0x80000000, 0x10000)             # the trig queue
         for at, sym in ((NEW, 'stub_new'), (DELETE, 'stub_delete')):
             uc.mem_write(at, struct.pack('>HI', 0x4ef9, img.sym[sym]))
+        for at in (REC_STATE, LIVE_RECORDING):
+            uc.mem_map(at & ~0xfff, 0x1000)
+            uc.mem_write(at, bytes.fromhex('70004e75'))         # moveq #0,%d0; rts
         uc.emu_start(img.sym['_start'], img.sym['done'], count=3000000)
         self.assertEqual(uc.reg_read(R.UC_M68K_REG_PC), img.sym['done'])
-        self.assertEqual(img.get(uc, 'outs'), 10)
-        got = struct.unpack('>10i', struct.pack('>10I', *img.get(uc, 'out', 10)))
-        self.assertEqual(got, (-1, -1, 10, 10, 20, 20, -1, 20, -1, -1))
+        self.assertEqual(img.get(uc, 'outs'), 15)
+        got = struct.unpack('>15i', struct.pack('>15I', *img.get(uc, 'out', 15)))
+        self.assertEqual(got, (-1, -1, 10, 10, 20, 20, -1, -1, 20, -1, 20, -1, -1, -1, -1))
 
 
 if __name__ == '__main__':

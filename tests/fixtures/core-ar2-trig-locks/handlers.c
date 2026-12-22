@@ -17,6 +17,8 @@ void core_seq_made(int track, unsigned out, unsigned locks);
 void core_seq_fired(int track, int slot, const volatile unsigned char *clock);
 void core_seq_take(int track, int slot);
 void core_seq_exit(void);
+void core_seq_live(int track, uint32_t taken);
+volatile uint32_t core_block = 1000;
 void core_midi_irq_drain(void) {}
 
 static unsigned char heap[0x3000] __attribute__((aligned(4)));
@@ -76,16 +78,30 @@ void go(void)
     note();                                     /* 5 */
     core_seq_take(FX, 2);
     note();                                     /* 6: step 3 sounds */
-    core_seq_made(FX, LIVE, s + STEP_LOCKS);
-    note();                                     /* 7: a live play of step 2 */
+    core_seq_made(FX, LIVE, s + STEP_LOCKS);    /* a live play of the held step 2 */
+    note();                                     /* 7: not taken yet */
+    core_seq_live(FX, 0);
+    note();                                     /* 8: it sounds */
+    core_seq_live(FX, 0);
+    note();                                     /* 9: a pad with no step held */
+    fire(s + STEP_LOCKS, 1);
+    core_seq_take(FX, 1);
+    core_seq_live(FX, 1 << FX);
+    note();                                     /* 10: a pad in the block that took step 2's trig */
+    core_lock_record(FX, CODE, 33);
+    note();                                     /* 11: the knob turned */
+    core_seq_made(FX, LIVE, s + STEP_LOCKS);    /* a held step's play that stays silent */
+    core_block += 1000;
+    core_seq_live(FX, 0);
+    note();                                     /* 12: a later pad doesn't play its locks */
     fire(s + STEP_LOCKS, 1);                    /* a muted track's trig: dropped before the take */
     fire(s + STEP_LOCKS * 2, 1);
     core_seq_take(FX, 1);
-    note();                                     /* 8: the slot's next trig has its own */
+    note();                                     /* 13: the slot's next trig has its own */
     fire(s + STEP_LOCKS, 0);
     STATE = 0;
     core_seq_exit();                            /* STOP empties the queue */
     core_seq_made(FX, FIRST, s + STEP_LOCKS * 2);       /* another first step (a remap's), without a lock */
     core_seq_take(FX, 0);
-    note();                                     /* 9: that one, not the queued step 2 nor step 1 */
+    note();                                     /* 14: that one, not the queued step 2 nor step 1 */
 }

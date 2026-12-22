@@ -97,6 +97,14 @@ static uint32_t seed_trigs;
 #define FIRST_LOCKS(t) (0x42ac18f0u + 0x15cu * (unsigned)(t))
 static volatile uint32_t due[TRACKS][4], first_due[TRACKS];
 
+/* a play that isn't the sequencer's (a pad, a MIDI note, the pattern grid's
+ * own): stock asks for a held step's locks, or for a list of the caller's,
+ * just before it, so locks this fresh are the play's. A play stock then
+ * leaves silent or refuses never uses them. */
+extern volatile uint32_t core_block;            /* load.s: audio blocks, 1500 a second */
+#define LIVE_BLOCKS 75                          /* 50 ms */
+static volatile uint32_t live_locks[TRACKS], live_block[TRACKS];
+
 #ifdef CORE_SEQ_MEASURE
 /* a measuring build only (-DCORE_SEQ_MEASURE): DMA timer 0 ticks core's
  * parts took on the ticks with a step, the subscribers included */
@@ -128,8 +136,8 @@ void core_seq_edge(void)
 }
 
 /* 0x4009a954 (rows.s): stock read a trig's locks for track into out. A trig
- * for the queue (the clock's) or for PLAY waits for its take; any other (a
- * live play, a list stock plays at once) is about to sound */
+ * for the queue (the clock's) or for PLAY waits for its take; any other is
+ * a live play's, which waits for its own (core_seq_live) */
 void core_seq_made(int track, unsigned out, unsigned locks)
 {
     unsigned short sr;
@@ -147,8 +155,27 @@ void core_seq_made(int track, unsigned out, unsigned locks)
         return;
     }
     __asm__ volatile("move.w %%sr,%0\n\tmove.w #0x2700,%%sr" : "=d"(sr) : : "memory");
-    core_rows_trig(track, locks);
+    live_locks[track] = locks;
+    live_block[track] = core_block;
     __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory");
+}
+
+/* 0x4012052c (seq.s, the audio interrupt): track's live play is taken to
+ * sound, before stock puts the kit's values back in place of the last trig's
+ * locks. Its own mod locks, or none, become the track's; taken has the
+ * track's bit when a trig of the track was taken in this block, and stock
+ * then keeps that trig's locks. */
+void core_seq_live(int track, uint32_t taken)
+{
+    uint32_t l;
+    if ((unsigned)track >= TRACKS)
+        return;
+    l = live_locks[track];
+    live_locks[track] = 0;
+    if (l && core_block - live_block[track] > LIVE_BLOCKS)
+        l = 0;
+    if (l || !(taken >> track & 1))
+        core_rows_trig(track, l);
 }
 
 /* (0.34) the trig queue's steps (core_trig_step): the step each
