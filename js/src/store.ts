@@ -129,7 +129,8 @@ export type Move = { mod: string; sym: string; scope: string; offset: number; bi
 export type PoolId = { pool: string; mod: string; index: number; id: number }
 /** What the unit's +Drive keeps (store.py, "drive"; drivestore.reserve): its live layout ID, each scope's low mark,
  * and the codes and CCs its fields and parked fields hold. Not stored data: not part of the layout ID. */
-export type Drive = { id: string; low: Record<string, number>; codes: number[] | Record<string, number[]>; ccs: number[]; pool_ids?: Record<string, number[]> }
+export type Drive = { id: string; low: Record<string, number>; codes: number[] | Record<string, number[]>; ccs: number[]; pool_ids?: Record<string, number[]>
+  machines?: number[] }
 export const DRIVE_KEY = 'drive'
 export type Knob = { mod: string; first: number; count: number }
 export type Machine = { mod: string; index: number; slot: number; knobs: number }
@@ -410,6 +411,40 @@ export function parseCold(m: Record<string, any>): string[] {
   return st.filter((f: unknown) => isDict(f) && f.cold === true).map((f: Record<string, any>) => f.sym)
 }
 
+/** A mod document's "storage" -> the syms of its fields placed only on request ("on_request": true), in order.
+ * store.parse_on_request. */
+export function parseOnRequest(m: Record<string, any>): string[] {
+  const st = Object.hasOwn(m, 'storage') && Array.isArray(m.storage) ? m.storage : []
+  return st.filter((f: unknown) => isDict(f) && f.on_request === true).map((f: Record<string, any>) => f.sym)
+}
+
+export const REQUEST = /^([A-Za-z0-9][A-Za-z0-9_.-]*):([A-Za-z_][A-Za-z0-9_]*)$/
+
+/** A mod document's "storage_requests" -> [mod id, sym][] of the "on_request" fields it asks for, each once, in order:
+ * "mod-id:sym" each. store.parse_requests. */
+export function parseRequests(m: Record<string, any>): [string, string][] {
+  const rq = Object.hasOwn(m, 'storage_requests') ? m.storage_requests : []
+  if (!Array.isArray(rq)) throw new ModError('"storage_requests" is a list of "mod-id:sym"')
+  const out: [string, string][] = []
+  for (const r of rq) {
+    const g = typeof r === 'string' ? REQUEST.exec(r) : null
+    if (g === null) throw new ModError(`storage request ${repr(r)}: a request is "mod-id:sym", a mod's id and its field's C name`)
+    if (!out.some(([a, b]) => a === g[1] && b === g[2])) out.push([g[1], g[2]])
+  }
+  return out
+}
+
+/** The "on_request" fields no mod asks for: mods [mod id, on_request syms, requests][]; flashed: more requests, the
+ * flashed build's (a +Drive set). -> a set of `${mod id} ${sym}`. A request for a field that is not there, or not
+ * "on_request", asks for nothing. store.unrequested. */
+export function unrequested(mods: [string, string[], [string, string][]][], flashed: [string, string][] = []): Set<string> {
+  const asked = new Set(flashed.map(([a, b]) => a + ' ' + b))
+  for (const [, , rq] of mods) for (const [a, b] of rq) asked.add(a + ' ' + b)
+  const out = new Set<string>()
+  for (const [mid, on] of mods) for (const sym of on) if (!asked.has(mid + ' ' + sym)) out.add(mid + ' ' + sym)
+  return out
+}
+
 /** A mod document -> [a copy whose "storage" has each scene-, perf- or step-scope field ("scope": "scene" or "perf",
  * core-ar2 0.28; "step", core-a4mk2 0.14) as the array it is laid out as: a kit array of 12, scene or performance n's
  * element at n, or a track array of 64, step n's element at n; {sym: 'scene', 'perf' or 'step'} of those fields]. The
@@ -476,9 +511,9 @@ export function parseDecls(m: Record<string, any>): [string, string, number][] {
   const st = Object.hasOwn(m, 'storage') ? m.storage : []
   if (!Array.isArray(st)) throw new ModError('"storage" is a list of fields')
   for (const f of st) {
-    if (!isDict(f) || Object.keys(f).some(k => !['sym', 'scope', 'bits', 'lock', 'cc', 'lfo', 'smooth', 'mod', 'track', 'init', 'handle', 'offset', 'inline', 'count', 'bytes', 'cold'].includes(k)))
+    if (!isDict(f) || Object.keys(f).some(k => !['sym', 'scope', 'bits', 'lock', 'cc', 'lfo', 'smooth', 'mod', 'track', 'init', 'handle', 'offset', 'inline', 'count', 'bytes', 'cold', 'on_request'].includes(k)))
       throw new ModError('a storage field is {"sym", "scope", "bits"}, and "lock" for a lockable one')
-    for (const k of ['lock', 'cc', 'lfo', 'smooth', 'mod', 'handle', 'inline', 'cold'])
+    for (const k of ['lock', 'cc', 'lfo', 'smooth', 'mod', 'handle', 'inline', 'cold', 'on_request'])
       if (Object.hasOwn(f, k) && typeof f[k] !== 'boolean' && !(k === 'inline' && f[k] === PREFER))
         throw new ModError(`storage field ${repr(Object.hasOwn(f, 'sym') ? f.sym : null)}: "${k}" is true or false${k === 'inline' ? ', or "prefer"' : ''}`)
     if (f.cc && !f.lock)
@@ -489,6 +524,8 @@ export function parseDecls(m: Record<string, any>): [string, string, number][] {
       throw new ModError(`storage field ${repr(Object.hasOwn(f, 'sym') ? f.sym : null)}: only a lockable field ("lock": true) can be a velocity or aftertouch destination`)
     if (Object.hasOwn(f, 'smooth') && !f.lock)
       throw new ModError(`storage field ${repr(Object.hasOwn(f, 'sym') ? f.sym : null)}: only a lockable field ("lock": true) is smoothed`)
+    if (f.on_request && f.lock)
+      throw new ModError(`storage field ${repr(Object.hasOwn(f, 'sym') ? f.sym : null)}: a field placed on request ("on_request": true) is not lockable`)
     if (f.handle && f.lock)
       throw new ModError(`storage field ${repr(Object.hasOwn(f, 'sym') ? f.sym : null)}: a handle ("handle": true) is not a parameter: it cannot be lockable`)
     if (f.handle && f.init)
@@ -799,14 +836,24 @@ function checkMachines(lock: Record<string, any>): void {
   }
 }
 
+/** store.machines's refusal: mod's machine with knobs knobs got no slot. */
+export class MachineError extends ModError {
+  readonly mod: string; readonly knobs: number
+  constructor(message: string, mod: string, knobs: number) { super(message); this.mod = mod; this.knobs = knobs }
+}
+
 /** Give each machine a mod asks for (want: mod id -> [knobs, ...]) a slot of slots (slot -> the knobs it has records
  * for) in lock (changed in place; {} for a build without a lockfile), never one of direct (slots mods claim by
- * number). -> [mod id -> [slot, ...], notes]. Throws ModError. store.machines. */
+ * number). A new machine skips the slots in avoid (the unit's +Drive's, for a flashed build) until no other is
+ * left. -> [mod id -> [slot, ...], notes]. Throws MachineError, with .mod the mod whose machine got none.
+ * store.machines. */
 export function machines(lock: Partial<Lock>, want: Map<string, number[]>, slots: Map<number, number>,
-  direct0: Iterable<number> = []): [Map<string, number[]>, string[]] {
+  direct0: Iterable<number> = [], avoid0: Iterable<number> = []): [Map<string, number[]>, string[]] {
   const had = lock.machines ?? [], freed0 = lock.freed_machines ?? []
   if (!want.size && !had.length && !freed0.length) return [new Map(), []]
   const direct = new Set(direct0)
+  const avoid = new Set([...avoid0].filter(s => !direct.has(s)))
+  const hint = ', which the +Drive holds: the Drive Loader gives its machine another'
   const notes: string[] = [], held: Machine[] = []
   let freed: Machine[] = []
   const asked = (r: Machine) => r.index < (want.get(r.mod) ?? []).length
@@ -837,7 +884,7 @@ export function machines(lock: Partial<Lock>, want: Map<string, number[]>, slots
       let at: number | null = null
       if (back.length) {
         at = back[back.length - 1].slot
-        notes.push(`${mod}: machine ${i} back in slot ${at}`)
+        notes.push(`${mod}: machine ${i} back in slot ${at}${avoid.has(at) ? hint : ''}`)
       } else {
         for (const again of [false, true]) {
           if (again) {
@@ -845,12 +892,21 @@ export function machines(lock: Partial<Lock>, want: Map<string, number[]>, slots
             notes.push(`machine slots freed by ${[...new Set(freed.map(r => r.mod))].sort(cmpStr).join(', ')} given out again`)
             freed = []
           }
-          const busy = new Set([...taken, ...freed.map(r => r.slot)])
+          const busy = new Set([...taken, ...avoid, ...freed.map(r => r.slot)])
           const fit = [...slots].filter(([s, n]) => !busy.has(s) && n >= k).sort((a, b) => a[1] - b[1] || a[0] - b[0])
           if (fit.length) { at = fit[0][0]; break }
         }
-        if (at === null) throw new ModError(`${mod} asks for a machine with ${k} knobs, and no machine slot with that many is free`)
-        notes.push(`${mod}: machine ${i} in slot ${at}`)
+        if (at === null && avoid.size) {      // only the +Drive's are left
+          const busy = new Set([...taken, ...freed.map(r => r.slot)])
+          const fit = [...slots].filter(([s, n]) => !busy.has(s) && n >= k).sort((a, b) => a[1] - b[1] || a[0] - b[0])
+          if (fit.length) {
+            at = fit[0][0]
+            notes.push(`${mod}: machine ${i} in slot ${at}${hint}; no other is left`)
+          }
+        }
+        if (at === null)        // the +Drive linker refuses that mod (drive.ts)
+          throw new MachineError(`${mod} asks for a machine with ${k} knobs, and no machine slot with that many is free`, mod, k)
+        if (!avoid.has(at)) notes.push(`${mod}: machine ${i} in slot ${at}`)
       }
       held.push({ mod, index: i, slot: at, knobs: k })
     })
@@ -869,8 +925,9 @@ export function machines(lock: Partial<Lock>, want: Map<string, number[]>, slots
 export function checkDrive(d: unknown, devKey: string): asserts d is Drive {
   const [first, last] = supports(devKey) ? codeRange(devKey) : [0, -1]
   const pool = spec(devKey).ccs ?? []
-  if (!isDict(d) || !sameKeys(Object.fromEntries(Object.entries(d).filter(([k]) => k !== 'pool_ids')), ['id', 'low', 'codes', 'ccs']))
-    throw new ModError('lockfile: "drive" gives id, low, codes and ccs (and pool_ids)')
+  if (!isDict(d) || !sameKeys(Object.fromEntries(Object.entries(d).filter(([k]) => k !== 'pool_ids' && k !== 'machines')),
+    ['id', 'low', 'codes', 'ccs']))
+    throw new ModError('lockfile: "drive" gives id, low, codes and ccs (and pool_ids, machines)')
   idVal(d.id, 'drive id')
   const low = d.low
   if (!isDict(low) || !sameKeys(low, SCOPES) || !SCOPES.every(s => whole(low[s]) && low[s] >= 0 && low[s] <= 0xFFFF))
@@ -888,6 +945,8 @@ export function checkDrive(d: unknown, devKey: string): asserts d is Drive {
   if (Object.hasOwn(d, 'pool_ids') && (!isDict(d.pool_ids)
       || !Object.values(d.pool_ids as Record<string, unknown>).every(v => sortedIn(v, c => c >= 0 && c <= 0xFFFF))))
     throw new ModError('lockfile: "drive" "pool_ids" maps a pool\'s name to a sorted list of ids')
+  if (Object.hasOwn(d, 'machines') && !sortedIn(d.machines, c => c >= 0 && c <= 255))
+    throw new ModError('lockfile: "drive" "machines" is a sorted list of machine slots')
 }
 
 /** What the +Drive keeps (the lockfile's "drive") -> how many lock codes it holds, of every kind. store.drive_codes. */

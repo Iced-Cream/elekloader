@@ -24,7 +24,7 @@ A4 = 'analog-four-mk2'
 A4_ROOM = {'sound': 32, 'kit': 128, 'global': 64, 'track': 16, 'pattern': 32, 'project': 18224}
 
 
-def base_json(used=None, gen=None, codes=(), ccs=(), inits=0, spare=32, fid=T.FID, live=False, dev=T.DEV):
+def base_json(used=None, gen=None, codes=(), ccs=(), inits=0, spare=32, fid=T.FID, live=False, dev=T.DEV, requests=()):
     used, gen = used or {}, gen or {}
     room = A4_ROOM if dev == A4 else T.ROOM
     out = {'device': dev, 'scopes': {s: [room[s], used.get(s, 0), gen.get(s, 1)] for s in store.SCOPES},
@@ -32,6 +32,8 @@ def base_json(used=None, gen=None, codes=(), ccs=(), inits=0, spare=32, fid=T.FI
            'ccs': [list(c) for c in ccs], 'inits': inits, 'room': {t: spare for t in ds.TABLES}}
     if live:                                    # a core with its LFO destinations' fields live (core_lfo_dsts)
         out['live_dst'] = True
+    if requests:                                # the flashed modules' storage requests ('?mod:sym' exports)
+        out['requests'] = [list(r) for r in requests]
     return out
 
 
@@ -69,7 +71,8 @@ def kbase_json(keeps=('scene', 'perf', 'sample', 'step'), fkeys=None, **kw):
 def make_base(j):
     return ds.Base(j['device'], j['scopes'], j['flashed_id'], j['ancestors'], j['codes'], j['ccs'], j['inits'],
                    j['room'], live_dst=j.get('live_dst', False), ext=j.get('ext'), nfields=j.get('nfields', 0),
-                   cold=j.get('cold'), keeps=j.get('keeps', ()), flashed_keys=j.get('flashed_keys'))
+                   cold=j.get('cold'), keeps=j.get('keeps', ()), flashed_keys=j.get('flashed_keys'),
+                   requests=[tuple(r) for r in j.get('requests', ())])
 
 
 M = {'duck': T.DUCK, 'lfo': T.LFO, 'fx': T.FX, 'vdac': T.VDAC, 'a': T.A4, 'b': T.B4,
@@ -113,8 +116,16 @@ M = {'duck': T.DUCK, 'lfo': T.LFO, 'fx': T.FX, 'vdac': T.VDAC, 'a': T.A4, 'b': T
      'pclash': T.mod('pz', T.f('pz_i', 'kit', 4, inline=True, offset=20)),
      'ptop': T.mod('pt', T.f('pt_i', 'kit', 8, inline=True, offset=T.ROOM['kit'] - 8)),
      'ppage': T.mod('pp', T.f('pp_x', 'sound', 8, inline=False, offset=8 * store.EXT_PAYLOAD - 2)),
+     # FORGET DATA of an extension field: the next field goes above its bits, a pinned one on them repacks
+     'xtold': T.mod('xt', T.f('xt_t', 'project', 16, inline=False)),
+     'xtnew': T.mod('xn', T.f('xn_n', 'project', 8, inline=False)),
+     'xtpin': T.mod('xp', T.f('xp_n', 'project', 8, inline=False, offset=4)),
      'pcold': T.mod('pc', {'sym': 'pc_b', 'scope': 'project', 'bytes': 100, 'cold': True, 'offset': 8 * 4000},
-                    {'sym': 'pc_x', 'scope': 'project', 'bytes': 12, 'offset': 8 * 2000})}
+                    {'sym': 'pc_x', 'scope': 'project', 'bytes': 12, 'offset': 8 * 2000}),
+     # "on_request" fields: placed only while a mod of the set (or the flashed build) asks for them
+     'smpl': T.mod('smpl', T.f('sm_own', 'global', 5), T.f('sm_tempo', 'project', 16, on_request=True)),
+     'client': dict(T.mod('client', T.f('cl_x', 'global', 1)), storage_requests=['smpl:sm_tempo', 'smpl:nope']),
+     'zreq': dict(T.mod('zreq', T.f('zr_a', 'project', 8)), storage_requests=['smpl:sm_tempo'])}
 LFO_CODES = [(1 << 28 | 3 << 22, 42 | store.LFO_FLAG)]
 MANY = [(1 << 28, c) for c in range(42, 126)]
 TAKEN = [(0, cc) for cc in store.DEVICES[T.DEV]['ccs'] if cc not in (84, 85)]
@@ -123,6 +134,12 @@ TAKEN = [(0, cc) for cc in store.DEVICES[T.DEV]['ccs'] if cc not in (84, 85)]
 # each place goes on from the state before it
 RUNS = [
     ('fresh, nothing', [(base_json(), ['place', []])]),
+    ('on_request: asked for, parked, back, forgotten, flashed requester, a requester refused for room',
+     [(base_json(), ['place', ['smpl']]), (base_json(), ['place', ['smpl', 'client']]), (base_json(), ['place', ['smpl']]),
+      (base_json(), ['place', ['client', 'smpl']]), (base_json(), ['place', ['smpl']]), (base_json(), ['forget', 'smpl']),
+      (base_json(), ['place', ['smpl', 'client']]), (base_json(requests=[('smpl', 'sm_tempo')]), ['place', ['smpl']]),
+      (base_json(used={'project': 3760}), ['fit', ['smpl', 'zreq']]),
+      (base_json(used={'project': 3760}), ['fit', ['smpl', 'client', 'zreq']])]),
     ('fresh, two mods', [(base_json(used={'sound': 20, 'kit': 8}), ['place', ['duck', 'lfo']])]),
     ('park and return', [(base_json(), ['place', ['duck', 'lfo']]), (base_json(), ['place', ['lfo']]),
                          (base_json(), ['place', ['lfo', 'small']]), (base_json(), ['place', ['duck', 'lfo', 'small']])]),
@@ -209,6 +226,10 @@ RUNS = [
                                      (xbase_json(), ['place', ['pwide']]),
                                      (xbase_json(xused={'xproject': 70008}), ['place', ['duck']])]),
     ('offset without the extension', [(base_json(), ['place', ['ptop', 'duck']]), (base_json(), ['fit', ['pwide']])]),
+    ('ext forget leaves the bits unused', [(xbase_json(), ['place', ['xtold', 'duck']]),
+                                           (xbase_json(), ['place', ['duck']]), (xbase_json(), ['forget', 'xt']),
+                                           (xbase_json(), ['place', ['duck', 'xtnew']]),
+                                           (xbase_json(), ['place', ['duck', 'xtnew', 'xtpin']])]),
     ('offset of a cold blob', [(cbase_json(), ['place', ['pcold', 'cpj']]),
                                (cbase_json(cused={'cproject': 8 * 4050}), ['fit', ['pcold', 'cpj']])]),
 ]
@@ -264,6 +285,10 @@ A4M = {'dist': T.mod('dist', T.f('dist_dig', 'sound', 1, lock=True), T.f('dist_c
                      T.f('pn_q', 'kit', 6), T.f('pn_far', 'sound', 4, offset=600)),
        'pclash': T.mod('pz', T.f('pz_i', 'kit', 4, inline=True, offset=20)),
        'ppage': T.mod('pp', T.f('pp_x', 'sound', 8, inline=False, offset=8 * store.EXT_PAYLOAD - 2)),
+       # FORGET DATA of an extension field: the next field goes above its bits, a pinned one on them repacks
+       'xtold': T.mod('xt', T.f('xt_t', 'project', 16, inline=False)),
+       'xtnew': T.mod('xn', T.f('xn_n', 'project', 8, inline=False)),
+       'xtpin': T.mod('xp', T.f('xp_n', 'project', 8, inline=False, offset=4)),
        'pcold': T.mod('pc', {'sym': 'pc_b', 'scope': 'project', 'bytes': 100, 'cold': True, 'offset': 8 * 4000},
                       {'sym': 'pc_x', 'scope': 'project', 'bytes': 12, 'offset': 8 * 2000}),
        'pcv': T.mod('pv', T.f('pv_c', 'kit', 8, lock=True, cc=True, track='cv', inline=True, offset=48),
@@ -322,6 +347,9 @@ A4_RUNS = [
                             (a4(), ['fit', ['pwide']])]),
     ('a4 offset on held bits repacks', [(xa4(), ['place', ['reslim', 'kfx']]), (xa4(), ['place', ['reslim', 'kfx', 'pin']]),
                                         (xa4(xused={'xproject': 70008}), ['place', ['kfx']])]),
+    ('a4 ext forget leaves the bits unused', [(xa4(), ['place', ['xtold', 'kcv']]), (xa4(), ['place', ['kcv']]),
+                                              (xa4(), ['forget', 'xt']), (xa4(), ['place', ['kcv', 'xtnew']]),
+                                              (xa4(), ['place', ['kcv', 'xtnew', 'xtpin']])]),
     ('a4 offset of a cold blob', [(ca4(), ['place', ['pcold', 'ca4']]),
                                   (ca4(cused={'cproject': 8 * 4050}), ['fit', ['pcold', 'ca4']])]),
 ]
@@ -332,13 +360,13 @@ def run(steps, mods=M):
     for bj, (op, arg) in steps:
         b = make_base(bj)
         if op == 'fit':
-            out.append({'fit': [list(r) for r in ds.fit(b, ds.Want([mods[k] for k in arg]))]})
+            out.append({'fit': [list(r) for r in ds.fit(b, ds.Want([mods[k] for k in arg], b.requests))]})
         elif op == 'forget':
             st, changed = ds.forget(st, arg)
             out.append({'store': ds.encode(st).hex(), 'changed': changed})
         else:
             try:
-                p = ds.allocate(b, st, ds.Want([mods[k] for k in arg]))
+                p = ds.allocate(b, st, ds.Want([mods[k] for k in arg], b.requests))
             except ModError as e:
                 out.append({'error': str(e)})
                 continue

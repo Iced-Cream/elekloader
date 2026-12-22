@@ -42,6 +42,9 @@ The rules mirror elekloader/store.py's, turned to face the flashed build:
   core's id, placed only while a chosen mod has an "lfo" field of that scope, the flashed build places
   none and its core keeps them live (core_lfo_dsts, core-ar2 0.14): it counts in the room and parks like
   a mod's, and the loader writes its descriptor into core_lfo_dsts;
+- an "on_request" field (store.py "Fields placed on request") is in the set only while a chosen mod or a
+  flashed module (Base.requests, its '?mod:sym' exports) asks for it (Want leaves it out otherwise), so
+  without a requester it is not placed, and a placed one parks;
 - the live layout ID is the flashed layout's ID while the .store holds nothing and no generation moved;
   otherwise the first 4 bytes of a SHA-256 of the flashed ID, each scope's generation and every field
   (parked ones too) and lock code (layout_id). A park or a return changes no bit, so it keeps the ID. The
@@ -87,8 +90,12 @@ Flags (the header's u16 at +6, 0 before), bit 0 (FLAG_POOLS): the +Drive mods' i
 knob runs (docs/DRIVE-POOLS.md; set only when the state holds any, in format 3, 4 or
 later, the knob runs' part then always there): u16 ids, u16 freed ids, then each id (by pool, then id), then
 each freed id (freed longest ago first): u16 id, u16 the mod's index of it, u8 the pool's name's length, u8 the
-mod id's length, u16 0, the two names' bytes, zeros to 4. Not part of the layout ID. Another bit set, or bit 0
-in format 1 or 2, reads as no file.
+mod id's length, u16 0, the two names' bytes, zeros to 4. Bit 1 (FLAG_MACHINES; the Rytm's, docs/DRIVE-MACHINES.md;
+likewise only when it holds any, in format 4 or later): the +Drive mods' machine slots follow the pool ids (or the
+knob runs, without bit 0): u16 machines, u16 freed machines, then each machine (by slot), then each freed one (as
+store.machines leaves them): u8 slot, u8 the mod's index of it, u8 the knobs it asked for, u8 the mod id's length,
+the mod id's bytes, zeros to 4. Not part of the layout ID. Another bit set, or bit 0 or 1 in format 1 or 2, reads
+as no file.
 
 A file that is missing, cut short, of another format (or of the other one of 1 and 2 than the device
 takes) or with a wrong CRC reads as none: a fresh placement, and the items then load those scopes at
@@ -99,7 +106,7 @@ import hashlib
 import struct
 import zlib
 
-from . import store
+from . import desc, store
 from .elemod import ModError
 
 MAGIC = b'DLST'
@@ -121,6 +128,8 @@ SCOPE_OF = {n: s for s, n in store.SCOPE_NUM.items()}   # a .store record's scop
 MAX_KNOB_RUNS = 512                             # knob runs, and again freed runs, a .store keeps (dstore.h)
 FLAG_POOLS = 1                                  # the header's flags bit 0: the +Drive mods' pool ids
 MAX_POOL_IDS = 512                              # pool ids, and again freed ones, a .store keeps (dstore.h)
+FLAG_MACHINES = 2                               # the header's flags bit 1: the +Drive mods' machine slots
+MAX_MACHINES = 64                               # machine slots, and again freed ones, a .store keeps (dstore.h)
 KINDS = ('synth', 'fx', 'cv')                   # format 2's kind numbers 1..3
 HEAD = 0x28
 SCOPE_REC = 8
@@ -157,8 +166,12 @@ class Base:
     one at boot; core: the core's id, whose fields those are."""
 
     def __init__(self, device, scopes, flashed_id, ancestors=(), codes=(), ccs=(), inits=0, room=None, ncodes=0,
-                 live_dst=False, core='core', ext=None, nfields=0, cold=None, keeps=(), flashed_keys=None):
+                 live_dst=False, core='core', ext=None, nfields=0, cold=None, keeps=(), flashed_keys=None,
+                 requests=()):
         self.device = device
+        # the flashed modules' storage requests ({(mod id, sym)}, their '?mod:sym' exports): a +Drive mod's
+        # "on_request" field they name is placed as if a +Drive mod asked for it
+        self.requests = frozenset(requests)
         # the keyed scopes (KEYS) whose fields the core keeps for loaded mods too, from its exports (core_scene_moved,
         # core_perf_moved, core_step_moved, core_sample_field), and how many flashed core_ext_fields entries carry
         # each key's flag ({key: n}; None where the build's entries are not known, a descriptor alone)
@@ -292,11 +305,13 @@ class Base:
         flashed_keys = None if fe is None else {k: sum(1 for (e,) in fe if _entry_key(e) == k) for k in KEYS}
         ex = build.flashed_exports
         keeps = {k for k, syms in KEEP_SYMS.items() if any(x in ex for x in syms)}
+        requests = {tuple(x[len(desc.REQUEST):].split(':', 1)) for x in ex
+                    if x.startswith(desc.REQUEST) and ':' in x}
         return cls(build.device_key, sc, fid, [a[0] for a in (ids or [])[1:]],
                    [] if codes is None and i is None else codes,
                    [] if ccs is None and build.table.get(store.CCS_TABLE) is None else ccs, inits, room, ncodes,
                    live_dst=LFO_DSTS in ex, core=core, ext=ext, nfields=nfields, cold=cold, keeps=keeps,
-                   flashed_keys=flashed_keys)
+                   flashed_keys=flashed_keys, requests=requests)
 
     def sizing(self):
         """The base for sizing a placement where the build's tables are not known (a descriptor alone, as
@@ -344,9 +359,13 @@ TABLES = (store.CODES_TABLE, store.CCS_TABLE, store.INITS_TABLE, store.HANDLES_T
 class Want:
     """The storage the chosen +Drive mods declare, in id order (UTF-8 bytes)."""
 
-    def __init__(self, mods):
-        """mods: [mod document (a dict with "id" and "storage")], any order."""
+    def __init__(self, mods, requests=()):
+        """mods: [mod document (a dict with "id", "storage" and "storage_requests")], any order; requests: the
+        flashed build's storage requests (Base.requests). An "on_request" field no mod of the set and no flashed
+        module asks for is left out, as if not declared (so a placed one parks)."""
         self.mods = sorted((m['id'] for m in mods), key=_b)
+        self.flashed_requests = frozenset(requests)
+        self.on_request, self.asks = set(), {}  # the "on_request" fields; each mod's requests
         self.decls, self.locks, self.ccs, self.inits = [], set(), set(), {}
         self.lfos, self.rough, self.routes, self.handles, self.cvs = set(), set(), set(), set(), set()
         # core-ar2 0.28: each field's "inline" (True, False or store.PREFER), and arrays' counts and blobs' bytes
@@ -373,18 +392,37 @@ class Want:
             self.inits.update({(mid, s): v for s, v in store.parse_inits(m).items()})
             self.cvs.update((mid, s) for s in store.parse_cvs(m))
             self.pins.update({(mid, s): v for s, v in store.parse_offsets(m).items()})
+            self.on_request.update((mid, s) for s in store.parse_on_request(m))
+            self.asks[mid] = set(store.parse_requests(m))
+        self._drop_unrequested()
+
+    def _drop_unrequested(self):
+        """Leave out the "on_request" fields of this set that nothing asks for (store.unrequested)."""
+        asked = set(self.flashed_requests).union(*self.asks.values())
+        off = {k for k in self.on_request if k not in asked}
+        if not off:
+            return
+        self.decls = [d for d in self.decls if (d[0], d[1]) not in off]
+        for name in ('locks', 'ccs', 'lfos', 'rough', 'routes', 'handles', 'cvs', 'cold'):
+            setattr(self, name, {k for k in getattr(self, name) if k not in off})
+        for name in ('inits', 'inline', 'counts', 'blobs', 'keys', 'pins'):
+            setattr(self, name, {k: v for k, v in getattr(self, name).items() if k not in off})
+        self.on_request -= off
 
     def of(self, mods):
         """The same declarations, of the given mods only."""
-        w = Want([])
+        w = Want([], self.flashed_requests)
         keep = set(mods)
         w.mods = [m for m in self.mods if m in keep]
+        w.on_request = {k for k in self.on_request if k[0] in keep}
+        w.asks = {m: set(v) for m, v in self.asks.items() if m in keep}
         w.decls = [d for d in self.decls if d[0] in keep]
         for name in ('locks', 'ccs', 'lfos', 'rough', 'routes', 'handles', 'cvs', 'cold'):
             setattr(w, name, {k for k in getattr(self, name) if k[0] in keep})
         w.inits = {k: v for k, v in self.inits.items() if k[0] in keep}
         for name in ('inline', 'counts', 'blobs', 'keys', 'pins'):
             setattr(w, name, {k: v for k, v in getattr(self, name).items() if k[0] in keep})
+        w._drop_unrequested()                   # a requester left out takes its requests with it
         return w
 
     def mode(self, k, ext=True):
@@ -469,8 +507,9 @@ def _wide(f):
         f['scope'] in XSCOPES and (f['offset'] >= store.WIDE or bool(f.get('count')) or bool(f.get('bytes')))
 
 
-def _xpack(base, xs, fs, held=(), pins=None, room=None):
-    """Place fields of an extension scope above the flashed build's used bits, clear of held (placed fields), each
+def _xpack(base, xs, fs, held=(), pins=None, room=None, low=0):
+    """Place fields of an extension scope above the flashed build's used bits and the low mark low (the scope's
+    bits any field holds or held: a forgotten field's stay unused until a repack), clear of held (placed fields), each
     at the lowest bits that take it inside a sector's payload (store._fit), in the order given; first the pinned
     ones (pins {(mod, sym): offset}, a mod.json "offset") at their offsets. Changes each f's offset; -> the scope's
     end bit, or None where a pinned field's bits are taken. A cold scope's (core-ar2 0.29) likewise, its blobs on
@@ -478,7 +517,7 @@ def _xpack(base, xs, fs, held=(), pins=None, room=None):
     pins = pins or {}
     room = base.info(xs)[0] if room is None else room
     used = base.info(xs)[1]
-    taken = [(0, used)] + store._spans(held)
+    taken = [(0, max(used, low))] + store._spans(held)
     end = max([used] + [b for _a, b in taken])
     for f in [f for f in fs if (f['mod'], f['sym']) in pins] + [f for f in fs if (f['mod'], f['sym']) not in pins]:
         at = pins.get((f['mod'], f['sym']))
@@ -803,6 +842,10 @@ def _has_pools(st):
     return bool(st.get('pool_ids') or st.get('freed_pool_ids'))
 
 
+def _has_machines(st):
+    return bool(st.get('machines') or st.get('freed_machines'))
+
+
 def encode(st):
     """The state -> /mods/.store's bytes (format 2 for a state with codes per track kind)."""
     kinded = _kinded(st)
@@ -831,7 +874,8 @@ def encode(st):
             kn = KINDS.index(c['kind']) + 1 if kinded and v == 'code' else 0
             body += _pad(struct.pack('>BBBB', c[v], len(m), len(s), kn) + m + s)
     pooled = _has_pools(st)
-    knobbed = _has_knobs(st) or ext or pooled
+    machined = _has_machines(st)
+    knobbed = _has_knobs(st) or ext or pooled or machined
     if knobbed:
         body += struct.pack('>HHI', len(st.get('knobs', [])), len(st.get('freed_knobs', [])), st.get('next_knob', 0))
         for r in st.get('knobs', []) + st.get('freed_knobs', []):
@@ -844,11 +888,19 @@ def encode(st):
         for r in st.get('pool_ids', []) + st.get('freed_pool_ids', []):
             pn, m = _names(r['pool'], r['mod'])
             body += _pad(struct.pack('>HHBBH', r['id'], r['index'], len(pn), len(m), 0) + pn + m)
+    if machined:
+        body += struct.pack('>HH', len(st.get('machines', [])), len(st.get('freed_machines', [])))
+        for r in st.get('machines', []) + st.get('freed_machines', []):
+            m = _b(r['mod'])
+            if not m or len(m) > NAME_MAX:
+                raise ModError('.store: a name of 1 to %d bytes' % NAME_MAX)
+            body += _pad(struct.pack('>BBBB', r['slot'], r['index'], r['knobs'], len(m)) + m)
     nc = st['next_code']
     fmt = (FORMAT_COLD_KINDS if kinded else FORMAT_COLD) if cold else (FORMAT_EXT_KINDS if kinded else FORMAT_EXT) if ext \
         else (FORMAT_KNOBS if kinded else FORMAT_ONE_KNOBS) if knobbed \
         else FORMAT_KINDS if kinded else FORMAT
-    head = struct.pack('>4sHHII II BB 6H BB', MAGIC, fmt, FLAG_POOLS if pooled else 0, HEAD + len(body), 0,
+    head = struct.pack('>4sHHII II BB 6H BB', MAGIC, fmt,
+                       (FLAG_POOLS if pooled else 0) | (FLAG_MACHINES if machined else 0), HEAD + len(body), 0,
                        st['flashed_id'], st['id'], nc['synth'] if kinded else nc, len(st['ids']),
                        len(st['fields']), len(st['parked']), len(st['codes']), len(st['freed_codes']),
                        len(st['ccs']), len(st['freed_ccs']), nc['fx'] if kinded else 0, nc['cv'] if kinded else 0)
@@ -865,7 +917,7 @@ def decode(raw):
     raw = bytes(raw)
     try:
         magic, fmt, flags, size, crc = struct.unpack_from('>4sHHII', raw, 0)
-        if flags & ~FLAG_POOLS or flags & FLAG_POOLS and fmt in (FORMAT, FORMAT_KINDS):
+        if flags & ~(FLAG_POOLS | FLAG_MACHINES) or flags and fmt in (FORMAT, FORMAT_KINDS):
             return None
         if magic != MAGIC or fmt not in (FORMAT, FORMAT_KINDS, FORMAT_KNOBS, FORMAT_ONE_KNOBS, FORMAT_EXT, FORMAT_COLD,
                                          FORMAT_EXT_KINDS, FORMAT_COLD_KINDS) \
@@ -969,6 +1021,20 @@ def decode(raw):
                     v, idx, lp, lm, _z6 = struct.unpack_from('>HHBBH', raw, at)
                     pool, mod, at = names(at + 8, lp, lm)
                     st[k].append({'pool': pool, 'mod': mod, 'index': idx, 'id': v})
+        if flags & FLAG_MACHINES:
+            nh, nfr = struct.unpack_from('>HH', raw, at)
+            at += 4
+            if nh > MAX_MACHINES or nfr > MAX_MACHINES:
+                return None
+            for k, n in (('machines', nh), ('freed_machines', nfr)):
+                st[k] = []
+                for _i in range(n):
+                    slot, idx, kn, lm = struct.unpack_from('>BBBB', raw, at)
+                    m = raw[at + 4:at + 4 + lm]
+                    if len(m) != lm or not lm:
+                        return None
+                    st[k].append({'mod': m.decode('utf-8'), 'index': idx, 'slot': slot, 'knobs': kn})
+                    at += 4 + -(-lm // 4) * 4
         if at != size:
             return None
     except (struct.error, ValueError, UnicodeDecodeError):
@@ -980,7 +1046,8 @@ def reserve(st):
     """The state (decode()'s) -> what the +Drive keeps, as a build's lockfile keeps it (store.py, "drive"):
     the live layout ID, each scope's low mark, and the codes and CCs its fields and parked fields hold; the
     codes by track kind ({kind: [code]}) for a state with codes per track kind (format 2); and where it holds
-    any, the ids its mods hold and freed in each id pool ({pool: [id]}, with FLAG_POOLS)."""
+    any, the ids its mods hold and freed in each id pool ({pool: [id]}, with FLAG_POOLS) and the machine slots
+    they hold and freed ([slot], with FLAG_MACHINES)."""
     held = st['codes'] + st['freed_codes']
     if _kinded(st):
         codes = {k: sorted({c['code'] for c in held if c['kind'] == k}) for k in KINDS}
@@ -993,6 +1060,9 @@ def reserve(st):
         pools.setdefault(r['pool'], set()).add(r['id'])
     if pools:
         out['pool_ids'] = {p: sorted(v) for p, v in sorted(pools.items())}
+    slots = {r['slot'] for r in st.get('machines', []) + st.get('freed_machines', [])}
+    if slots:
+        out['machines'] = sorted(slots)
     return out
 
 
@@ -1479,9 +1549,9 @@ def allocate(base, prev, want):
                 continue
             pend = sorted((f for f in fields if f['scope'] == xs and f['offset'] is None), key=_key)
             held = [f for f in fields + st['parked'] if f['scope'] == xs and f['offset'] is not None]
-            end = _xpack(base, xs, pend, held, pins)
+            end = _xpack(base, xs, pend, held, pins, low=sc['low'])
             if end is None:                     # a pinned field on bits another holds or held
-                why[xs] = 'a field\'s "offset" is on bits another holds'
+                why[xs] = 'a field\'s "offset" is on bits another holds or held'
                 xrepack(xs, _bump(sc['gen']))
                 continue
             sc['low'] = max(sc['low'], end)

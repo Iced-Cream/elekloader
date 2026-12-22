@@ -241,7 +241,7 @@ the A4's are given here, the Rytm's are the core's 469..554, own ids from
   `/mods/.store` (format 3 on the A4, format 4 on the Rytm). A link that never settles keeps the old ones;
   FORGET DATA keeps them too.
 
-Id pools for +Drive mods (drive-loader-ar2 0.20, -a4mk2 0.8): [DRIVE-POOLS.md](DRIVE-POOLS.md).
+Id pools: [DRIVE-POOLS.md](DRIVE-POOLS.md); machine slots: [DRIVE-MACHINES.md](DRIVE-MACHINES.md).
 
 ## Sites
 
@@ -431,9 +431,13 @@ destination field too and so a little more RAM.
   core's field as one more field of the core's id, only while a chosen mod
   has an `"lfo"` field of that scope and the build places none, and the
   loader writes its descriptor into `core_lfo_dsts`. It counts in the room,
-  parks and comes back like a mod's field. The A4 has none of this: its
-  LFOs take `"mod"` fields, so the link refuses `"lfo"`, and a kit field
-  may be `"mod"`.
+  parks and comes back like a mod's field. The A4 has none: its LFOs take
+  `"mod"` fields (a kit field's too), so `"lfo"` is refused.
+- **On request**: an `"on_request"` field (ADAPTING.md) is in the set
+  only while a living mod or a flashed module (its `?mod:sym` export:
+  DRIVE-BYTES.md) requests it, so it parks when its last requester leaves;
+  a flashed one stays the flashed link's. A lockable one or a request not
+  `mod-id:sym` is `format`; past 64, `limit`.
 - **Offset** (`F_OFFSETS`): a field's `"offset"` is placed as flashed, and
   refused only for bits that are not there: [DRIVE-OFFSETS.md](DRIVE-OFFSETS.md).
 - **Room**: `fit` refuses the last mod in id order while a scope, the free
@@ -579,8 +583,8 @@ image>` prints it.
   table's `"spare"` in the declaring mod's `collections`. A `"max"` there
   caps the table's entries in all: the spare ones are only what the
   build's own entries leave of it (none when they reach it), so
-  core-ar2's `core_machines` (`"max": 10`) leaves the +Drive mods the
-  hidden slots the flashed mods' machines don't take. Where the
+  core-ar2's `core_machines` (`"max": 19`) leaves the +Drive mods the
+  entries the flashed mods' machines don't take. Where the
   collection gives no `"spare"`, `core_lock_params` gets 32. The storage
   tables the linker fills, `core_store_ids` (16: a layout ID and 15
   ancestors), `core_lock_codes`, `core_lock_ccs` (32 each) and

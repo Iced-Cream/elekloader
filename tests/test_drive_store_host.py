@@ -53,12 +53,13 @@ def caps(src):
             'cold_flag': int(m.group(1)) if m else 0}
 
 
-def want_words(mods, cap):
+def want_words(mods, cap, requests=()):
     """The chosen mods' fields as the loader gives them: by mod id (bytes), each mod's in its order; with
     extension storage each one's "inline", count and bytes, and with keyed fields its key (dlink.c expands a
-    keyed field into its array)."""
+    keyed field into its array). An "on_request" field nothing asks for is not given (dlink.c wanted())."""
     sys.path.insert(0, ROOT)
-    from elekloader import store
+    from elekloader import drive_store as ds, store
+    kept = {(d[0], d[1]) for d in ds.Want(mods, [tuple(r) for r in requests]).decls}
     out = []
     for m in sorted(mods, key=lambda m: m['id'].encode('utf-8')):
         m, smp = store.expand_samples(m)
@@ -66,6 +67,8 @@ def want_words(mods, cap):
         m, sc = store.expand_scenes(m)
         keys.update(sc)
         for f in m['storage']:
+            if (m['id'], f['sym']) not in kept:
+                continue
             flags = sum(v for k, v in FLAGS if f.get(k) is True) | (8 if f.get('smooth') is False else 0) \
                 | (64 if f.get('track') == 'cv' else 0) | (cap['cold_flag'] if f.get('cold') is True else 0)
             w = '%s %s %d %d %d %d' % (m['id'].encode('utf-8').hex(), f['sym'].encode('utf-8').hex(),
@@ -106,7 +109,7 @@ def step_input(bj, mods, prev, op, arg, cap):
                 fk = bj.get('flashed_keys') or {}
                 words += [str(sum(1 << KEY_NUM[k] for k in bj.get('keeps', ())))]
                 words += [str(fk.get(k, 0)) for k in KEYS]
-    w = want_words(mods, cap)
+    w = want_words(mods, cap, bj.get('requests', ()))
     words += [str(len(w))] + w
     words += [prev.hex() if prev else '-', op]
     if op == 'forget':
@@ -391,6 +394,34 @@ def main(a4=False):
             prev = bytes.fromhex(want['store']) if 'store' in want else prev
     if not seen & set(far) and cap['ext']:
         fails.append('pool ids: no extension or cold step in the vectors')
+    # machine slots (flags bit 1, the Rytm's): kept the same way, after the pool ids
+    machined = {'machines': [{'mod': 'xrtest', 'index': 0, 'slot': 45, 'knobs': 1}],
+                'freed_machines': [{'mod': 'a-gone-mod', 'index': 1, 'slot': 48, 'knobs': 4}]}
+    seen = set()
+    for run in data['runs'] if not a4 else ():
+        prev = None
+        if not cap['ext'] and any(bj.get('ext') for bj, _s in run['steps']):
+            continue
+        for (bj, (op, arg)), want in zip(run['steps'], run['results']):
+            fmt = int.from_bytes(prev[4:6], 'big') if prev else None
+            if op == 'place' and 'store' in want and fmt in far + (ds.FORMAT_ONE_KNOBS,) and fmt not in seen:
+                seen.add(fmt)
+                for extra in (machined, dict(pooled, **machined)):
+                    p_in = ds.encode(dict(ds.decode(prev), **extra))
+                    r = subprocess.run([exe], input=step_input(bj, [M[k] for k in arg], p_in, op, arg, cap),
+                                       capture_output=True, text=True)
+                    exp = ds.encode(dict(ds.decode(bytes.fromhex(want['store'])), **extra))
+                    ok = not r.returncode and bytes.fromhex(json.loads(r.stdout)['store']) == exp
+                    what = 'machine slots%s kept over format %d' % (' and pool ids' if 'pool_ids' in extra else '', fmt)
+                    print('%s %s' % ('ok  ' if ok else 'FAIL', what))
+                    n += 1
+                    if not ok:
+                        fails.append(what)
+            if op == 'fit':
+                continue
+            prev = bytes.fromhex(want['store']) if 'store' in want else prev
+    if not a4 and not seen:
+        fails.append('machine slots: no step in the vectors')
     if fails:
         print('%d of %d failed' % (len(fails), n + 1))
         return 1
