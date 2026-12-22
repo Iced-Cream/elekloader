@@ -150,7 +150,7 @@ struct run {
     int32_t sound;
     uint32_t flags;
 };
-static struct run cur[TRACKS], nxt[TRACKS];
+static struct run cur[TRACKS], nxt[TRACKS][2];         /* two wait: PLAY queues its first two steps at once */
 static struct {
     uint32_t next;                                      /* the next note's time */
     uint8_t idx, oct, k;                                /* in the cycle, its octave, in the offsets */
@@ -328,7 +328,7 @@ static void note(int t, struct run *r, uint32_t due, int first, int tied)
 void arp_step(int t, const struct arp_set *a, const uint8_t *notes, int n, unsigned fl, int vel,
               uint32_t due, uint32_t len, const struct core_trig_queued *q)
 {
-    struct run *r = &nxt[t];
+    struct run *r = &nxt[t][nxt[t][0].on];
     int i, j;
     r->a = *a;
     r->fl = (uint8_t)fl;
@@ -372,11 +372,12 @@ void arp_tick(uint32_t next)
             continue;
         for (guard = 0; guard < 8; guard++) {
             uint32_t at = pos[t].next;
-            if (nxt[t].on && !LATER(nxt[t].due, next)
-                && !(r->on && LATER(nxt[t].due, at) && (r->inf || LATER(r->end, at)))) {
-                int tied = r->on && (r->inf || !LATER(nxt[t].due, r->end));
-                *r = nxt[t];
-                nxt[t].on = 0;
+            if (nxt[t][0].on && !LATER(nxt[t][0].due, next)
+                && !(r->on && LATER(nxt[t][0].due, at) && (r->inf || LATER(r->end, at)))) {
+                int tied = r->on && (r->inf || !LATER(nxt[t][0].due, r->end));
+                *r = nxt[t][0];
+                nxt[t][0] = nxt[t][1];
+                nxt[t][1].on = 0;
                 if (!tied || (r->fl & FL_RESTART) || pos[t].idx >= period(r) || pos[t].oct >= r->a.rng) {
                     pos[t].idx = pos[t].oct = pos[t].k = 0;
                     shuffle(t, r->n);
@@ -395,7 +396,7 @@ void arp_tick(uint32_t next)
             note(t, r, at, 0, 1);
             pos[t].next = at + (uint32_t)r->a.spd * CORE_SEQ_PULSE;
         }
-        if (!r->on && !nxt[t].on)
+        if (!r->on && !nxt[t][0].on)
             arp_on &= (uint16_t)~(1u << t);
     }
 }
@@ -404,6 +405,6 @@ void arp_stop(void)
 {
     int t;
     for (t = 0; t < TRACKS; t++)
-        cur[t].on = nxt[t].on = arp_out[t].set = 0;
+        cur[t].on = nxt[t][0].on = nxt[t][1].on = arp_out[t].set = 0;
     arp_on = 0;
 }

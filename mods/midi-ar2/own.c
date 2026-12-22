@@ -30,6 +30,7 @@ static volatile uint16_t gset[TRACKS];                  /* the playing sound's m
 static uint8_t holder[8];                               /* voice v's last track + 1 */
 static int32_t last_pitch[TRACKS];
 static uint8_t known[TRACKS];
+static uint32_t gliding;                                /* a bit a track with left: only those are read a block */
 static struct {
     int32_t at, step, to, left;                         /* left: blocks to go, 0 none */
     int32_t gliss;
@@ -66,18 +67,20 @@ void midi_kit(int32_t kit, int32_t how)
 /* ev_pitch_block (audio interrupt), while a track glides */
 int32_t midi_pitch_block(void)
 {
-    int t, on = 0;
-    for (t = 0; t < TRACKS; t++) {
-        if (!glide[t].left)
+    uint32_t m = gliding;
+    int t;
+    for (t = 0; m; t++, m >>= 1) {
+        if (!(m & 1u))
             continue;
         if (--glide[t].left) {
             int32_t p = glide[t].at += glide[t].step;
             CORE_PITCH[t] = glide[t].gliss ? (p + 0x8000) & ~0xffff : p;
-            on = 1;
-        } else
+        } else {
             CORE_PITCH[t] = glide[t].at = glide[t].to;
+            gliding &= ~(1u << t);
+        }
     }
-    return on;
+    return gliding != 0;
 }
 
 /* ev_voice_start (audio interrupt): track t's trig takes voice v */
@@ -89,6 +92,7 @@ void midi_voice_start(unsigned v, unsigned t)
     holder[v] = (uint8_t)(t + 1);
     if (before >= 0 && before != (int)t && glide[before].left) {    /* its partner took the voice */
         glide[before].left = 0;
+        gliding &= ~(1u << before);
         CORE_PITCH[before] = glide[before].to;
     }
     if (arp_on >> t & 1u)
@@ -119,11 +123,14 @@ void midi_voice_start(unsigned v, unsigned t)
         glide[t].step = (to - from) / (int32_t)n;
         glide[t].gliss = G_TYPE(g);
         glide[t].left = (int32_t)n;
+        gliding |= 1u << t;
         CORE_PITCH[t] = G_TYPE(g) ? (from + 0x8000) & ~0xffff : from;
         midi_stats.glides++;
         core_pitch_open();
-    } else
+    } else {
         glide[t].left = 0;
+        gliding &= ~(1u << t);
+    }
     known[t] = 1;
 }
 
