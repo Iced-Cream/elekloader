@@ -1039,23 +1039,28 @@ void core_lock_record(int track, int code, int value)
 }
 
 /* ---- playback: a trig's locks, step its step's in the live pattern (0: a
- * live play without any). From the audio interrupt as it takes the trig or
+ * live play without any), in place of the last trig's, or with keep over
+ * them (a lock trig, which has no note). From the audio interrupt as it takes the trig or
  * the live play (seq.c's core_seq_take, core_seq_live): it only reads the
  * ledger, whose arrays the tasks swap with interrupts masked ---- */
-void core_rows_trig(int track, unsigned step)
+void core_rows_trig(int track, unsigned step, int keep)
 {
     struct ledger *l = led[region_of(step)];
-    int i, c, n;
+    int i, j, c, n;
     if ((unsigned)track >= 13)
         return;
-    for (i = 0; i < now_n[track]; i++)
-        core_lock_now[track][now_set[track][i]] = 0;
-    n = 0;
+    n = now_n[track];
+    if (!keep)
+        while (n)
+            core_lock_now[track][now_set[track][--n]] = 0;
     for (i = l ? lower(l, step) : 0; l && i < l->n && l->e[i].addr == step; i++)
-        if (l->e[i].code <= LAST_CODE && n < CODES) {
+        if (l->e[i].code <= LAST_CODE) {
             c = l->e[i].code - FIRST_CODE;
             core_lock_now[track][c] = l->e[i].value + 1;
-            now_set[track][n++] = c;
+            for (j = 0; j < n && now_set[track][j] != c; j++)
+                ;
+            if (j == n)                 /* each code once, so CODES are enough */
+                now_set[track][n++] = c;
         }
     now_n[track] = n;
 }

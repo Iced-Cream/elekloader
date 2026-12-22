@@ -40,14 +40,19 @@ core_seq_exit_site:
 | (0.34) 0x40120028 in the audio interrupt's trig queue intake
 | (0x4011fb66), where a due entry of track %d2's queue slot %d6 is taken to
 | play (6 bytes: the entry's address made in %a3, and %d1 set to 1). Core notes which
-| slot the track's trig came from (core_trig_step), then does the same.
+| slot the track's trig came from (core_trig_step), then does the same. The
+| entry is at 0x42ac5fb0 + %d4 + %d5, its flags at +0x14.
 core_seq_take_site:
         lea     -16(%sp),%sp
         movem.l %d0-%d1/%a0-%a1,(%sp)
+        movea.l %d5,%a0
+        adda.l  %d4,%a0
+        adda.l  #0x42ac5fc4,%a0
+        move.l  (%a0),-(%sp)
         move.l  %d6,-(%sp)
         move.l  %d2,-(%sp)
         jsr     core_seq_take
-        addq.l  #8,%sp
+        lea     12(%sp),%sp
         movem.l (%sp),%d0-%d1/%a0-%a1
         lea     16(%sp),%sp
         movea.l %d5,%a3

@@ -73,7 +73,7 @@ struct core_euclid {
 #define ALL ((1u << TRACKS) - 1)
 #define SEQ_FIRST 0x80000000u                  /* in steps: the first step after PLAY */
 
-void core_rows_trig(int track, unsigned step);
+void core_rows_trig(int track, unsigned step, int keep);
 void core_midi_irq_drain(void);
 
 typedef void (*ev_seq_step_t)(uint32_t steps, uint32_t trigs);
@@ -164,7 +164,7 @@ void core_seq_made(int track, unsigned out, unsigned locks)
  * sound, before stock puts the kit's values back in place of the last trig's
  * locks. Its own mod locks, or none, become the track's; taken has the
  * track's bit when a trig of the track was taken in this block, and stock
- * then keeps that trig's locks. */
+ * then keeps that trig's locks under the play's. */
 void core_seq_live(int track, uint32_t taken)
 {
     uint32_t l;
@@ -174,14 +174,14 @@ void core_seq_live(int track, uint32_t taken)
     live_locks[track] = 0;
     if (l && core_block - live_block[track] > LIVE_BLOCKS)
         l = 0;
-    if (l || !(taken >> track & 1))
-        core_rows_trig(track, l);
+    core_rows_trig(track, l, taken >> track & 1);
 }
 
 /* (0.34) the trig queue's steps (core_trig_step): the step each
  * queued trig plays, by track and queue slot, noted when the clock queues
  * it, and the one the audio interrupt took last */
 #define SLOTS 4
+#define NOTE_TRIG 0x180u                        /* a queued trig's flags, as stock tests them (0x40120042) */
 #define PATTERN_FLAGGED (*(volatile signed char *)0x405c8d06) /* the clock's pattern for a flagged track */
 #define CLOCK_STEP (-0xa7)                      /* from the clock's %a3: the step it makes */
 #define CLOCK_FLAG (-0xd)                       /* from the clock's %a3: > 0 the flagged pattern */
@@ -246,8 +246,9 @@ void core_seq_fired(int track, int slot, const volatile unsigned char *clock)
  * taken to play. Slot 0 not filled by the clock is PLAY's first step, which
  * stock made before PLAY (0x4009a27e keeps its step and pattern). A muted
  * track's trig is dropped before the site; a pad's or a trig key's play has
- * a slot of its own and doesn't come here */
-void core_seq_take(int track, int slot)
+ * a slot of its own and doesn't come here. flags are its record's: a lock
+ * trig, without a note, leaves the locks it doesn't set itself */
+void core_seq_take(int track, int slot, uint32_t flags)
 {
     uint32_t q, l;
     int p;
@@ -268,7 +269,7 @@ void core_seq_take(int track, int slot)
     }
     taken[track] = q;
     if (l)
-        core_rows_trig(track, l);
+        core_rows_trig(track, l, !(flags & NOTE_TRIG));
 }
 
 int core_trig_step(int track, struct core_trig_step *out)

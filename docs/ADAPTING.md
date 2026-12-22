@@ -2726,12 +2726,13 @@ int v = core_lock_value(track, STORE(my_depth));   /* min..max, or -1: none */
 int depth = v >= 0 ? v : core_store_get(STORE(my_depth), sound, 0);
 ```
 
-`core_lock_value(track, field)` is the lock of the trig last played on the
-track (0..12), or -1 when that trig has none. It changes in the audio block
-that takes the trig to play, before the block's voices, not a step ahead with
-`ev_seq_step`. It stays through STOP and a pattern or kit change until
-the track's next trig, as stock's own locks do, and a project load or CREATE
-NEW clears it (-1) on every track. A set or a turn moves in whole steps from the sound's
+`core_lock_value(track, field)` is the lock of the note last played on the
+track (0..12), or of a lock trig since, or -1 for none. It changes in the
+audio block that takes the trig to play, before the block's voices, not a step
+ahead with `ev_seq_step`. It stays through STOP and a pattern or kit change
+until the track's next note, a pad's or MIDI's too, or a turn of the
+parameter, as stock's own locks do, and a project load or CREATE NEW clears it
+(-1) on every track. A set or a turn moves in whole steps from the sound's
 value, clamped to the parameter's `min..max`. A lock above 127 takes two of
 the pattern's rows for its track.
 
