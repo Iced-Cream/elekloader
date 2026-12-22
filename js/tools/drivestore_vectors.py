@@ -88,6 +88,9 @@ M = {'duck': T.DUCK, 'lfo': T.LFO, 'fx': T.FX, 'vdac': T.VDAC, 'a': T.A4, 'b': T
      'xpref': T.mod('xpref', T.f('xa', 'sound', 12), T.f('xb', 'sound', 12), T.f('xk', 'kit', 30, lock=True)),
      'xoff': T.mod('xoff', T.f('xc', 'sound', 4, inline=False, init=3), T.f('xarr', 'sound', 4, count=200),
                    {'sym': 'xblob', 'scope': 'project', 'bytes': 700}),
+     # arrays with an "init", every element's default (a keyed field is one too)
+     'xinit': T.mod('xinit', T.f('xi_a', 'kit', 7, count=8, init=100), T.f('xi_b', 'kit', 1, count=8, init=1)),
+     'kinit': T.mod('ki', T.f('ki_s', 'scene', 7, init=3), T.f('ki_p', 'perf', 6, init=2)),
      'xon': T.mod('xon', T.f('xi', 'sound', 16, inline=True)),
      'xbig': T.mod('xbig', {'sym': 'huge', 'scope': 'project', 'bytes': store.MAX_BLOB}),
      'xone': T.mod('xone', T.f('xq', 'kit', 2, count=40)),
@@ -211,6 +214,10 @@ RUNS = [
     ('offset without the extension', [(base_json(), ['place', ['ptop', 'duck']]), (base_json(), ['fit', ['pwide']])]),
     ('offset of a cold blob', [(cbase_json(), ['place', ['pcold', 'cpj']]),
                                (cbase_json(cused={'cproject': 8 * 4050}), ['fit', ['pcold', 'cpj']])]),
+    # an array's init: written, read back, parked and back
+    ('arrays with an init', [(xbase_json(), ['place', ['xinit', 'duck']]), (xbase_json(), ['place', ['duck']]),
+                             (xbase_json(), ['place', ['xinit', 'duck']]),
+                             (kbase_json(), ['place', ['xinit', 'kinit']]), (kbase_json(), ['place', ['kinit']])]),
 ]
 
 
@@ -249,6 +256,7 @@ A4M = {'dist': T.mod('dist', T.f('dist_dig', 'sound', 1, lock=True), T.f('dist_c
                     {'sym': 'cg', 'scope': 'global', 'bytes': 100, 'cold': True}, T.f('ca_t', 'step', 3),
                     T.f('ca_l', 'sound', 4, lock=True, inline=False)),
        'ca4z': T.mod('ca4z', {'sym': 'cz', 'scope': 'global', 'bytes': 31950, 'cold': True}),
+       'xi4': T.mod('xi4', T.f('xi_a', 'kit', 7, count=8, init=100), T.f('xi_p', 'perf', 6, init=2)),
        'xa4b': T.mod('xa4b', T.f('xb_s', 'sound', 4, lock=True, inline=False), T.f('xb_c', 'kit', 8, lock=True,
                                                                                     track='cv', inline=False)),
        # core-a4mk2 0.14: perf- and step-scope fields, the kit and track arrays the core moves with stock's
@@ -293,6 +301,8 @@ A4_RUNS = [
                 (a4(spare=0), ['fit', ['hand', 'wave']])]),
     ('a4 handles and inits', [(a4(inits=2), ['place', ['hand', 'kcv']])]),
     # core-a4mk2 0.16: the extension, format 7
+    ('a4 ext arrays with an init', [(xa4(keeps=KA4), ['place', ['xi4']]), (xa4(keeps=KA4), ['place', []]),
+                                    (xa4(keeps=KA4), ['place', ['xi4']])]),
     ('a4 ext prefer, false, arrays, blobs', [(xa4(used={'sound': 24}), ['place', ['xa4']]),
                                             (xa4(used={'sound': 24}), ['place', ['xa4', 'xa4b', 'wave']]),
                                             (xa4(used={'sound': 24}), ['place', ['xa4b']]),

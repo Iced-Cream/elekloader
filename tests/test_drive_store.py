@@ -379,15 +379,6 @@ def test_keyed_fields_take_no_count_lock_or_inline():
             raise AssertionError(extra)
 
 
-if __name__ == '__main__':
-    n = 0
-    for name, fn in sorted(globals().items()):
-        if name.startswith('test_') and callable(fn):
-            fn()
-            n += 1
-    print('%d tests passed' % n)
-
-
 # ---- extension storage (core-ar2 0.28) ----------------------------------------------------------
 
 def xbase(used=None, xused=None, xgen=None, fields_spare=64, nfields=0, **kw):
@@ -633,6 +624,30 @@ def test_keyed_fields_past_the_core_s_32_of_a_kind_refuse_the_last_mod():
     assert ds.fit(b, ds.Want([mod('a', f('a', 'scene', 1)), many])) == [('z', 'scene-fields', 2)]
 
 
+def test_an_array_with_an_init_round_trips_and_a_blob_with_one_reads_as_none():
+    """An array's "init" is each element's default, as in a flashed build (a keyed field's too): the .store that
+    holds one must read back, or the loader can't save it."""
+    import struct
+    import zlib
+    m = mod('m', f('arr', 'kit', 7, count=8, init=100), f('s', 'scene', 7, init=3),
+            {'sym': 'b', 'scope': 'kit', 'bytes': 4})
+    p = place(kbase(), None, m)
+    assert sorted(p.init_entries) == [(3).to_bytes(4, 'big'), (100).to_bytes(4, 'big')]
+    st = ds.decode(p.bytes)
+    assert st == p.state and ds.encode(st) == p.bytes
+    assert {x['sym']: (x.get('count'), x.get('init')) for x in st['fields']} == {'arr': (8, 100), 's': (12, 3),
+                                                                              'b': (None, None)}
+    again = place(kbase(), st, m)
+    assert again.bytes == p.bytes and again.id == p.id
+    bad = bytearray(p.bytes)
+    at = bad.index(b'mb', ds.HEAD) - 20
+    assert bad[at + 2] == store.KIND_BLOB
+    struct.pack_into('>I', bad, at + 8, 1)
+    struct.pack_into('>I', bad, 0x0c, 0)
+    struct.pack_into('>I', bad, 0x0c, zlib.crc32(bytes(bad)) & 0xFFFFFFFF)
+    assert ds.decode(bytes(bad)) is None
+
+
 def test_a_bad_key_in_a_store_record_reads_as_none():
     """A key needs its scope's array (a sample's blob too); 5 and up are no key: the file reads as none."""
     import struct
@@ -647,3 +662,12 @@ def test_a_bad_key_in_a_store_record_reads_as_none():
         struct.pack_into('>I', bad, 0x0c, 0)
         struct.pack_into('>I', bad, 0x0c, zlib.crc32(bytes(bad)) & 0xFFFFFFFF)
         assert ds.decode(bytes(bad)) is None, kn
+
+
+if __name__ == '__main__':
+    n = 0
+    for name, fn in sorted(globals().items()):
+        if name.startswith('test_') and callable(fn):
+            fn()
+            n += 1
+    print('%d tests passed' % n)
