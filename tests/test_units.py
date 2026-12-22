@@ -3064,6 +3064,9 @@ def test_core_ar2_0_38_adopts_patterns_at_the_boots_load():
     assert '!adopters()' in body and '!= keep_mine' in src
     boot = open(os.path.join(HERE, '..', 'mods', 'drive-loader-ar2', 'boot.c')).read()
     assert 'core_store_foreign((const void *)dl_store_adopt)' in boot
+    # and doesn't lift the guard of a project core keeps so (a card with a .store, 2026-12-22)
+    unit = open(os.path.join(HERE, '..', 'mods', 'drive-loader-ar2', 'projunit.c')).read()
+    assert unit.count('PJ_GUARD(0)') == 1 and '!(PJ_HAS_FOREIGN && PJ_FOREIGN())' in unit
     # a converted project goes into the stored one whole, or the next boot reads old words under this build's ID
     assert body.index('patterns_adopt(') < body.index('core_ext_finish(') < body.index('store_converted()') \
         < body.index('boot_done = 1')

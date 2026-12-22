@@ -81,6 +81,9 @@ At the tick after `ev_project` (a load), with the slot and the image's layout ID
 | no entry, the image's ID unknown or 0 | nothing; the guard off, so it loads as today |
 | CREATE NEW | nothing |
 
+Where the table says "the guard off", a project core keeps whole for mods that aren't loaded
+(`core_project_foreign`: Sidecar 0.5.3's, on a boot that loads no mod) stays guarded.
+
 A load asks at most once. The question is stock's confirm window, as stock's project load prompt
 (decided 2026-12-02: no list of mods): `LOAD PROJECT MODS` or `LOAD PROJECT MOD DATA` over `AND
 RESTART? Y/N`. A line's CRC is the library entry's staged CRC, as `/mods/active` names it.

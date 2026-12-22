@@ -1843,6 +1843,12 @@ void core_store_foreign(const void *mine)
     keep_foreign = 1;
 }
 
+/* (0.38) 1 while the live project is kept that way: core_store_guard(0) would end it */
+int core_project_foreign(void)
+{
+    return core_foreign;
+}
+
 /* ---- the SysEx project commands: whole stored songs ----
  * The SysEx handler copies, swaps and writes stored song records (0x518 B,
  * song slots 1..16 of a project image) with memcpy. Byte +2 of each of a
