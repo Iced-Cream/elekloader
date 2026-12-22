@@ -171,6 +171,23 @@
     }
    ]
   },
+  "kinit": {
+   "id": "ki",
+   "storage": [
+    {
+     "bits": 7,
+     "init": 3,
+     "scope": "scene",
+     "sym": "ki_s"
+    },
+    {
+     "bits": 6,
+     "init": 2,
+     "scope": "perf",
+     "sym": "ki_p"
+    }
+   ]
+  },
   "kitcc": {
    "id": "kitcc",
    "storage": [
@@ -493,6 +510,25 @@
      "bytes": 2097152,
      "scope": "project",
      "sym": "huge"
+    }
+   ]
+  },
+  "xinit": {
+   "id": "xinit",
+   "storage": [
+    {
+     "bits": 7,
+     "count": 8,
+     "init": 100,
+     "scope": "kit",
+     "sym": "xi_a"
+    },
+    {
+     "bits": 1,
+     "count": 8,
+     "init": 1,
+     "scope": "kit",
+     "sym": "xi_b"
     }
    ]
   },
@@ -14693,6 +14729,780 @@
       [
        "pcold",
        "cpj"
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "name": "arrays with an init",
+   "results": [
+    {
+     "ancestors": [
+      "0x5a17c0de",
+      "0x00001234"
+     ],
+     "ccs": [
+      "2100002000000077"
+     ],
+     "codes": [
+      "210000200000007e",
+      "270100240000007f"
+     ],
+     "ext_fields": [
+      "810000000000000000000008",
+      "810000000000003800000008"
+     ],
+     "ext_layout": [
+      "0x00000008",
+      "0x00000000",
+      "0x00000000",
+      "0x00000000",
+      "0x01010101",
+      "0x01010006"
+     ],
+     "ext_ram": 67632,
+     "fields": {
+      "duck/duck_amt": "0x27010024",
+      "duck/duck_src": "0x21000020",
+      "xinit/xi_a": "0xd1c20000",
+      "xinit/xi_b": "0xd0430001"
+     },
+     "generations": {
+      "global": 1,
+      "kit": 1,
+      "pattern": 1,
+      "project": 1,
+      "sound": 1,
+      "track": 1,
+      "xglobal": 1,
+      "xkit": 1,
+      "xpattern": 1,
+      "xproject": 1,
+      "xsound": 1,
+      "xtrack": 1
+     },
+     "handles": [],
+     "id": "0x3be54590",
+     "inits": [
+      "00000005",
+      "00000064",
+      "00000001"
+     ],
+     "lfo_dsts": {},
+     "notes": [
+      "duck duck_amt: 28 bits of kit storage at bit 36",
+      "duck duck_src: 4 bits of kit storage at bit 32",
+      "xinit xi_a: 56 bits in its kit extension record at bit 0",
+      "xinit xi_b: 8 bits in its kit extension record at bit 56",
+      "duck duck_amt: lock code 127",
+      "duck duck_src: lock code 126",
+      "duck duck_src: CC 119",
+      "layout ID 0x3be54590 (from 0x5a17c0de, whose projects it still reads)"
+     ],
+     "parked": [],
+     "store": "444c5354000500000000014436fc40915a17c0de3be545907d010004000000020000000100000000010100000000003801010000000000200101000000000028010100000000001001010000000000200101000000000ec00101000000000000010100000000004001010000000000000101000000000000010100000000000001010000000000005a17c0de02040000000000200000000000000000040800006475636b6475636b5f737263021c0000000000240000000500000000040800006475636b6475636b5f616d74080701000000000000000064000000080504000078696e697478695f61000000080101000000003800000001000000080504000078696e697478695f620000007e0408006475636b6475636b5f7372637f0408006475636b6475636b5f616d74770408006475636b6475636b5f7372630000000000000000"
+    },
+    {
+     "ancestors": [
+      "0x5a17c0de",
+      "0x00001234"
+     ],
+     "ccs": [
+      "2100002000000077"
+     ],
+     "codes": [
+      "210000200000007e",
+      "270100240000007f"
+     ],
+     "ext_fields": [
+      "810000000000000000000008",
+      "810000000000003800000008"
+     ],
+     "ext_layout": [
+      "0x00000008",
+      "0x00000000",
+      "0x00000000",
+      "0x00000000",
+      "0x01010101",
+      "0x01010006"
+     ],
+     "ext_ram": 67632,
+     "fields": {
+      "duck/duck_amt": "0x27010024",
+      "duck/duck_src": "0x21000020"
+     },
+     "generations": {
+      "global": 1,
+      "kit": 1,
+      "pattern": 1,
+      "project": 1,
+      "sound": 1,
+      "track": 1,
+      "xglobal": 1,
+      "xkit": 1,
+      "xpattern": 1,
+      "xproject": 1,
+      "xsound": 1,
+      "xtrack": 1
+     },
+     "handles": [],
+     "id": "0x3be54590",
+     "inits": [
+      "00000005"
+     ],
+     "lfo_dsts": {},
+     "notes": [
+      "xinit xi_a (xkit): parked; its bits and values are kept for when it comes back",
+      "xinit xi_b (xkit): parked; its bits and values are kept for when it comes back"
+     ],
+     "parked": [
+      "xinit/xi_a 0xd1c00000",
+      "xinit/xi_b 0xd0400001"
+     ],
+     "store": "444c53540005000000000144107a88c85a17c0de3be545907d010002000200020000000100000000010100000000003801010000000000200101000000000028010100000000001001010000000000200101000000000ec00101000000000000010100000000004001010000000000000101000000000000010100000000000001010000000000005a17c0de02040000000000200000000000000000040800006475636b6475636b5f737263021c0000000000240000000500000000040800006475636b6475636b5f616d74080701000000000000000064000000080504000078696e697478695f61000000080101000000003800000001000000080504000078696e697478695f620000007e0408006475636b6475636b5f7372637f0408006475636b6475636b5f616d74770408006475636b6475636b5f7372630000000000000000"
+    },
+    {
+     "ancestors": [
+      "0x5a17c0de",
+      "0x00001234"
+     ],
+     "ccs": [
+      "2100002000000077"
+     ],
+     "codes": [
+      "210000200000007e",
+      "270100240000007f"
+     ],
+     "ext_fields": [
+      "810000000000000000000008",
+      "810000000000003800000008"
+     ],
+     "ext_layout": [
+      "0x00000008",
+      "0x00000000",
+      "0x00000000",
+      "0x00000000",
+      "0x01010101",
+      "0x01010006"
+     ],
+     "ext_ram": 67632,
+     "fields": {
+      "duck/duck_amt": "0x27010024",
+      "duck/duck_src": "0x21000020",
+      "xinit/xi_a": "0xd1c20000",
+      "xinit/xi_b": "0xd0430001"
+     },
+     "generations": {
+      "global": 1,
+      "kit": 1,
+      "pattern": 1,
+      "project": 1,
+      "sound": 1,
+      "track": 1,
+      "xglobal": 1,
+      "xkit": 1,
+      "xpattern": 1,
+      "xproject": 1,
+      "xsound": 1,
+      "xtrack": 1
+     },
+     "handles": [],
+     "id": "0x3be54590",
+     "inits": [
+      "00000005",
+      "00000064",
+      "00000001"
+     ],
+     "lfo_dsts": {},
+     "notes": [
+      "xinit xi_a: back at bit 0 of xkit storage, with the values it had",
+      "xinit xi_b: back at bit 56 of xkit storage, with the values it had"
+     ],
+     "parked": [],
+     "store": "444c5354000500000000014436fc40915a17c0de3be545907d010004000000020000000100000000010100000000003801010000000000200101000000000028010100000000001001010000000000200101000000000ec00101000000000000010100000000004001010000000000000101000000000000010100000000000001010000000000005a17c0de02040000000000200000000000000000040800006475636b6475636b5f737263021c0000000000240000000500000000040800006475636b6475636b5f616d74080701000000000000000064000000080504000078696e697478695f61000000080101000000003800000001000000080504000078696e697478695f620000007e0408006475636b6475636b5f7372637f0408006475636b6475636b5f616d74770408006475636b6475636b5f7372630000000000000000"
+    },
+    {
+     "ancestors": [
+      "0x3be54590",
+      "0x5a17c0de",
+      "0x00001234"
+     ],
+     "ccs": [],
+     "codes": [],
+     "cold_layout": [
+      "0x00000000",
+      "0x01010000"
+     ],
+     "ext_fields": [
+      "810000000000000000000008",
+      "810000000000003800000008",
+      "81200006000000400000000c",
+      "81400007000000880000000c"
+     ],
+     "ext_layout": [
+      "0x0000001c",
+      "0x00000000",
+      "0x00000000",
+      "0x00000000",
+      "0x01010101",
+      "0x01010010"
+     ],
+     "ext_ram": 72832,
+     "fields": {
+      "ki/ki_p": "0xd1830002",
+      "ki/ki_s": "0xd1c40003",
+      "xinit/xi_a": "0xd1c10000",
+      "xinit/xi_b": "0xd0420001"
+     },
+     "generations": {
+      "cglobal": 1,
+      "cproject": 1,
+      "global": 1,
+      "kit": 1,
+      "pattern": 1,
+      "project": 1,
+      "sound": 1,
+      "track": 1,
+      "xglobal": 1,
+      "xkit": 1,
+      "xpattern": 1,
+      "xproject": 1,
+      "xsound": 1,
+      "xtrack": 1
+     },
+     "handles": [],
+     "id": "0xa011143c",
+     "inits": [
+      "00000064",
+      "00000001",
+      "00000002",
+      "00000003"
+     ],
+     "lfo_dsts": {},
+     "notes": [
+      "duck duck_src (kit): parked; its bits and values are kept for when it comes back",
+      "duck duck_amt (kit): parked; its bits and values are kept for when it comes back",
+      "ki ki_p: 72 bits in its kit extension record at bit 64",
+      "ki ki_s: 84 bits in its kit extension record at bit 136",
+      "duck duck_src: lock code 126 kept for it while it is out",
+      "duck duck_amt: lock code 127 kept for it while it is out",
+      "duck duck_src: CC 119 kept for it until the unused CCs run out",
+      "layout ID 0xa011143c (from 0x3be54590, whose projects it still reads)"
+     ],
+     "parked": [
+      "duck/duck_src 0x21000020",
+      "duck/duck_amt 0x27000024"
+     ],
+     "store": "444c535400060000000001906b19d8f75a17c0dea011143c7d020004000200000002000000010000010100000000003801010000000000200101000000000028010100000000001001010000000000200101000000000ec0010100000000000001010000000000dc0101000000000000010100000000000001010000000000000101000000000000010100000000000001010000000000003be545905a17c0de080701000000000000000064000000080504000078696e697478695f61000000080101000000003800000001000000080504000078696e697478695f620000000806010200000040000000020000000c020400006b696b695f7000000807010100000088000000030000000c020400006b696b695f73000002040000000000200000000000000000040800006475636b6475636b5f737263021c0000000000240000000500000000040800006475636b6475636b5f616d747e0408006475636b6475636b5f7372637f0408006475636b6475636b5f616d74770408006475636b6475636b5f7372630000000000000000"
+    },
+    {
+     "ancestors": [
+      "0x3be54590",
+      "0x5a17c0de",
+      "0x00001234"
+     ],
+     "ccs": [],
+     "codes": [],
+     "cold_layout": [
+      "0x00000000",
+      "0x01010000"
+     ],
+     "ext_fields": [
+      "81200006000000400000000c",
+      "81400007000000880000000c",
+      "810000000000000000000008",
+      "810000000000003800000008"
+     ],
+     "ext_layout": [
+      "0x0000001c",
+      "0x00000000",
+      "0x00000000",
+      "0x00000000",
+      "0x01010101",
+      "0x01010010"
+     ],
+     "ext_ram": 72832,
+     "fields": {
+      "ki/ki_p": "0xd1810000",
+      "ki/ki_s": "0xd1c20001"
+     },
+     "generations": {
+      "cglobal": 1,
+      "cproject": 1,
+      "global": 1,
+      "kit": 1,
+      "pattern": 1,
+      "project": 1,
+      "sound": 1,
+      "track": 1,
+      "xglobal": 1,
+      "xkit": 1,
+      "xpattern": 1,
+      "xproject": 1,
+      "xsound": 1,
+      "xtrack": 1
+     },
+     "handles": [],
+     "id": "0xa011143c",
+     "inits": [
+      "00000002",
+      "00000003"
+     ],
+     "lfo_dsts": {},
+     "notes": [
+      "xinit xi_a (xkit): parked; its bits and values are kept for when it comes back",
+      "xinit xi_b (xkit): parked; its bits and values are kept for when it comes back"
+     ],
+     "parked": [
+      "duck/duck_src 0x21000020",
+      "duck/duck_amt 0x27000024",
+      "xinit/xi_a 0xd1c00002",
+      "xinit/xi_b 0xd0400003"
+     ],
+     "store": "444c53540006000000000190d87739035a17c0dea011143c7d020002000400000002000000010000010100000000003801010000000000200101000000000028010100000000001001010000000000200101000000000ec0010100000000000001010000000000dc0101000000000000010100000000000001010000000000000101000000000000010100000000000001010000000000003be545905a17c0de0806010200000040000000020000000c020400006b696b695f7000000807010100000088000000030000000c020400006b696b695f73000002040000000000200000000000000000040800006475636b6475636b5f737263021c0000000000240000000500000000040800006475636b6475636b5f616d74080701000000000000000064000000080504000078696e697478695f61000000080101000000003800000001000000080504000078696e697478695f620000007e0408006475636b6475636b5f7372637f0408006475636b6475636b5f616d74770408006475636b6475636b5f7372630000000000000000"
+    }
+   ],
+   "steps": [
+    [
+     {
+      "ancestors": [
+       4660
+      ],
+      "ccs": [],
+      "codes": [],
+      "device": "analog-rytm-mk2",
+      "ext": {
+       "bytes": 0,
+       "gen": {
+        "xglobal": 1,
+        "xkit": 1,
+        "xpattern": 1,
+        "xproject": 1,
+        "xsound": 1,
+        "xtrack": 1
+       },
+       "ram": 1202716672,
+       "sectors": 4061,
+       "used": {
+        "xglobal": 0,
+        "xkit": 0,
+        "xpattern": 0,
+        "xproject": 0,
+        "xsound": 0,
+        "xtrack": 0
+       }
+      },
+      "flashed_id": 1511506142,
+      "inits": 0,
+      "nfields": 0,
+      "room": {
+       "core_ext_fields": 64,
+       "core_field_inits": 32,
+       "core_handles": 32,
+       "core_lock_ccs": 32,
+       "core_lock_codes": 32
+      },
+      "scopes": {
+       "global": [
+        40,
+        0,
+        1
+       ],
+       "kit": [
+        64,
+        0,
+        1
+       ],
+       "pattern": [
+        32,
+        0,
+        1
+       ],
+       "project": [
+        3776,
+        0,
+        1
+       ],
+       "sound": [
+        56,
+        0,
+        1
+       ],
+       "track": [
+        16,
+        0,
+        1
+       ]
+      }
+     },
+     [
+      "place",
+      [
+       "xinit",
+       "duck"
+      ]
+     ]
+    ],
+    [
+     {
+      "ancestors": [
+       4660
+      ],
+      "ccs": [],
+      "codes": [],
+      "device": "analog-rytm-mk2",
+      "ext": {
+       "bytes": 0,
+       "gen": {
+        "xglobal": 1,
+        "xkit": 1,
+        "xpattern": 1,
+        "xproject": 1,
+        "xsound": 1,
+        "xtrack": 1
+       },
+       "ram": 1202716672,
+       "sectors": 4061,
+       "used": {
+        "xglobal": 0,
+        "xkit": 0,
+        "xpattern": 0,
+        "xproject": 0,
+        "xsound": 0,
+        "xtrack": 0
+       }
+      },
+      "flashed_id": 1511506142,
+      "inits": 0,
+      "nfields": 0,
+      "room": {
+       "core_ext_fields": 64,
+       "core_field_inits": 32,
+       "core_handles": 32,
+       "core_lock_ccs": 32,
+       "core_lock_codes": 32
+      },
+      "scopes": {
+       "global": [
+        40,
+        0,
+        1
+       ],
+       "kit": [
+        64,
+        0,
+        1
+       ],
+       "pattern": [
+        32,
+        0,
+        1
+       ],
+       "project": [
+        3776,
+        0,
+        1
+       ],
+       "sound": [
+        56,
+        0,
+        1
+       ],
+       "track": [
+        16,
+        0,
+        1
+       ]
+      }
+     },
+     [
+      "place",
+      [
+       "duck"
+      ]
+     ]
+    ],
+    [
+     {
+      "ancestors": [
+       4660
+      ],
+      "ccs": [],
+      "codes": [],
+      "device": "analog-rytm-mk2",
+      "ext": {
+       "bytes": 0,
+       "gen": {
+        "xglobal": 1,
+        "xkit": 1,
+        "xpattern": 1,
+        "xproject": 1,
+        "xsound": 1,
+        "xtrack": 1
+       },
+       "ram": 1202716672,
+       "sectors": 4061,
+       "used": {
+        "xglobal": 0,
+        "xkit": 0,
+        "xpattern": 0,
+        "xproject": 0,
+        "xsound": 0,
+        "xtrack": 0
+       }
+      },
+      "flashed_id": 1511506142,
+      "inits": 0,
+      "nfields": 0,
+      "room": {
+       "core_ext_fields": 64,
+       "core_field_inits": 32,
+       "core_handles": 32,
+       "core_lock_ccs": 32,
+       "core_lock_codes": 32
+      },
+      "scopes": {
+       "global": [
+        40,
+        0,
+        1
+       ],
+       "kit": [
+        64,
+        0,
+        1
+       ],
+       "pattern": [
+        32,
+        0,
+        1
+       ],
+       "project": [
+        3776,
+        0,
+        1
+       ],
+       "sound": [
+        56,
+        0,
+        1
+       ],
+       "track": [
+        16,
+        0,
+        1
+       ]
+      }
+     },
+     [
+      "place",
+      [
+       "xinit",
+       "duck"
+      ]
+     ]
+    ],
+    [
+     {
+      "ancestors": [
+       4660
+      ],
+      "ccs": [],
+      "codes": [],
+      "cold": {
+       "gen": {
+        "cglobal": 1,
+        "cproject": 1
+       },
+       "used": {
+        "cglobal": 0,
+        "cproject": 0
+       }
+      },
+      "device": "analog-rytm-mk2",
+      "ext": {
+       "bytes": 0,
+       "gen": {
+        "xglobal": 1,
+        "xkit": 1,
+        "xpattern": 1,
+        "xproject": 1,
+        "xsound": 1,
+        "xtrack": 1
+       },
+       "ram": 1202716672,
+       "sectors": 4061,
+       "used": {
+        "xglobal": 0,
+        "xkit": 0,
+        "xpattern": 0,
+        "xproject": 0,
+        "xsound": 0,
+        "xtrack": 0
+       }
+      },
+      "flashed_id": 1511506142,
+      "flashed_keys": {
+       "perf": 0,
+       "sample": 0,
+       "scene": 0,
+       "step": 0
+      },
+      "inits": 0,
+      "keeps": [
+       "scene",
+       "perf",
+       "sample",
+       "step"
+      ],
+      "nfields": 0,
+      "room": {
+       "core_ext_fields": 64,
+       "core_field_inits": 32,
+       "core_handles": 32,
+       "core_lock_ccs": 32,
+       "core_lock_codes": 32
+      },
+      "scopes": {
+       "global": [
+        40,
+        0,
+        1
+       ],
+       "kit": [
+        64,
+        0,
+        1
+       ],
+       "pattern": [
+        32,
+        0,
+        1
+       ],
+       "project": [
+        3776,
+        0,
+        1
+       ],
+       "sound": [
+        56,
+        0,
+        1
+       ],
+       "track": [
+        16,
+        0,
+        1
+       ]
+      }
+     },
+     [
+      "place",
+      [
+       "xinit",
+       "kinit"
+      ]
+     ]
+    ],
+    [
+     {
+      "ancestors": [
+       4660
+      ],
+      "ccs": [],
+      "codes": [],
+      "cold": {
+       "gen": {
+        "cglobal": 1,
+        "cproject": 1
+       },
+       "used": {
+        "cglobal": 0,
+        "cproject": 0
+       }
+      },
+      "device": "analog-rytm-mk2",
+      "ext": {
+       "bytes": 0,
+       "gen": {
+        "xglobal": 1,
+        "xkit": 1,
+        "xpattern": 1,
+        "xproject": 1,
+        "xsound": 1,
+        "xtrack": 1
+       },
+       "ram": 1202716672,
+       "sectors": 4061,
+       "used": {
+        "xglobal": 0,
+        "xkit": 0,
+        "xpattern": 0,
+        "xproject": 0,
+        "xsound": 0,
+        "xtrack": 0
+       }
+      },
+      "flashed_id": 1511506142,
+      "flashed_keys": {
+       "perf": 0,
+       "sample": 0,
+       "scene": 0,
+       "step": 0
+      },
+      "inits": 0,
+      "keeps": [
+       "scene",
+       "perf",
+       "sample",
+       "step"
+      ],
+      "nfields": 0,
+      "room": {
+       "core_ext_fields": 64,
+       "core_field_inits": 32,
+       "core_handles": 32,
+       "core_lock_ccs": 32,
+       "core_lock_codes": 32
+      },
+      "scopes": {
+       "global": [
+        40,
+        0,
+        1
+       ],
+       "kit": [
+        64,
+        0,
+        1
+       ],
+       "pattern": [
+        32,
+        0,
+        1
+       ],
+       "project": [
+        3776,
+        0,
+        1
+       ],
+       "sound": [
+        56,
+        0,
+        1
+       ],
+       "track": [
+        16,
+        0,
+        1
+       ]
+      }
+     },
+     [
+      "place",
+      [
+       "kinit"
       ]
      ]
     ]

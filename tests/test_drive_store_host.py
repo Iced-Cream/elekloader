@@ -183,8 +183,10 @@ def random_runs(exe, runs, steps, cap, seed=5, a4=False):
                 f['init'] = r.randrange(1, 1 << bits)
             if ext and r.random() < 0.4:            # "inline" true or false; or an array
                 c = r.random()
-                if c < 0.3 and not f.get('lock') and not f.get('handle') and 'init' not in f:
+                if c < 0.3 and not f.get('lock') and not f.get('handle'):
                     f['count'] = r.choice([2, 40, 300, 2000])
+                    if r.random() < 0.5:        # every element's default
+                        f['init'] = r.randrange(1, 1 << bits)
                 else:
                     f['inline'] = c < 0.6
             fields.append(f)
@@ -297,6 +299,9 @@ def random_runs(exe, runs, steps, cap, seed=5, a4=False):
                     if got.get(key) != exp[key]:
                         print('  %s %s: got %s want %s' % (name, key, got.get(key), exp[key]))
             st, prev = ds.decode(p.bytes), p.bytes
+            if st != p.state:                   # the loader saves only a .store it can read back
+                fails.append(name + ' (reads back)')
+                st = p.state
     print('%s %d random runs of %d steps (%d placements with extension fields, %d with keyed ones, %d with cold blobs, '
           '%d with an "offset", %d refused for one)' % ('ok  ' if not fails else 'FAIL', runs, steps, nx, nk, nc, npin, nref))
     return fails
