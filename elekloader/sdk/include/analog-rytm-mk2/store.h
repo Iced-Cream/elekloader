@@ -168,13 +168,16 @@ int core_pattern_locks_put(void *pattern, int track, unsigned field, const short
  * core_store_foreign (0.38), from ev_boot_drive when no +Drive mod loads: so
  *   does a load of a project a build without core storage kept mod data in,
  *   and its lock rows and hidden machines are kept too, unless a flashed mod
- *   has an ev_store_adopt handler. mine: the caller's own, or 0. */
+ *   has an ev_store_adopt handler. mine: the caller's own, or 0.
+ * core_project_foreign (0.38): 1 while the live project is kept so. Lifting
+ *   the guard then drops what it kept, so leave it on. */
 extern int core_project_slot(void);
 extern unsigned core_project_layout_id(void);
 extern void core_store_guard(int on);
 extern int core_store_guarded(void);
 extern void core_store_guard_auto(int on);
 extern void core_store_foreign(const void *mine);
+extern int core_project_foreign(void);
 
 unsigned core_store_get(unsigned field, void *item, int index);
 void core_store_set(unsigned field, void *item, int index, unsigned value);
