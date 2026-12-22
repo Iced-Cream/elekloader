@@ -1,0 +1,27 @@
+{
+ "id": "midimachine-ar2",
+ "version": "0.2.0",
+ "title": "MIDI machine",
+ "category": "Machines",
+ "license": "GPL-2.0-or-later",
+ "author": "Iced-Cream",
+ "description": "MIDI, a machine for every track of the Analog Rytm MKII (hidden slot 46, voice mask 0xff). A track running it makes no sound: its trigs never reach the voice (core 0.39's trig-intake veto), so it never cuts its pair partner. Its trigs go out as MIDI notes through midi-ar2 (chords, accent, glide as CC 65, legato), on the track's channel or the sound's own, SRC A-H are 8 CC values and SMPL A-H (a SMPL machine) the CC number each one sends (0-127, CC 16-23 by default); a new value or a new number sends the value, so p-locks, slides and scenes reach the receiver. It sits just before DISABLE in every machine list.",
+ "device": "analog-rytm-mk2",
+ "os": "1.74",
+ "sources": ["mm.c"],
+ "storage": [
+  {"sym": "mm_out", "scope": "sound", "bits": 8}
+ ],
+ "pool_ids": {"smpl_machines": 1},
+ "contribute": [
+  {"to": "core_machines", "order": 50, "data": "00000000", "relocs": [[0, "abs32", "sym:mm_machine", 0]]},
+  {"to": "smpl_machines", "order": 50, "data": "00000000", "relocs": [[0, "abs32", "sym:mm_smpl", 0]]}
+ ],
+ "subscribe": [
+  {"event": "ev_tick", "fn": "mm_tick", "order": 50},
+  {"event": "ev_seq_tick", "fn": "mm_seq_tick", "order": 60}
+ ],
+ "exports": ["mm_stats"],
+ "resources": {"core": "0.39"},
+ "requires": ["core", "smpl-machines", "smpl-knob-c", "midi-ar2"]
+}
