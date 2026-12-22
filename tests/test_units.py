@@ -3064,6 +3064,12 @@ def test_core_ar2_0_38_adopts_patterns_at_the_boots_load():
     assert '!adopters()' in body and '!= keep_mine' in src
     boot = open(os.path.join(HERE, '..', 'mods', 'drive-loader-ar2', 'boot.c')).read()
     assert 'core_store_foreign((const void *)dl_store_adopt)' in boot
+    # a converted project goes into the stored one whole, or the next boot reads old words under this build's ID
+    assert body.index('patterns_adopt(') < body.index('core_ext_finish(') < body.index('store_converted()') \
+        < body.index('boot_done = 1')
+    lift = src[src.index('void core_store_guard(int on)'):]
+    lift = lift[:lift.index('\n}\n')]
+    assert lift.index('guard = 0') < lift.index('stored_clear()') < lift.index('store_converted()')
     load = src[src.index('int st_proj_load('):]
     assert load.index('core_rows_loading = from == S') < load.index('st_proj_load_body(') < load.index('core_rows_loading = 0')
     pa = src[src.index('static void patterns_adopt('):]

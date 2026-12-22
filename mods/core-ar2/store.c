@@ -626,9 +626,10 @@ int st_sound_save(unsigned char *dst, unsigned char *live, int a)
  * load, a library or pool sound, a SysEx dump, a copy), from the task doing
  * the load, with nothing written to src. core_store_set does not write the
  * adopting item through to its stored copy here: the fields reach storage
- * with the item's next stock save or the next core_store_set on it, which
- * also writes this build's ID, so the item is adopted once. Until then each
- * load adopts it again from the same bytes. A handler should only read src,
+ * with the item's next stock save, which also writes this build's ID, so
+ * the item is adopted once: at a project's load, store_converted's or
+ * stock's just after it. Until then each load adopts it again from the
+ * same bytes. A handler should only read src,
  * and leave alone what it doesn't recognise.
  *
  * (0.38) Patterns come too, scope SC_PATTERN, but only from a whole
@@ -639,15 +640,49 @@ extern const ev_store_adopt_t ev_store_adopt[];
 /* the live item being adopted: core_store_set leaves its stored copy as is */
 static unsigned char *volatile adopting;
 
+/* (0.38) a handler changed an item since the last project load began: the
+ * live project holds what the stored one doesn't (store_converted) */
+static volatile unsigned char converted;
+
+static unsigned item_sum(unsigned scope, const unsigned char *p)
+{
+    unsigned n = scope == SC_SOUND ? LIVE_SOUND_SIZE : scope == SC_KIT ? LIVE_KIT_SIZE : 0, h = 0;
+    while (n--)
+        h = h * 33 + *p++;
+    return h;
+}
+
 static void adopt(unsigned scope, unsigned char *live, const unsigned char *src, unsigned id)
 {
     const ev_store_adopt_t *f;
+    unsigned was;
     if (!*ev_store_adopt)
         return;
+    was = item_sum(scope, live);
     adopting = live;
     for (f = ev_store_adopt; *f; f++)
         (*f)(scope, live, src, id);
     adopting = 0;
+    if (item_sum(scope, live) != was)
+        converted = 1;
+}
+
+/* (0.38) A converted project into the stored one, whole: the kits, the
+ * patterns and the pool by stock's own save (0x4000d10e, as main() saves an
+ * upgraded project after its load), whose hooks give each item this
+ * build's ID. A handler may move stock's own words, and a field set later
+ * puts the ID on its item's stored copy alone, so without this the next
+ * boot reads the old words as this build's (emulator gate 2026-12-22).
+ * After the boot's load, and when the guard is lifted; stock itself saves
+ * the live project after any other load. In the UI task a job of stock's
+ * may write the same parts: both write the live project's. */
+static void store_converted(void)
+{
+    static unsigned progress[4];        /* stock reads its +8: 0, no display */
+    if (!converted)
+        return;
+    converted = 0;
+    PROJECT_SAVE(S, LIVE_PROJECT, 0, 4 | 8 | 0x20, progress);
 }
 
 /* ---- (0.28) fields the linker moved: core_ext_moves ----
@@ -1325,7 +1360,10 @@ static void patterns_adopt(unsigned char *from, unsigned id)
         core_patadopt_begin(live);
         adopt(SC_PATTERN, live, from + STORED_PATTERN0 + STORED_PATTERN_SIZE * n, kid);
         set |= core_rows_old_done();
-        if ((core_patadopt_end() | set) && !guard)
+        if (!(core_patadopt_end() | set))
+            continue;
+        converted = 1;
+        if (!guard)
             LOCKS_REBUILD(S + STORED_PATTERN0 + STORED_PATTERN_SIZE * n + REC_LOCKS, live + LIVE_LOCKS, 0);
     }
 }
@@ -1383,6 +1421,8 @@ static void proj_finish(unsigned char *from)
     load_boot = ext_boot;                /* the guard's lift starts the extension as this load would */
     core_ext_finish(ext_boot, proj_slot);    /* (0.28) the loaded project's extension */
     core_sample_sync();                  /* (0.30) its sample slots' identities: fields of a changed slot cleared */
+    if (!guard && !boot_done && from == S)
+        store_converted();
     boot_done = 1;
     project_event(1, dropped);
 }
@@ -1409,6 +1449,7 @@ int st_proj_load(void *live, unsigned char *src, void *progress)
 {
     int r, i;
     unsigned char *from;
+    converted = 0;
     core_ext_load_begin();              /* (0.28) the load's field writes wait for core_ext_finish */
     stage_reset();
     from = is_image(src) ? src : st_image;
@@ -1773,6 +1814,7 @@ void core_store_guard(int on)
         stored_clear();
         core_ext_unguard(load_boot, proj_slot);
         core_sample_sync();
+        store_converted();
     }
 }
 
