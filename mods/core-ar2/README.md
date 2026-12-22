@@ -1081,6 +1081,20 @@ events, and its words as getters (docs/ADAPTING.md, "The sequencer
 - **Blocks**: `core_block` (load.h, 0.9) is the audio block count; there
   is no call by that name, since the variable has it.
 
+## The trig queue and the pitch gate (0.43)
+
+`seq.c`, `stdvoice.s`, `modpoints.s`, `modpoints.c`; the calls are in
+`seq.h` and `voice.h`, their use in docs/ADAPTING.md.
+
+| what | where (OS 1.74) | context |
+|---|---|---|
+| a taken trig's flags | 0x8000e53c + 4 t, read by core's voice-start site after `ev_voice_start` | audio |
+| the pitch words | 0x80006388 + 4 t | audio |
+
+`core_track_play` leaves one of the three places free: the clock takes the
+lowest free one for its next step without looking. The gate
+(`core_pitch_want`) is a byte test a block while shut.
+
 ## Dial scale (0.11)
 
 `scale.c`, with `core_held_get` and `core_held_text` in `scenes.c`: a

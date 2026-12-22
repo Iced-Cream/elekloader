@@ -1,39 +1,82 @@
 # midi-ar2
 
-Chords over MIDI for the Analog Rytm MKII (core-ar2 0.39, OS 1.74), phase 1 of a
-polyphonic MIDI sequencer. Each step can hold a chord: a root and up to 7 more
-notes, each -64..+63 semitones from it, with LEGATO, GLIDE, ARP RESTART and
-PITCH SET flags. The step fields move with the step wherever stock moves it
-(core's per-step fields).
+Chords, pitch, glide, legato and an arp for the Analog Rytm MKII (core-ar2
+0.43, OS 1.74), over MIDI and on the tracks' own voices. Each step can hold a
+chord: a root and up to 7 more notes, each -64..+63 semitones from it, with
+LEGATO, GLIDE, ARP RESTART and PITCH SET flags. The step fields move with the
+step wherever stock moves it (core's per-step fields).
 
-- A sound track with TRK SEND MIDI on sends a step's whole chord on its
-  channel to OUTPUT TO in place of stock's single note, with its own note-offs
-  after the trig's length. The voice still plays the root. A step with no chord
-  sends stock's note unchanged.
-- PITCH SET takes the root from the chord data instead of the trig's note.
+With none of it in use nothing changes, and its hooks return at once.
+
+## On the track's voice
+
+- PITCH SET plays the step's absolute note, brought by octaves within the
+  voice's range, -24..+24 semitones (MIDI notes 12..60).
+- GLIDE, a submenu of the sound setup menu (FUNC+MUTE > SOUND SETTINGS),
+  kept with the sound: TIME (OFF, 1..127: up to about 2 s, growing with the
+  square of the value), TYPE (PORTA smooth, GLISS by semitones), MODE (ALL
+  notes, or LEGATO steps only). A step's GLIDE flag glides into it whatever
+  MODE says, once TIME is set.
+- A LEGATO step takes its pitch, p-locks and length without a retrigger, if
+  the track's note still sounds as the step before it plays: with HLD AUTO
+  the note is then held up to the step. A note that ended before gives a
+  normal trig, as on the A4. Retrigs of a LEGATO step do trigger.
+- Every machine and the sample layer follow the track's pitch word, as far
+  as each follows a trig's note.
+
+## The arp
+
+ARP in the TRACK menu (FUNC+CHRO), for each track of each pattern, after the
+A4's. The set is the step's notes and NOTE 2..4; a run lasts the trig's LEN
+and holds its p-locks and sound lock.
+
+| row | values |
+|---|---|
+| MODE | OFF, THR (as entered), UP, DWN, CYC (up and down), SHF (shuffled, each note once a cycle), RND, PLY (the step's own notes together), CYD (down and up) |
+| SPEED | 1/24 quarters a note: 6 is a 1/16, 12 a 1/8 |
+| RANGE | 1..8 octaves, one more each cycle |
+| LEGATO | the notes overlap; the voice plays on without a retrigger |
+| NOTE LENGTH | as the TRIG page's LEN |
+| NOTE 2..4 | OFF, -64..+63 from the step's note |
+| ARP SETUP | LENGTH 1..16 and a transposition for each step of the arp |
+
+A trig that comes while the run before still goes takes its place in the
+cycle over, unless it has ARP RESTART. A voice plays one note at a time: with
+PLY it plays the root, and MIDI gets the whole chord.
+
+## Over MIDI
+
+- A sound track with TRK SEND MIDI on sends a step's whole chord, or its arp,
+  on its channel to OUTPUT TO in place of stock's single note, with its own
+  note-offs. A step with no chord sends stock's note unchanged.
 - An accent trig adds the track's accent level to the MIDI velocity (clamped
   to 127). Stock leaves accent out of SEND MIDI.
 - GLIDE sends CC 65 (portamento) on before the step and off at the next step
   without GLIDE; GLIDE and LEGATO overlap the notes into the next step's.
 - STOP ends every note it started.
-- MIDI-machine tracks (midimachine-ar2) send their notes and CCs through the
-  same sender.
+- MIDI-machine tracks (midimachine-ar2) send their notes, arps and CCs
+  through the same sender.
 - USB gets whole 3-byte messages; DIN uses running status.
-
-With no SEND MIDI track and no MIDI-machine track, its hooks return at once.
-
-SETTINGS > MIDI CHORD TEST writes a fixed set of test chords on the current
-track's trigs of the current pattern (major triad, minor 7th, PITCH SET with
-octaves, an 8-note chord with GLIDE), for the emulator checks. Chord entry by
-pads and MIDI, the arpeggiator, the TRIG page's chord display and live
-recording come in the next phase.
-
-| | |
-|---|---|
-| needs | core-ar2 0.39: `ev_seq_step`, `ev_seq_tick`, `ev_transport`, `std_seq_midi`, `core_trig_step`, `core_step_delay`, `core_midi_try_send`, `core_midi_din_try_send`, per-step storage |
-| events | `ev_tick` and `ev_settings` (order 60); `ev_seq_step`, `ev_seq_tick`, `ev_transport` and `std_seq_midi` (order 50) |
-| exports | `midi_mm`, `midi_route`, `midi_send_msg`, `midi_channel`, `midi_stats` |
-| storage | `midi_ca` and `midi_cb`, 28 bits a step each (the chord's 56 bits); `midi_fl`, 4 bits a step; `midi_arp`, 22 bytes a track (kept for the arpeggiator) |
 
 A track whose channel another SEND MIDI track shares is left to stock (the
 note record does not say which track it came from).
+
+## Step data
+
+No page enters chords or step flags yet. Two SETTINGS rows write them on the
+current track's trigs of the current pattern, by the trig's order: MIDI CHORD
+TEST (major triad, minor 7th, PITCH SET with octaves, 8 notes with GLIDE) and
+MIDI STEP TEST (nothing, LEGATO, GLIDE, PITCH SET with LEGATO and GLIDE).
+
+## CPU
+
+In the emulator, playing: no measurable cost with no track gliding, 0.8
+points with one voice gliding, 1.3 with eight.
+
+| | |
+|---|---|
+| needs | core-ar2 0.43: `core_trig_queued`, `core_track_play`, `core_seq_time`, `ev_pitch_block`, `core_trig_flags`; menu rows and per-step storage |
+| events | `ev_tick`, `ev_settings` and `ev_kit` (order 60); `ev_seq_step`, `ev_seq_tick`, `ev_transport`, `std_seq_midi`, `std_voice_start` and `ev_pitch_block` (order 50) |
+| exports | `midi_mm`, `midi_route`, `midi_send_msg`, `midi_channel`, `midi_stats` |
+| storage | `midi_ca` and `midi_cb`, 28 bits a step each (the chord's 56 bits); `midi_fl`, 4 bits a step; `midi_arp`, 22 bytes a track; `midi_glide`, 9 bits a sound |
+| tests | `tests/test_midi_ar2_arp_host.py` (the arp, on the computer) |

@@ -2556,7 +2556,13 @@ def test_core_ar2_0_17_voice_sites():
         assert 'stock' not in x and len(x['stock_sha256']) == 64, x
         assert 'jmp     0x%08x' % (int(x['addr'], 16) + x['len']) in asm, x
     # the displaced instructions, in stock's order
-    assert re.search(r'move\.l\s+\(0,%a2,%d6\.l\),%d6\s.*\n\s+move\.b\s+%d0,\(0,%a1,%d1\.l\)', asm)
+    # (0.43) the voice's track first, then the events, and the trig's flags last, right before stock goes
+    # on: a handler may change them (voice.h, core_trig_flags), and no path skips the read
+    trig = asm[asm.index('core_std_voice_trig_site:'):asm.index('jmp     0x401210b6')]
+    assert re.search(r'move\.b\s+%d0,\(0,%a1,%d1\.l\)', trig)
+    assert trig.index('move.b  %d0,(0,%a1,%d1.l)') < trig.index('core_std_voice_start') < trig.index('move.l  (0,%a2,%d6.l),%d6')
+    assert re.search(r'\n9:\s+move\.l\s+\(0,%a2,%d6\.l\),%d6\s.*\n\s+$', trig), trig[-200:]
+    assert asm.count('jmp     0x401210b6') == 1
     assert re.search(r'lsl\.l\s+#5,%d1\n\s+moveq\s+#4,%d7\n\s+move\.l\s+%d7,\(0,%a0,%d1\.l\)', asm)
     for t in ('std_voice_start', 'std_voice_end'):
         assert re.search(r'^extern const \w+ %s\[\];' % t, src, re.M), t
@@ -2564,6 +2570,34 @@ def test_core_ar2_0_17_voice_sites():
     start = src[src.index('void core_std_voice_start'):]
     assert start.index('core_std_voice_end(v);') < start.index('started |= 1u << v;')
     assert 'stdvoice.c' in doc['sources'] and 'stdvoice.s' in doc['sources']
+
+
+def test_core_ar2_0_43_pitch_and_queue():
+    """core-ar2 0.43: ev_pitch_block runs only behind its gate (modpoints.s tests core_pitch_want on both
+    of the pass's ways out, and shuts it when no handler wants more), its table is one +Drive mods can
+    join, and core_track_play always leaves the clock a free place and sets the busy bit before the
+    record's type."""
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+    mdir = os.path.join(root, 'mods', 'core-ar2')
+    if not os.path.exists(os.path.join(mdir, 'mod.json')):
+        return      # under Pyodide (tests/test_web.mjs): a few of the repository's files, not its folders
+    def read(*p):
+        with open(os.path.join(root, *p), encoding='utf-8') as fh:
+            return fh.read()
+    doc = json.loads(read('mods', 'core-ar2', 'mod.json'))
+    assert doc['collections']['ev_pitch_block'] == {'entry': 4, 'spare': 256}
+    asm, src, seq = (read('mods', 'core-ar2', f) for f in ('modpoints.s', 'modpoints.c', 'seq.c'))
+    assert asm.count('tst.b   core_pitch_want') == 2 and asm.count('jmp     core_pitch_block_tell') == 2
+    tell = src[src.index('void core_pitch_block_tell'):]
+    assert 'if (!on)\n        core_pitch_want = 0;' in tell
+    play = seq[seq.index('int core_track_play('):]
+    assert 'if (n < 2)\n        return 0;' in play
+    assert play.index('bset.b') < play.index('r->type = 1;')
+    head = read('elekloader', 'sdk', 'include', 'analog-rytm-mk2', 'seq.h')
+    for f in ('void core_pitch_open(void);', 'uint32_t core_seq_time(void);',
+              'int core_trig_queued(int track, struct core_trig_queued *out);',
+              'int core_track_play(int track, const struct core_play *p);'):
+        assert f in head, f
 
 
 def test_core_ar2_0_23_sample_intake():

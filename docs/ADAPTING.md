@@ -3169,7 +3169,7 @@ The sequencer clock's steps and ticks as events, with
 ```
 
 All three run in the clock's interrupt, at the end of a tick (96 a quarter
-note): keep them short, never wait, and send MIDI only with
+note; 24 with an external MIDI clock): keep them short, never wait, and send MIDI only with
 `core_midi_try_send` (sent at once from there when it can, else queued).
 
 - `my_step(steps, trigs)`: on a tick where tracks reached a step boundary,
@@ -3206,6 +3206,24 @@ note): keep them short, never wait, and send MIDI only with
   the tracks' parameter words, once an audio block, in the audio interrupt;
   a mod that moves stock's own parameters for a block writes them with
   pre 0, after the LFO and before the voices read them.
+- `ev_pitch_block` (core 0.43), `int32_t f(void)`: after
+  `ev_param_block`'s pre 0, before the voices read their pitch words
+  (`CORE_PITCH[t]`, 16.16 semitones, 60 the centre), but only while a mod
+  asks: `core_pitch_open()` starts the calls, and they stop at a block
+  where every handler answers 0. For a glide, which costs nothing between
+  notes.
+- `core_trig_flags[t]` (core 0.43, `voice.h`): how the trig track t is
+  taking starts. An `ev_voice_start` handler may change it: with
+  `CORE_TRIG_SYN`, `_SMP`, `_ENV` and `_AMP` cleared the voice plays on
+  (legato), at the new trig's pitch, length and locks.
+- The trig queue (core 0.43, `seq.h`), from `ev_seq_step` and
+  `ev_seq_tick` only: `core_trig_queued(t, &q)` gives the record of the
+  trig `ev_seq_step` told of, whose note, length and flags may be changed
+  until it is due (eight flag bits, `CORE_TRIG_MOD(n)`, are for mods and
+  come out in `core_trig_flags`); `core_track_play(t, &p)` queues a note of
+  the mod's own at a queue time; `core_seq_time()` is the queue time of the
+  next `ev_seq_tick`. With an external MIDI clock `ev_seq_tick` comes 24 a
+  quarter, not 96, so count time with it, not by calls.
 - `ev_analog_frame` (core 0.37), `void f(uint32_t *frame)`: the analog
   voices' control frame, once an audio block, before stock sends it;
   `ev_voice_start` and `ev_voice_end` say which track owns each voice.
