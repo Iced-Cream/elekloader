@@ -720,10 +720,20 @@ a field's writer, which masks interrupts itself). Like stock, which works
 its parameters out once a block, it reads the audio side's state once a
 block, on the block's first read: the kit the audio side plays, whether a
 performance's pad is pressed (the pressures a word at a time), and per
-track whether any of its 8 routes points at a mod parameter. The scene's
-list, the performances and the routes are then asked by the code
-(`core_scene_value_in`, `core_perf_offset_in`, `core_mod_offset_code`)
-only when they can add something. `core_param_handle(field)` gives the
+track whether any of its 8 routes points at a mod parameter. The routes
+are then asked by the code (`core_mod_offset_code`) only when they can add
+something. From 0.41 the block's first read also sorts the kit's two lists
+by track (paramlist.h): the active scene's entries of mod parameters, and
+those of the performances whose pad is pressed. A read looks at its own
+track's entries only, where it went through all 48 of a list before. Also
+from 0.41 a field in extension storage is read from the item's record like
+an inline one from the sound, and `core_param_values` finds the record once
+for the call; the record isn't kept longer, since a write may move it.
+While a project loads, such a field is still read by `core_store_get`. In
+an emulator (22 Dec 2026), 8 values on each of 12 tracks in every block
+with a scene on cost 24.9% of a block with 5 of the 8 inline, 60.1% under
+0.40, and 24.2% with all in extension storage, 80.5% under 0.40; one
+inline value alone costs what it did. Not run on a unit. `core_param_handle(field)` gives the
 code as a handle, `core_param_value_h(track, handle, flags)` reads by
 it, and `core_param_values(track, handles, n, flags, out)` reads several
 parameters of one track with the track's checks, the block's state and
