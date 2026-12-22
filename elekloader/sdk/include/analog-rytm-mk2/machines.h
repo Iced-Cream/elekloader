@@ -52,6 +52,15 @@
  * 16..22 and LEV on H CC 23, in and out (PARAM OUTPUT). Ask for
  * "core": "0.38".
  *
+ * From core 0.38 an entry with an engine that sets CORE_MACHINE_BORROW gets
+ * the records its slot lacks from the TEST machines no core_machines entry
+ * fills, slot 52's first: a named knob with no record then works as the
+ * others do (page, p-locks, LFO, MIDI, the sound's word at its index). When
+ * none is left the knob is ignored, as without the flag. A +Drive machine in
+ * a slot that lent some takes others in turn. Core sees only core_machines:
+ * a mod that uses a TEST slot's records without an entry there can't be in a
+ * build with a machine that borrows. Ask for "core": "0.38".
+ *
  * Mods that used these records as spare parameters (fx-sends, duck,
  * voice-dac) move off them for 0.13; one that still uses a slot's records
  * declares "machine:<n>" in its resources, so the linker refuses it next to
@@ -133,6 +142,10 @@ struct core_machine {
                                        1:0..7 on A..H (LEV CC 23) */
 /* flags (core 0.38) */
 #define CORE_MACHINE_FNS 0x0008     /* fns follows looks */
+/* flags (core 0.38) */
+#define CORE_MACHINE_BORROW 0x0010  /* a named knob the slot has no record
+                                       for takes one of a TEST machine no
+                                       mod fills (above) */
 
 /* core 0.15: a knob's look (docs/ADAPTING.md, "Machines (core-ar2 0.5,
  * Analog Rytm MKII)"). A slot's records keep the UI record stock built for

@@ -4268,7 +4268,12 @@ boot core gives each record a knob uses the hidden machines' CC 16 + k
 and NRPN 1:k (k = the sound index less 9). They have fewer records: BD,
 RS and CY TEST (44, 46, 51) all eight; SD TEST (45) 9..12, 15 and 16;
 BT TEST (47) 9..13; LT and MT TEST (48, 49) 9..12; HH TEST (50) 9..13 and
-16; CB TEST (52) 10..12 and 16, with no LEV. Mods that kept spare
+16; CB TEST (52) 10..12 and 16, with no LEV. An entry that sets
+`CORE_MACHINE_BORROW` in `flags` (core-ar2 0.38) gets the records its slot
+lacks, hidden or TEST, from the TEST machines no `core_machines` entry
+fills, and those knobs work as the others do; with none left a knob is
+ignored. A mod that uses a TEST slot's records with no entry there can't
+share a build with it: core doesn't see it. Mods that kept spare
 parameters in those records (fx-sends, duck, voice-dac) move off them
 for this core; one that still uses a slot's records declares `"machine:<n>"` in
 its resources, and the linker refuses it next to a machine in that slot.

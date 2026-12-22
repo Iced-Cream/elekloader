@@ -3124,6 +3124,21 @@ def test_core_ar2_0_38_order_ccs_follow_the_knob():
     assert mod['version'] == '0.38'
 
 
+def test_core_ar2_0_38_borrowed_knobs():
+    """core-ar2 0.38: an entry with CORE_MACHINE_BORROW gets the records its slot lacks before its page is put in
+    order and its records are written; one with neither the flag nor a slot that lent gets none. knoborder.c's
+    core_knob_borrow is built for the computer and run by tests/test_core_ar2_knoborder.py."""
+    src = open(os.path.join(HERE, '..', 'mods', 'core-ar2', 'machines.c')).read()
+    setup = src[src.index('static int machine_setup('):]
+    setup = setup[:setup.index('\n}\n')]
+    assert setup.index('got = borrow(m);') < setup.index('place_knobs(s)') < setup.index('L(r, 0x08) =')
+    assert '(m->flags & CORE_MACHINE_BORROW) || (lent >> (s - SLOT_FIRST) & 1)' in src
+    drive = src[src.index('int core_boot_drive_machines('):]
+    assert drive.index('file_records();') < drive.index('MIDI_MAPS_BUILD();')
+    h = open(os.path.join(HERE, '..', 'elekloader', 'sdk', 'include', 'analog-rytm-mk2', 'machines.h')).read()
+    assert '#define CORE_MACHINE_BORROW 0x0010' in h
+
+
 def test_core_ar2_0_38_machine_texts_and_faces():
     """core-ar2 0.38: an entry with CORE_MACHINE_FNS answers its knobs' value texts and faces by knob, after the
     mods' core_params and core_knob_faces entries, at param_value_text's last word (core_lock_text), in a number

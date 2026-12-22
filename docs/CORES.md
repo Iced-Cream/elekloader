@@ -293,6 +293,8 @@ the one a mod that uses it names in `resources.core`.
   A machine in a hidden slot with its knobs in the public order on the
   SRC page, as a filled TEST slot has them (0.38, `CORE_MACHINE_ORDER`;
   ADAPTING.md, "Machines (core-ar2 0.5, Analog Rytm MKII)").
+  Records for the knobs a machine's slot has none for, from the TEST
+  machines no mod fills (0.38, `CORE_MACHINE_BORROW`; same section).
   A machine's own value texts and labels by knob, with no stock record
   ids (0.38, `CORE_MACHINE_FNS`; same section).
   CCs and NRPNs for a +Drive mod's machine in a TEST slot, as a flashed
