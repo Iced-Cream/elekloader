@@ -6,8 +6,8 @@
  *
  * KEY is 1 when [NO] is held at the boot; each FILE is a name in /mods that is there (.armed,
  * .store, .units). Runs the boot as far as a skip and prints one line:
- * "REASON r ARMED 0|1 GUARD 0|1": the skip reason, whether /mods/.armed is left, and whether
- * core's guard_auto was turned on. A boot that would go past the skips prints "REASON past". */
+ * "REASON r ARMED 0|1 GUARD g": the skip reason, whether /mods/.armed is left, and what
+ * the boot asked of core: 1 core_store_guard_auto, 2 core_store_foreign. A boot that would go past the skips prints "REASON past". */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,7 +35,9 @@ static int find(const char *path)
             return i;
     return -1;
 }
-void core_store_guard_auto(int on) { guard_auto = on; }
+void core_store_guard_auto(int on) { guard_auto |= on; }
+void dl_store_adopt(unsigned a, void *b, const unsigned char *c, unsigned d) { (void)a; (void)b; (void)c; (void)d; }
+void core_store_foreign(const void *mine) { (void)mine; guard_auto |= 2; }
 u32 dl_strlen(const char *s) { return (u32)strlen(s); }
 void dl_memcpy(void *d, const void *s, u32 n) { memcpy(d, s, n); }
 void dl_memset(void *d, int c, u32 n) { memset(d, c, n); }

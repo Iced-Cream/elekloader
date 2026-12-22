@@ -299,6 +299,13 @@ the one a mod that uses it names in `resources.core`.
   one has them (0.38).
   CCs and NRPNs by knob for a `CORE_MACHINE_ORDER` machine: CC 16..23
   and NRPN 1:0..7 on A..H (0.38; same section).
+  An older build's own p-locks, of a layout this build doesn't read, read
+  by their old code and set as the mod's fields' locks while its pattern
+  is handed over (0.38, `core_pattern_old_locks`,
+  `core_pattern_locks_put`; ADAPTING.md, "Mod storage (core-ar2 0.2,
+  Analog Rytm MKII)").
+  Stock's Overbridge send, before its packets are written, with the FX
+  returns on AUDIO IN a mod's to change (0.38, `ev_ob_send`; ADAPTING.md).
   Its companions with Modwerk's Rytm base's names, so Modwerk's
   Rytm mods link on it (ADAPTING.md, "Modwerk's Rytm names"):
   - [sendbus-ar2](../mods/sendbus-ar2): the send bus and its effects

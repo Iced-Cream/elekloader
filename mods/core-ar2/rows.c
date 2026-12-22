@@ -40,8 +40,10 @@
  *   - live recording: a mod parameter's knob turned and its NRPN or CC
  *     received (pages.s, midi.c) lock the value on the step the track
  *     plays, as stock's live record (0x400af762) locks its own;
- *   - playback (0x4009a954, a trig's locks): core notes the trig's mod
- *     locks per track, which mods read with core_lock_value.
+ *   - playback (0x4009a954, a trig's locks, made a step ahead of the sound):
+ *     core notes the step's locks (seq.c), and when the audio interrupt takes
+ *     the trig to play, its mod locks per track, which mods read with
+ *     core_lock_value.
  *
  * After a change to a live pattern's locks, core writes its mod rows into
  * the stored pattern, as stock's rebuild would (stock does not rebuild for a
@@ -125,15 +127,18 @@ struct ledger {
     struct ent e[];
 };
 
+extern volatile unsigned char core_foreign;     /* store.c (0.38) */
 struct core_lock_param;
 const struct core_lock_param *core_lock_by_id(int id, unsigned *code);
 const struct core_lock_param *core_lock_by_code(unsigned code);
+int core_lock_on_track(const struct core_lock_param *p, int track);
 const struct core_lock_param *core_lock_set_param(void *set, int id, unsigned *code, unsigned char **item);
 int core_lock_code(unsigned field);
 unsigned core_lock_field(const struct core_lock_param *p);
 int core_lock_min(const struct core_lock_param *p);
 int core_lock_max(const struct core_lock_param *p);
 int core_lock_shift(const struct core_lock_param *p);
+static int clamp(const struct core_lock_param *p, int v);
 unsigned core_store_get(unsigned field, void *item, int index);
 extern const unsigned core_store_ids[];         /* this build's layout ID first */
 
@@ -572,10 +577,18 @@ static void sync(int k)
     append(rows, store_of(k));
 }
 
+/* store.c (0.38): a load from the stored project is under way. The boot
+ * loads it twice when +Drive mods moved the layout, and the second load
+ * empties each live pattern, its locks in the ledger by then, before it
+ * reads the pattern's stored rows. */
+volatile unsigned char core_rows_loading;
+
 /* the live patterns whose lock stores [a, b) touches take theirs */
 static void changed(unsigned a, unsigned b)
 {
     int k;
+    if (core_rows_loading)
+        return;
     for (k = 0; k < 129; k++)
         if (store_of(k) < b && store_of(k) + STORE_LOCKS > a)
             sync(k);
@@ -806,15 +819,128 @@ void core_dump_in(unsigned char *buf)
 }
 
 /* st_proj_load: a project of a layout this build does not read keeps no mod
- * locks */
-void core_rows_forget(void)
+ * locks. keep (store.c, when patterns will be handed to ev_store_adopt's
+ * handlers): the stored rows go now, and the locks they held stay in the
+ * ledger until each pattern's turn (core_rows_old_take). */
+void core_rows_forget(int keep)
 {
     int k;
     for (k = 0; k < 129; k++) {
         unappend(stored_rows(k));
-        drop(store_of(k), store_of(k) + STORE_LOCKS);
+        if (!keep)
+            drop(store_of(k), store_of(k) + STORE_LOCKS);
         core_steps_clear(store_of(k), store_of(k) + STORE_LOCKS, 1);
     }
+}
+
+/* ---- (0.38) an old project's mod rows, for ev_store_adopt's handlers ----
+ * A lock code belongs to a layout, so the rows of a project this build does
+ * not read can't stay under their codes. While its patterns are handed over
+ * (store.c, patterns_adopt), a handler reads the rows of the pattern in hand
+ * by the code its older build gave them, and sets what it knows as locks of
+ * its own fields. */
+static struct ent *old;                 /* the pattern in hand's, by address then code */
+static int old_n, old_k = -1;           /* their count; the pattern, -1 outside a handler's call */
+static int old_set;                     /* a handler set locks in it */
+
+/* pattern k's old locks leave the ledger for its handlers' calls; 1 when it
+ * had any (its stored rows are then rebuilt without them) */
+int core_rows_old_take(int k)
+{
+    struct ledger *l = led[k];
+    int i;
+    old = 0;
+    old_n = old_set = 0;
+    old_k = k;
+    if (!l || l->n <= dead[k])
+        return 0;
+    if ((old = (struct ent *)NEW(sizeof(struct ent) * l->n)) != 0)
+        for (i = 0; i < l->n; i++)
+            if (l->e[i].code <= LAST_CODE)
+                old[old_n++] = l->e[i];
+    drop(store_of(k), store_of(k) + STORE_LOCKS);
+    return 1;
+}
+
+/* 1 when a handler set locks in the pattern (its rows are then rebuilt) */
+int core_rows_old_done(void)
+{
+    if (old)
+        DELETE(old);
+    old = 0;
+    old_n = 0;
+    old_k = -1;
+    return old_set;
+}
+
+static int old_pattern(const void *pattern)
+{
+    return old_k >= 0 && (unsigned)pattern == LIVE_PATTERNS + PATTERN_SIZE * old_k;
+}
+
+/* store.h: the pattern in hand's old rows of code on track, a value a step
+ * (-1 none); their count, -1 for a bad argument */
+int core_pattern_old_locks(void *pattern, int track, int code, short *out)
+{
+    unsigned a;
+    int i, n = 0;
+    if (!old_pattern(pattern) || (unsigned)track > 12 || code < FIRST_CODE || code > LAST_CODE || !out)
+        return -1;
+    for (i = 0; i < 64; i++)
+        out[i] = -1;
+    a = store_of(old_k) + TRACK_LOCKS * track;
+    for (i = 0; i < old_n; i++)
+        if (old[i].code == code && old[i].addr >= a && old[i].addr < a + STEPS_LOCKS) {
+            out[(old[i].addr - a) / STEP_LOCKS] = old[i].value;
+            n++;
+        }
+    return n;
+}
+
+/* store.h: field's p-locks on track become v[0..63] (-1 none) */
+int core_pattern_locks_put(void *pattern, int track, unsigned field, const short *v)
+{
+    const struct core_lock_param *p;
+    struct ledger *l;
+    struct ent *add;
+    unsigned a, at;
+    int code, i, k, s, end;
+    if (!old_pattern(pattern) || (unsigned)track > 12 || !v || !(code = core_lock_code(field)) ||
+        !(p = core_lock_by_code(code)) || !core_lock_on_track(p, track))   /* a kit field, in its extension too: the FX track's */
+        return -1;
+    a = store_of(old_k) + TRACK_LOCKS * track;
+    l = led[old_k];
+    i = l ? lower(l, a) : 0;
+    end = l ? lower(l, a + STEPS_LOCKS) : 0;
+    if (!(add = (struct ent *)NEW(sizeof(struct ent) * (end - i + 64))))
+        return 0;
+    for (k = s = 0; s < 64; s++) {      /* by address, then code, as put keeps them */
+        int in = 0;
+        at = a + STEP_LOCKS * s;
+        for (; i < end && l->e[i].addr <= at; i++) {
+            if (l->e[i].code == DEAD || l->e[i].code == code)
+                continue;
+            if (!in && l->e[i].code > code && v[s] >= 0) {
+                add[k].addr = at;
+                add[k].code = code;
+                add[k].pad = 0;
+                add[k++].value = clamp(p, v[s]);
+                in = 1;
+            }
+            add[k++] = l->e[i];
+        }
+        if (!in && v[s] >= 0) {
+            add[k].addr = at;
+            add[k].code = code;
+            add[k].pad = 0;
+            add[k++].value = clamp(p, v[s]);
+        }
+    }
+    s = replace(a, a + STEPS_LOCKS, add, k);
+    DELETE(add);
+    if (s)
+        old_set = 1;
+    return s;
 }
 
 /* ---- trig copy and paste ---- */
@@ -871,8 +997,6 @@ static int put(unsigned addr, int code, int v);
 
 /* 0x400c058c (rows.s): (track record, step, code, value 8.8, fine) for a
  * code above 41; 1 when it was set */
-static int clamp(const struct core_lock_param *p, int v);
-
 int core_rows_paste(unsigned rec, int step, int code, int value)
 {
     const struct core_lock_param *p;
@@ -911,35 +1035,41 @@ static int record_step(int track, unsigned *rec)
 }
 
 /* the value (0..16383) a mod parameter's knob or MIDI gave the track's
- * sound: while live recording runs, it is locked on the step the track
- * plays */
+ * sound plays at once, as stock's does, in place of the last trig's lock;
+ * while live recording runs, it is locked on the step the track plays */
 void core_lock_record(int track, int code, int value)
 {
     unsigned rec;
     int step = record_step(track, &rec);
+    if ((unsigned)track < 13 && code >= FIRST_CODE && code <= LAST_CODE)
+        core_lock_now[track][code - FIRST_CODE] = 0;
     if (step >= 0)
         core_rows_paste(rec, step, code, value << 8);
 }
 
-/* ---- playback: the trig's locks (0x4009a954: track, out, the step's
- * locks, ...) ---- */
-void core_seq_edge(void);
-
-void core_rows_trig(int track, unsigned step)
+/* ---- playback: a trig's locks, step its step's in the live pattern (0: a
+ * live play without any), in place of the last trig's, or with keep over
+ * them (a lock trig, which has no note). From the audio interrupt as it takes the trig or
+ * the live play (seq.c's core_seq_take, core_seq_live): it only reads the
+ * ledger, whose arrays the tasks swap with interrupts masked ---- */
+void core_rows_trig(int track, unsigned step, int keep)
 {
-    struct ledger *l = led[region_of(step)];
-    int i, c, n;
+    struct ledger *l = core_foreign ? 0 : led[region_of(step)];   /* another build's codes play nothing */
+    int i, j, c, n;
     if ((unsigned)track >= 13)
         return;
-    core_seq_edge();                    /* (0.11) the first step after PLAY first (seq.c) */
-    for (i = 0; i < now_n[track]; i++)
-        core_lock_now[track][now_set[track][i]] = 0;
-    n = 0;
+    n = now_n[track];
+    if (!keep)
+        while (n)
+            core_lock_now[track][now_set[track][--n]] = 0;
     for (i = l ? lower(l, step) : 0; l && i < l->n && l->e[i].addr == step; i++)
-        if (l->e[i].code <= LAST_CODE && n < CODES) {
+        if (l->e[i].code <= LAST_CODE) {
             c = l->e[i].code - FIRST_CODE;
             core_lock_now[track][c] = l->e[i].value + 1;
-            now_set[track][n++] = c;
+            for (j = 0; j < n && now_set[track][j] != c; j++)
+                ;
+            if (j == n)                 /* each code once, so CODES are enough */
+                now_set[track][n++] = c;
         }
     now_n[track] = n;
 }

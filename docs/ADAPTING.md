@@ -2360,7 +2360,7 @@ in an older build of another layout) can take it over once, through
 
 | event | when | C prototype | notes |
 |---|---|---|---|
-| `ev_store_adopt` | Analog Rytm MKII (core-ar2 0.20): each sound or kit that loads with a layout ID or generation the build does not read, after core zeroed its fields and before anything reads them; on every path a sound or kit loads (project, boot, library, pool, SysEx, copy) | `void f(unsigned scope, void *live, const unsigned char *src, unsigned id)` | `scope` is `STORE_SOUND` or `STORE_KIT` (`STORE_PATTERN` for a pattern: "Patterns" below); `live` the live item, as `core_store_set` takes it; `src` the stored sound (162 B) or stored kit (2610 B) it was loaded from, read only; `id` the layout ID `src` carries, 0 for none (stock, or a build with no fields of that scope). A kit that carries this layout's ID while its sounds carry none comes with 0 too: such a build saved it since, and stock's kit save leaves the kit's spare bytes as they were, so they hold this layout's last bytes or that build's own. Every handler is called. Set your fields with `core_store_set`; they reach storage with the item's next save, which writes the build's ID, so the item is adopted once. Until that save each load calls the handler again with the same bytes: give the same result each time. Leave alone what you don't recognise. From the loading task: keep it short |
+| `ev_store_adopt` | Analog Rytm MKII (core-ar2 0.20): each sound or kit that loads with a layout ID or generation the build does not read, after core zeroed its fields and before anything reads them; on every path a sound or kit loads (project, boot, library, pool, SysEx, copy) | `void f(unsigned scope, void *live, const unsigned char *src, unsigned id)` | `scope` is `STORE_SOUND` or `STORE_KIT` (`STORE_PATTERN` for a pattern: "Patterns" below); `live` the live item, as `core_store_set` takes it; `src` the stored sound (162 B) or stored kit (2610 B) it was loaded from, read only; `id` the layout ID `src` carries, 0 for none (stock, or a build with no fields of that scope). A kit that carries this layout's ID while its sounds carry none comes with 0 too: such a build saved it since, and stock's kit save leaves the kit's spare bytes as they were, so they hold this layout's last bytes or that build's own. Every handler is called. Set your fields with `core_store_set`; they reach storage with the item's next save, which writes the build's ID, so the item is adopted once; core saves a project a handler changed at the boot's load. Until then each load calls the handler again: give the same result. Leave alone what you don't recognise. From the loading task: keep it short |
 
 Only bytes some build wrote can be adopted. Stock keeps no field data: its
 sound save clears the stored sound's spare bytes, so a project saved by
@@ -2403,6 +2403,13 @@ right knobs (`analog-rytm-mk2/store.h`):
   at once (unless the guard keeps it as saved), so the pattern is adopted
   once; later loads read this build's header. 1 moved, 0 nothing to move,
   -1 a bad argument.
+- **`core_pattern_old_locks(pattern, track, code, out)`** and
+  **`core_pattern_locks_put(pattern, track, field, v)`**, inside the
+  handler's call only: a mod whose older build kept its p-locks as lock rows
+  of its own reads such a row by the code that build gave it (42..127) and
+  sets it as its lockable field's locks, 64 steps at a time, -1 for none.
+  Only a project whose image carries an ID the build does not read has old
+  rows to read; the ones no handler took are dropped, as all were before.
 
 **When a project changes.** A mod that keeps its own copy of a field, or
 sets things up per project, subscribes to `ev_project`:
@@ -2719,11 +2726,13 @@ int v = core_lock_value(track, STORE(my_depth));   /* min..max, or -1: none */
 int depth = v >= 0 ? v : core_store_get(STORE(my_depth), sound, 0);
 ```
 
-`core_lock_value(track, field)` is the lock of the trig last played on the
-track (0..12), set with the trig's other locks before it sounds, or -1 when
-that trig has none. It stays through STOP and a pattern or kit change until
-the track's next trig, as stock's own locks do, and a project load or CREATE
-NEW clears it (-1) on every track. A set or a turn moves in whole steps from the sound's
+`core_lock_value(track, field)` is the lock of the note last played on the
+track (0..12), or of a lock trig since, or -1 for none. It changes in the
+audio block that takes the trig to play, before the block's voices, not a step
+ahead with `ev_seq_step`. It stays through STOP and a pattern or kit change
+until the track's next note, a pad's or MIDI's too, or a turn of the
+parameter, as stock's own locks do, and a project load or CREATE NEW clears it
+(-1) on every track. A set or a turn moves in whole steps from the sound's
 value, clamped to the parameter's `min..max`. A lock above 127 takes two of
 the pattern's rows for its track.
 
@@ -3184,6 +3193,11 @@ note): keep them short, never wait, and send MIDI only with
 - `ev_analog_frame` (core 0.37), `void f(uint32_t *frame)`: the analog
   voices' control frame, once an audio block, before stock sends it;
   `ev_voice_start` and `ev_voice_end` say which track owns each voice.
+- `ev_ob_send` (core 0.38), `void f(int32_t *frames, int32_t n)`
+  (`analog-rytm-mk2/obsend.h`): the receive buffer, 32 frames of 12 words
+  (the main mix, the eight voices, the audio input), once an audio block just before
+  stock writes it to the computer as the Overbridge stream. What a handler
+  writes there changes only that stream. It may use the MAC unit.
 - `core_track_words(t)` (core 0.37): track t's (0..12) 42 parameter words
   after its p-locks and before the LFO, as `ev_param_block`'s pre 1 sees
   them (the send levels among them).

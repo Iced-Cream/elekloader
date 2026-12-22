@@ -23,6 +23,7 @@ images and checked by the code around it
 | `ev_settings` | 0x400db87e | 0x400db8ea | 0x40058800 | the SETTINGS menu's builder, 0x400db174 (1.73); rejoins 6 bytes on |
 | `ev_render_in` | 0x4011fb02 | 0x4011fb6e | 0x40077428 | the audio interrupt (vector 191), 32 frames a block |
 | `ev_render_out` | 0x40121656 | 0x401216c2 | 0x400784c8 | its only exit; the frame is 0xb4 (the Digitakt's 0xa8) |
+| `ev_ob_send` (`keep2`, 0.38) | — | 0x4011fe74, 0x401214b8 | — | the audio interrupt's two calls (one on each of its paths) of the routine that writes the Overbridge stream's packets, 0x40005c6e: the handlers see the 32 frames first |
 
 1.74's main OS is 1.73's with code added for Outbox 8's main-output
 routing, so its sites and routines are 1.73's moved (+0x6c, `FN_MGR`
@@ -526,7 +527,7 @@ writes them into the stored pattern as rows, as stock's rebuild would.
 | lock set | 0x400c058c (`jmp`) | a listed lock with a code above 41, as a paste sets it, is a mod lock |
 | row load | 0x40008f98 (`jmp`) | after stock, the rows with codes 42..127 and a track below 13 become the lock store's mod locks |
 | rebuild | 0x40009216 (`jmp`) | after stock's rows, the lock store's mod locks as rows, in code then track order, while fewer than 71 rows are used, so stock's locks always fit first |
-| trig locks | 0x4009a954 (`jmp`) | after stock reads a trig's locks, core notes that trig's mod locks for its track (`core_lock_value`), clearing only the codes the track's last trig set; they stay through STOP and a pattern or kit change until the track's next trig, as stock's do, and a project load or CREATE NEW (`st_proj_load`, `st_proj_init`) clears every track's, as stock does at CREATE NEW |
+| trig locks | 0x4009a954 (`jmp`) | stock makes a trig a step early: core notes the step's locks, and when the audio interrupt takes the trig (0x40120028) its mod locks become the track's (`core_lock_value`); a lock trig sets its own over them; they stay through STOP and pattern or kit changes until the track's next note or live play (0x4012052c: pad or MIDI, a held step's locks or none), or the parameter's turn, as stock's do, and a project load or CREATE NEW (`st_proj_load`, `st_proj_init`) clears every track's, as stock does at CREATE NEW |
 | lock get, set, clear, turn | sound set vtable +60..+72, 0x401dce60..0x401dce6c (`ptr`) | a mod parameter's knob (its page id) with a trig held: the lock goes into the ledger; any other id goes to stock's routine |
 | dump out | 0x4000eff2 (`jsr`) | stock's pattern save into a SysEx dump's buffer, then a marker row for its mod rows (code 127, track 0xfe, the layout ID), or, with no free row, no mod rows |
 | dump in | 0x4000d79c (`jmp`) | a received pattern, once stock has checked it: its mod rows stay only with a marker holding this build's own layout ID; the marker goes |
@@ -534,7 +535,7 @@ writes them into the stored pattern as rows, as stock's rebuild would.
 Pattern init (`st_pat_init`, Mod storage) also clears the pattern's mod
 locks, and a project load whose image's layout ID this build doesn't read
 (`st_proj_load`) drops every pattern's: codes are a build's, from its
-lockfile. A set or turn takes whole steps, starting a turn from the sound's
+lockfile (on a boot that loads no +Drive mods, `foreign.c` keeps them). A set or turn takes whole steps, starting a turn from the sound's
 value; values are clamped to the parameter's `min..max` and to 16383. A
 parameter above 127 (`core_lock_shift`) takes two rows per track, as stock's
 fine locks do: bits 13..7 in a row with its code and track, bits 6..0 in a
@@ -553,9 +554,7 @@ clear removes both and its undo brings them back; so do track clear and
 its undo, and a track copy, clear and paste; trig shift right twice moves
 them to steps 3 and 8, left once to 16 and 5 (wrapping); pattern clear and
 its undo; a pattern copy into A03 gives A03's stored pattern the row; after
-a power cycle with no save the pattern plays the lock (again on 26 Oct, after
-a fix: 0.8's layout check in `st_proj_load` read the ID's bytes wrongly and
-dropped every mod lock at each project load and boot). A SysEx dump of A01
+a power cycle with no save the pattern plays the lock. A SysEx dump of A01
 carries the mod row and the marker; sent back into A03 it keeps the row
 (and not the marker), and with the marker's ID changed or with no marker
 A03 gets no mod row. In the audio interrupt (26 Oct, timed with DMA timer
@@ -932,7 +931,7 @@ value):
 | the scale mode | 0x400aba7e | 4 |
 | the change length | 0x400ab096 | 5 |
 
-Nothing runs in an interrupt: the trig's locks site (`core_rows_trig`, the
+Nothing runs in an interrupt: `core_rows_trig` (a trig's mod locks, the
 audio interrupt) skips the tag codes.
 
 ## Per-step fields
@@ -1063,14 +1062,13 @@ events, and its words as getters (docs/ADAPTING.md, "The sequencer
   not at a boundary that tick are 0 in both.
 - **The first step after PLAY** isn't made by the clock (stock made its
   trig before PLAY), so core's trig-locks site didn't see it on the first
-  loop. On the PLAY tick core seeds it: every track whose trig queue holds
-  a trig (stock's, its condition evaluated) takes step 1's mod locks, and
-  `ev_seq_step(0x1fff | CORE_SEQ_FIRST, trigs)` goes out before that
-  tick's ordinary call. The PLAY tick's batch also makes step 2, and the
-  trig-locks site sets step 2's locks at once, so the seed runs at the
-  first of that site (`core_rows_trig`), the fired site and the exit on
-  that tick: while the queue holds only step 1's trigs, and before step
-  2's locks.
+  loop. On the PLAY tick core seeds it: `ev_seq_step(0x1fff |
+  CORE_SEQ_FIRST, trigs)` goes out before that tick's ordinary call, with
+  every track whose trig queue holds a trig (stock's, its condition
+  evaluated). The PLAY tick's batch also makes step 2, so the seed runs at
+  the first of the trig-locks site (`core_seq_made`), the fired site and the
+  exit on that tick, while the queue holds only step 1's trigs. Step 1's mod
+  locks are the pattern's first step's, from when its trig is taken to play.
 - **The pattern queue**: a pattern selected while playing, or a chain's
   next, is an entry the clock switches to at the pattern's end; with none
   queued `core_pattern_next` answers the pattern playing.
@@ -1484,10 +1482,7 @@ boot. A01 cleared, track 1 trigs on steps 1, 5, 9 and 13, 127 BPM: every
 set on the calls made while steps 4, 8, 12 and 16 start (one step ahead),
 4 trigs a loop; `core_tempo` 15,240. PLAY: `ev_transport(1)`, then on the
 same tick the seed (steps 0x1fff | `CORE_SEQ_FIRST`, trigs 0x1) and step
-2's call; with lock-check's LCA p-locked to 4 on step 1 and 0 on step 5,
-`core_lock_now` holds step 1's lock (5) at step 2 and step 5's (1) at
-step 7, where 0.10 left step 1 without its
-lock on the first loop. Step 9 on the FILL condition: 3 trigs a loop, 4
+2's call. Step 9 on the FILL condition: 3 trigs a loop, 4
 while FILL is held. Step 5 at +2/384 microtiming: the same calls at the
 same ticks. Track 1 to 1/2x mid-pattern (SCALE menu, per-track mode):
 `core_track_speed(0)` 2 then 4, track 1 alone every 48 ticks from its next
@@ -1495,16 +1490,13 @@ step, the others every 24, each its own call. A02 selected while A01 plays:
 `core_pattern_next` 1 while `core_pattern_now` stays 0 until the switch,
 then both 1. STOP: `ev_transport(0)`, no more step calls; BD and SD pads
 while stopped make none; PLAY again seeds again (A02, trigs 0x117).
-Retrigs weren't set in the emulator (the RTRG popup's switch didn't change
-with knob A, its push or YES); the trace's count shows they add no
-trig_fire call. Cost, DMA timer 0 ticks in a measuring build
+Retrigs weren't set in the emulator. Cost, DMA timer 0 ticks in a measuring build
 (`-DCORE_SEQ_MEASURE`, core's parts and the subscribers, of the 88,010 a
 1/1500 s block): a tick with a step, one subscriber 289 to 292 (0.33%),
 three 555 to 558 (0.63%); the PLAY tick (seed, two calls, `ev_transport`)
 516 and 1,047 (1.19%, once a PLAY, with the two extra subscribers'
 work); a tick without a step 23 playing, 28 stopped. Core's .run is 45,788
-bytes (+980), .bss 22,608; core + sidecar-check 0.4 take 84,044 of the
-128 KB area. Tempo on a unit is left for the run. Not yet on a unit.
+bytes (+980), .bss 22,608. Tempo on a unit is left for the run. Not yet on a unit.
 
 Part 6, payloads and the bigger area (core 0.11 + sidecar-check 0.6 +
 lock-check 1.11, build SC61), in analog-emu (dtboot, OS 1.74, upstream

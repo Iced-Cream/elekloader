@@ -5,7 +5,7 @@
 | is the exception handler at 0x4009b0b4, one call a tick (96 a quarter
 | note, also while stopped).
         .text
-        .globl  core_seq_fired_site, core_seq_exit_site, core_seq_take_site
+        .globl  core_seq_fired_site, core_seq_exit_site, core_seq_take_site, core_seq_live_site
         .align  2
 
 | 0x4009b68a in the clock's loop over the 13 tracks, after trig_fire
@@ -40,17 +40,38 @@ core_seq_exit_site:
 | (0.34) 0x40120028 in the audio interrupt's trig queue intake
 | (0x4011fb66), where a due entry of track %d2's queue slot %d6 is taken to
 | play (6 bytes: the entry's address made in %a3, and %d1 set to 1). Core notes which
-| slot the track's trig came from (core_trig_step), then does the same.
+| slot the track's trig came from (core_trig_step), then does the same. The
+| entry is at 0x42ac5fb0 + %d4 + %d5, its flags at +0x14.
 core_seq_take_site:
         lea     -16(%sp),%sp
         movem.l %d0-%d1/%a0-%a1,(%sp)
+        movea.l %d5,%a0
+        adda.l  %d4,%a0
+        adda.l  #0x42ac5fc4,%a0
+        move.l  (%a0),-(%sp)
         move.l  %d6,-(%sp)
         move.l  %d2,-(%sp)
         jsr     core_seq_take
-        addq.l  #8,%sp
+        lea     12(%sp),%sp
         movem.l (%sp),%d0-%d1/%a0-%a1
         lea     16(%sp),%sp
         movea.l %d5,%a3
         adda.l  %d4,%a3
         moveq   #1,%d1
+        rts
+
+| (0.38) 0x4012052c in the same interrupt, where a live play (a pad, a MIDI
+| note) of track %d2 is taken (6 bytes: %a0 made 0x8000e508). Core gives the
+| track the play's mod locks; the long at -0x50(%a6) has the tracks whose
+| queued trig this block took.
+core_seq_live_site:
+        lea     -12(%sp),%sp
+        movem.l %d0-%d1/%a1,(%sp)
+        move.l  -0x50(%a6),-(%sp)
+        move.l  %d2,-(%sp)
+        jsr     core_seq_live
+        addq.l  #8,%sp
+        movem.l (%sp),%d0-%d1/%a1
+        lea     12(%sp),%sp
+        lea     0x8000e508,%a0
         rts

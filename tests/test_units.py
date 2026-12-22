@@ -3057,6 +3057,21 @@ def test_core_ar2_0_38_adopts_patterns_at_the_boots_load():
     assert 'store_id(from)' not in gate, 'patterns_adopt is gated by the ID after the clear'
     assert 'known_id(loaded_id)' not in gate, 'a known header alone does not skip the patterns'
     assert 'patterns_adopt(from, loaded_id)' in body
+    # another build's project is known for one before its lock rows and its header would go
+    assert body.index('core_foreign =') < body.index('core_rows_forget(') < body.index('stored_clear()')
+    assert 'st_image && !core_foreign)\n        patterns_adopt(' in body, 'its lock rows would be handed out and dropped'
+    # the Drive Loader has an ev_store_adopt handler itself, which must not count (emulator gate 2026-12-22)
+    assert '!adopters()' in body and '!= keep_mine' in src
+    boot = open(os.path.join(HERE, '..', 'mods', 'drive-loader-ar2', 'boot.c')).read()
+    assert 'core_store_foreign((const void *)dl_store_adopt)' in boot
+    # a converted project goes into the stored one whole, or the next boot reads old words under this build's ID
+    assert body.index('patterns_adopt(') < body.index('core_ext_finish(') < body.index('store_converted()') \
+        < body.index('boot_done = 1')
+    lift = src[src.index('void core_store_guard(int on)'):]
+    lift = lift[:lift.index('\n}\n')]
+    assert lift.index('guard = 0') < lift.index('stored_clear()') < lift.index('store_converted()')
+    load = src[src.index('int st_proj_load('):]
+    assert load.index('core_rows_loading = from == S') < load.index('st_proj_load_body(') < load.index('core_rows_loading = 0')
     pa = src[src.index('static void patterns_adopt('):]
     pa = pa[:pa.index('\n}\n')]
     assert 'kid = core_patadopt_id(live, id)' in pa
