@@ -13,6 +13,8 @@
 
 int core_knob_order(int32_t *ids, const uint8_t *records, int32_t s);
 int core_knob_midi(const int32_t *ids, uint8_t *records, int32_t s, const int32_t ref[8][2]);
+uint32_t core_knob_borrow(uint8_t *pages, uint8_t *records, int32_t s, uint32_t want, uint32_t taken,
+                          uint32_t *lent);
 
 static uint8_t records[RECORD_SIZE * RECORD_COUNT];
 static int fails;
@@ -70,6 +72,72 @@ static int public(const int32_t *ids, int32_t base)
         if (ids[k] != base + 1 + k)
             return 0;
     return ids[7] == base;
+}
+
+/* core_knob_borrow: the TEST machines' records as machines.h lists them (ids from 400 here), LEV on A */
+static int32_t pages[53 * 9];
+#define PAGE(m) (pages + 9 * (m) + 1)
+#define SLOT(m) (1u << ((m) - 34))
+#define EMPTY 468
+
+static void tests(void)
+{
+    static const uint8_t has[9] = { 0xff, 0xcf, 0xff, 0x1f, 0x0f, 0x0f, 0x9f, 0xff, 0x8e };    /* 44..52, bit k: 9 + k */
+    int32_t id = 400;
+    memset(records, 0, sizeof records);
+    for (int m = 44; m <= 52; m++) {
+        int p = 0;
+        for (int k = 0; k < 8; k++) {
+            PAGE(m)[k] = EMPTY;
+            if (has[m - 44] >> k & 1) {
+                PAGE(m)[p++] = id;
+                record(id++, m, 9 + k);
+            }
+        }
+    }
+}
+
+static uint32_t owned(int32_t m)                /* the indices m's page shows, by its own records */
+{
+    uint32_t got = 0;
+    for (int p = 0; p < 8; p++)
+        if (PAGE(m)[p] != EMPTY && word(PAGE(m)[p], 0) == m)
+            got |= 1u << (word(PAGE(m)[p], 4) - 9);
+    return got;
+}
+
+static void borrowing(void)
+{
+    uint32_t lent = 0;
+    /* HH TEST (50) lacks 14 and 15: CB TEST (52) lends, nothing else moves */
+    tests();
+    CHECK(core_knob_borrow((uint8_t *)pages, records, 50, 0xff, SLOT(50), &lent) == 0x60, "14 and 15 borrowed");
+    CHECK(owned(50) == 0xff && lent == SLOT(52), "slot 50 has all eight, from slot 52");
+    CHECK(__builtin_popcount(owned(52)) == 2, "slot 52 keeps two");
+    for (int p = 0; p < 8; p++)
+        CHECK(PAGE(52)[p] == EMPTY || word(PAGE(52)[p], 0) == 52, "slot 52's page shows none it lent");
+    CHECK(owned(51) == 0xff && owned(45) == 0xcf, "the others stay");
+    CHECK(core_knob_order(PAGE(50), records, 50) == 1, "the page is put in the public order");
+    for (int p = 0; p < 8; p++)
+        CHECK(word(PAGE(50)[p], 4) == (p < 7 ? 10 + p : 9), "10..16 on A..G, LEV on H");
+    CHECK(core_knob_borrow((uint8_t *)pages, records, 50, 0xff, SLOT(50), &lent) == 0, "a full slot takes none");
+
+    /* a +Drive machine in the slot that lent takes others in turn */
+    CHECK(core_knob_borrow((uint8_t *)pages, records, 52, 0xff, SLOT(50) | SLOT(52), &lent) != 0 && owned(52) == 0xff,
+          "slot 52 filled again");
+    CHECK(owned(50) == 0xff, "and not from slot 50");
+
+    /* a filled slot lends nothing; the next one down gives its record at the index */
+    tests();
+    lent = 0;
+    CHECK(core_knob_borrow((uint8_t *)pages, records, 50, 0x60, SLOT(50) | SLOT(52), &lent) == 0x60, "the next slot down");
+    CHECK(lent == SLOT(51) && owned(51) == 0x9f && owned(52) == 0x8e, "CY TEST's own 14 and 15");
+
+    /* only what the entry names; none left: ignored */
+    tests();
+    lent = 0;
+    CHECK(core_knob_borrow((uint8_t *)pages, records, 50, 0x20, SLOT(50), &lent) == 0x20 && owned(50) == 0xbf, "one asked");
+    CHECK(core_knob_borrow((uint8_t *)pages, records, 50, 0xff, 0x7ffff, &lent) == 0 && owned(50) == 0xbf, "none to spare");
 }
 
 int main(void)
@@ -166,6 +234,8 @@ int main(void)
         core_knob_midi(ids, records, 40, (const int32_t (*)[2])ref);
         CHECK(word(301, 0x18) == cc_word(0), "the repeated record keeps A's CC");
     }
+
+    borrowing();
 
     printf(fails ? "%d failed\n" : "ok\n", fails);
     return fails != 0;

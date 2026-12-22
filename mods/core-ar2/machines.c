@@ -215,6 +215,8 @@ const struct core_knob_face *core_machine_face(int32_t id, void *sound)
  * NRPNs follow the index, not the knob, so they do not move. */
 int core_knob_order(int32_t *ids, const uint8_t *records, int32_t s);  /* knoborder.c */
 int core_knob_midi(const int32_t *ids, uint8_t *records, int32_t s, const int32_t ref[8][2]);
+uint32_t core_knob_borrow(uint8_t *pages, uint8_t *records, int32_t s, uint32_t want, uint32_t taken,
+                          uint32_t *lent);
 
 static void place_knobs(int32_t s)
 {
@@ -324,9 +326,32 @@ void core_std_boot(void);           /* std.c (0.17): std1's ev_boot, last */
  * records, unless an earlier entry took the slot (done). */
 static uint32_t done;
 
+/* (0.38) CORE_MACHINE_BORROW: the entry's named knobs with no record in the
+ * slot take records of TEST machines no entry fills (knoborder.c). A +Drive
+ * entry comes after the flashed ones have borrowed: one in a slot that lent
+ * takes others in turn, flag or not. Returns the knobs that got one. */
+static uint32_t lent;
+
+static uint32_t borrow(const struct core_machine *m)
+{
+    const struct core_machine *const *e;
+    uint32_t want = 0, taken = 0;
+    int32_t s = m->slot;
+    if (!m->engine || !((m->flags & CORE_MACHINE_BORROW) || (lent >> (s - SLOT_FIRST) & 1)))
+        return 0;
+    for (e = core_machines; *e; e++)
+        if ((*e)->slot >= SLOT_FIRST && (*e)->slot <= SLOT_LAST)
+            taken |= 1u << ((*e)->slot - SLOT_FIRST);
+    for (int k = 0; k < 8; k++)
+        if (m->knobs[k].name)
+            want |= 1u << k;
+    return core_knob_borrow(SRC_PAGES, RECORDS, s, want, taken, &lent);
+}
+
 static int machine_setup(const struct core_machine *m)
 {
     int32_t s = m->slot;
+    uint32_t got;
     if (s < SLOT_FIRST || s > SLOT_LAST || (done >> (s - SLOT_FIRST) & 1))
         return 0;
     done |= 1u << (s - SLOT_FIRST);
@@ -342,6 +367,7 @@ static int machine_setup(const struct core_machine *m)
     if (m->label)
         NAMES[2 * s + 1] = m->label;
     take_ref_midi();
+    got = borrow(m);                    /* before the page's order: it shows them too */
     if (m->engine && (s >= SLOT_TEST || (m->flags & CORE_MACHINE_ORDER)))
         place_knobs(s);                 /* a mod's own machine; a stock one keeps its order */
     for (int id = 0; id < RECORD_COUNT; id++) {
@@ -360,12 +386,12 @@ static int machine_setup(const struct core_machine *m)
         if (m->name)
             L(r, 0x2c) = (int32_t)m->name;     /* the group: the machine */
         L(r, 0x30) = (int32_t)n->label;
-        if (s >= SLOT_TEST) {
+        if (s >= SLOT_TEST || (got >> k & 1)) {
             uint8_t *q = ref_record(k);
             if (q) {
                 L(r, 0x18) = ref_midi[k][0];   /* CC 16 + k */
                 L(r, 0x1c) = ref_midi[k][1];   /* NRPN 1:k */
-                if (m->flags & CORE_MACHINE_DESTS)
+                if (s < SLOT_TEST || (m->flags & CORE_MACHINE_DESTS))
                     L(r, 0x24) = L(q, 0x24);   /* LFO, velocity, aftertouch */
             }
         }
@@ -401,10 +427,9 @@ void core_boot_init(void)
  * after .boot has walked it, so core walks it again there (store.c,
  * core_boot_drive), before the boot's project load is finished: the
  * flashed entries are done and skipped, a +Drive entry for a free slot is
- * written as a flashed one is at .boot. rec_of follows the records' owner
- * and index, which no entry changes, so it stays as filed. (0.38) When it
- * wrote one, stock's MIDI-in maps are built again from the records, so
- * the slot's CCs and NRPNs reach it as a flashed one's do. Returns how
+ * written as a flashed one is at .boot. (0.38) When it wrote one, rec_of is
+ * filed again (it may have borrowed records) and stock's MIDI-in maps are
+ * built again from the records, so the slot's CCs and NRPNs reach it as a flashed one's do. Returns how
  * many it wrote: the boot's load of the working project ran before them,
  * with those slots still hidden (voice mask 0), so it set a track playing
  * one to DISABLE, and core_boot_drive loads the project again. */
@@ -414,7 +439,9 @@ int core_boot_drive_machines(void)
     int n = 0;
     for (e = core_machines; *e; e++)
         n += machine_setup(*e);
-    if (n)
+    if (n) {
+        file_records();
         MIDI_MAPS_BUILD();
+    }
     return n;
 }
