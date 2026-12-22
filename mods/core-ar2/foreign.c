@@ -2,7 +2,7 @@
 /* Copyright (C) 2026 irpina, Iced-Cream and the elekloader contributors. */
 /* Part of elekloader, https://github.com/elekloader/elekloader (see NOTICE). */
 /* core-ar2 0.38: another build's project on a boot without the +Drive's mods
- * (store.c, proj_finish; core_store_guard_auto's bit 1). Until they load,
+ * (store.c, proj_finish; core_store_foreign). Until they load,
  * nothing here can read what a build without core storage kept in a project
  * (Sidecar 0.5.3), and stock turns the hidden machines it can't run into
  * DISABLE as a kit loads. Such a project runs with the guard on, its mod

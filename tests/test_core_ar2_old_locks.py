@@ -30,7 +30,7 @@ class OldLocks(unittest.TestCase):
     def setUpClass(cls):
         cls.img = Image([os.path.join(FIX, 'harness.s'), os.path.join(FIX, 'handlers.c')])
 
-    def go(self, keep=1, poor=0, ext=0):
+    def go(self, keep=1, poor=0, ext=0, loading=-1):
         img = self.img
         uc = img.machine()
         uc.reg_write(R.UC_M68K_REG_SR, 0x2000)      # rows.c masks interrupts
@@ -39,11 +39,13 @@ class OldLocks(unittest.TestCase):
         uc.mem_map(0x405c0000, 0xe40000)            # the stored project and the live patterns
         uc.mem_write(NEW, struct.pack('>HI', 0x4ef9, img.sym['stub_new']))
         uc.mem_write(DELETE, struct.pack('>HI', 0x4ef9, img.sym['stub_delete']))
-        for k, v in (('in_keep', keep), ('in_poor', poor), ('in_ext', ext)):
+        for k, v in (('in_keep', keep), ('in_poor', poor), ('in_ext', ext), ('in_loading', loading & 0xffffffff)):
             img.put(uc, k, v)
         uc.emu_start(img.sym['_start'], img.sym['done'], count=3000000)
         self.assertEqual(uc.reg_read(R.UC_M68K_REG_PC), img.sym['done'])
         get = lambda name, n=1: signed((img.get(uc, name, n),) if n == 1 else img.get(uc, name, n))
+        if loading >= 0:
+            return get
         self.assertEqual(get('out_late'), (-1,))    # only inside a handler's call
         self.assertEqual(get('out_bad', 8), (-1,) * 8)
         return get
@@ -61,6 +63,13 @@ class OldLocks(unittest.TestCase):
         get = self.go(ext=1)
         self.assertEqual(get('out_put') + get('out_set'), (1, 1))
         self.assertEqual(get('out_steps', 4), (11, 100, 0, 300))
+
+    def test_a_load_from_the_stored_project_keeps_its_rows(self):
+        """The +Drive boot's second load: emptying a pattern whose locks are in the ledger leaves the stored
+        rows it reads next (emulator gate 2026-12-22); outside a load they go with the pattern's locks."""
+        for loading, again in ((1, 2), (0, 0)):
+            get = self.go(loading=loading)
+            self.assertEqual(get('out_seeded') + get('out_emptied') + get('out_again'), (2, 0, again))
 
     def test_without_handlers_the_old_rows_go_at_once(self):
         get = self.go(keep=0)

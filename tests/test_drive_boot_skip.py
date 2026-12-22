@@ -6,8 +6,8 @@ builds boot.c over a made-up /mods and runs the boot as far as a skip.
 [NO] held with the crash guard's flag (/mods/.armed) there removes the flag, so the next boot
 links as ever; and every boot that skips the link while the +Drive placed fields before (a
 .store or .units there) turns core's guard_auto on, so a save on it keeps the project's mod
-data as saved (decided 2026-12-10, after T635). Every boot that loads no mod sets its bit 1: a
-project another build's mods kept data in stays whole (decided 2026-12-22)."""
+data as saved (decided 2026-12-10, after T635). Every boot that loads no mod calls
+core_store_foreign: a project another build's mods kept data in stays whole (decided 2026-12-22)."""
 import os
 import subprocess
 import sys
@@ -16,7 +16,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 AR2 = os.path.join(HERE, '..', 'mods', 'drive-loader-ar2')
-FOREIGN = 2                               # store.h CORE_GUARD_FOREIGN: another build's project is kept whole
+FOREIGN = 2                               # core_store_foreign: another build's project is kept whole
 KEY, ARMED = 1, 2                         # dl.h DL_SKIP_KEY, DL_SKIP_ARMED
 
 

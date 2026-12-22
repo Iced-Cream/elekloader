@@ -68,7 +68,7 @@ tables the link rewrites.
 - **Skip.** No link when the eMMC or ekFS is down, [NO] is held (`skip_key`) or `/mods/.armed`
   is there (deleted, [NO] or not). A skip with `.store` or `.units` there turns
   `core_store_guard_auto` on: a save on that boot keeps the mod data. Any boot that loads no
-  mod turns on its `CORE_GUARD_FOREIGN`: a project Sidecar 0.5.3 or another build without core
+  mod calls `core_store_foreign`: a project Sidecar 0.5.3 or another build without core
   storage saved stays whole (its hidden machines, mod p-locks and spare bytes) for the mods to
   convert once they load.
 - **The link** (`dlink.c`, with the JSON reader `json.c`) reads one file at a time into the

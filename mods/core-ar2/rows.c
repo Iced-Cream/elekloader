@@ -577,10 +577,18 @@ static void sync(int k)
     append(rows, store_of(k));
 }
 
+/* store.c (0.38): a load from the stored project is under way. The boot
+ * loads it twice when +Drive mods moved the layout, and the second load
+ * empties each live pattern, its locks in the ledger by then, before it
+ * reads the pattern's stored rows. */
+volatile unsigned char core_rows_loading;
+
 /* the live patterns whose lock stores [a, b) touches take theirs */
 static void changed(unsigned a, unsigned b)
 {
     int k;
+    if (core_rows_loading)
+        return;
     for (k = 0; k < 129; k++)
         if (store_of(k) < b && store_of(k) + STORE_LOCKS > a)
             sync(k);

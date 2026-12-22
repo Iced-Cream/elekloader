@@ -216,8 +216,9 @@ static unsigned loaded_id;
 static volatile unsigned char guard, guard_auto;
 /* (0.38) foreign.c: the live project is another build's, on a boot without
  * the +Drive's mods; its lock rows are kept and play nothing (rows.c) */
-#define AUTO_FOREIGN 2                  /* store.h CORE_GUARD_FOREIGN */
 volatile unsigned char core_foreign;
+static unsigned char keep_foreign;      /* core_store_foreign's call, and its caller's own handler */
+static const void *keep_mine;
 int core_foreign_image(const unsigned char *img);
 void core_foreign_sound(unsigned char *to, unsigned was);
 void core_foreign_kits(unsigned char *to, const unsigned char *from, int all);
@@ -1274,6 +1275,7 @@ int st_proj_init(void *project, int a, int b, int c)
  * leaves the stored project as it is and tells no mod: core finishes it at
  * the hook, after ev_boot_drive (core_boot_drive below). */
 void core_rows_forget(int keep);
+extern volatile unsigned char core_rows_loading;        /* rows.c */
 
 static void guard_take(const unsigned char *img);
 static void stored_clear(void);
@@ -1331,6 +1333,16 @@ static int ext_boot;                    /* (0.28) core_boot_drive is finishing t
 
 static struct moved pmv[MOVES_MAX];
 
+/* (0.38) can a mod here convert another build's items? */
+static int adopters(void)
+{
+    const ev_store_adopt_t *f;
+    for (f = ev_store_adopt; *f; f++)
+        if ((const void *)*f != keep_mine)
+            return 1;
+    return 0;
+}
+
 static void proj_finish(unsigned char *from)
 {
     int s, nmv, old;
@@ -1342,9 +1354,8 @@ static void proj_finish(unsigned char *from)
     slot_next = -1;
     loaded_id = from && st_image ? store_id(from) : 0;
     s = loaded_id && !known_id(loaded_id);
-    guard = s && guard_auto & 1;
-    core_foreign = guard_auto & AUTO_FOREIGN && from && st_image && !*ev_store_adopt &&
-                   (s || core_foreign_image(from));
+    guard = s && guard_auto;
+    core_foreign = keep_foreign && from && st_image && !adopters() && (s || core_foreign_image(from));
     guard |= core_foreign;
     /* its mod p-locks' codes are its layout's (rows.c, 0.8); no trig of it
      * has played yet */
@@ -1367,7 +1378,7 @@ static void proj_finish(unsigned char *from)
     /* (0.38) once the kits are in too, each pattern not in this layout: by
      * the ID taken before the clear, which at the boot's load (from == S)
      * has written this build's (0, no storage, included), or by its kit's */
-    if (from && st_image)
+    if (from && st_image && !core_foreign)
         patterns_adopt(from, loaded_id);
     load_boot = ext_boot;                /* the guard's lift starts the extension as this load would */
     core_ext_finish(ext_boot, proj_slot);    /* (0.28) the loaded project's extension */
@@ -1400,7 +1411,10 @@ int st_proj_load(void *live, unsigned char *src, void *progress)
     unsigned char *from;
     core_ext_load_begin();              /* (0.28) the load's field writes wait for core_ext_finish */
     stage_reset();
+    from = is_image(src) ? src : st_image;
+    core_rows_loading = from == S;      /* (0.38) the patterns it empties first must not empty S's rows */
     r = st_proj_load_body(live, src, progress);
+    core_rows_loading = 0;
     from = is_image(src) ? src : st_image;
     if (boot_wait && from == S) {
         const volatile unsigned *ids = core_store_ids;
@@ -1770,13 +1784,21 @@ int core_store_guarded(void)
 /* C4: per-project mode, from ev_boot_drive (before the boot's project load
  * finishes): a project load whose image carries a layout ID this build
  * can't read (not its own, not an ancestor) turns the guard on, before
- * ev_project. Off (the default), such a load drops that data, as before.
- * (0.38) CORE_GUARD_FOREIGN too, on a boot that loads no +Drive mod: a
- * project another build's mods kept data in (foreign.c), whatever its ID,
- * with its lock rows and its hidden machines. */
+ * ev_project. Off (the default), such a load drops that data, as before. */
 void core_store_guard_auto(int on)
 {
-    guard_auto = on;
+    guard_auto = on != 0;
+}
+
+/* (0.38) from ev_boot_drive, on a boot that loads no +Drive mod: a load of a
+ * project another build's mods kept data in (foreign.c), whatever its ID,
+ * turns the guard on too, and keeps its lock rows and its hidden machines.
+ * Not when a flashed mod converts old items: mine is the caller's own
+ * ev_store_adopt handler, which doesn't count. */
+void core_store_foreign(const void *mine)
+{
+    keep_mine = mine;
+    keep_foreign = 1;
 }
 
 /* ---- the SysEx project commands: whole stored songs ----
