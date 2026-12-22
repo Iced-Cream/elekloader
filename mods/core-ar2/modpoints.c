@@ -14,6 +14,10 @@
  *     control frame (0x800063c0), once a block at the render's end, in the
  *     audio interrupt: a mod changes what the analog voices get this block
  *     (ev_voice_start/end say which track owns a voice).
+ *   - ev_pitch_block (0.43): f() once a block after ev_param_block's pre 0,
+ *     only while a handler asks for it: a mod opens the gate with
+ *     core_pitch_open() and each handler answers 1 while it still needs the
+ *     next block; when none does, core shuts it again.
  * core_track_words(t) is track t's (0..12, 12 the FX track) 42 parameter
  * words as the trigs left them, after the p-locks and before the LFO: what
  * ev_param_block's pre 1 sees, a send level among them. */
@@ -47,6 +51,27 @@ void core_param_block_tell(uint32_t pre)
     const ev_param_block_t *f;
     for (f = ev_param_block; *f; f++)
         (*f)(pre);
+}
+
+typedef int32_t (*ev_pitch_block_t)(void);
+extern const ev_pitch_block_t ev_pitch_block[];
+extern volatile uint8_t core_pitch_want;
+
+void core_pitch_open(void)
+{
+    core_pitch_want = 1;
+}
+
+/* the audio interrupt, which nothing that opens the gate can break into: an
+ * open comes before this reads the handlers' state or after the store */
+void core_pitch_block_tell(void)
+{
+    const ev_pitch_block_t *f;
+    int32_t on = 0;
+    for (f = ev_pitch_block; *f; f++)
+        on |= (*f)();
+    if (!on)
+        core_pitch_want = 0;
 }
 
 const volatile uint16_t *core_track_words(int32_t t)

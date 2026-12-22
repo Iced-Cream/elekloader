@@ -130,4 +130,12 @@ static inline void core_trig_veto_clear(unsigned track, unsigned bit)
         __asm__ volatile("bclr %0,(%1)" : : "d"(__builtin_ctz(bit) & 7), "a"(&core_trig_veto[track]) : "memory");
 }
 
+/* ---- how a trig starts (0.43) ----
+ * core_trig_flags[t]: the flags of the trig track t took last (seq.h,
+ * CORE_TRIG_*). An ev_voice_start handler may change its track's before the
+ * voices use them: clearing CORE_TRIG_SYN, _SMP, _ENV and _AMP lets the
+ * voice play on (legato). The LFO has restarted by then, and the sound, the
+ * p-locks, the length and the pitch word are the new trig's. */
+#define core_trig_flags ((volatile uint32_t *)0x8000e53c)
+
 #endif

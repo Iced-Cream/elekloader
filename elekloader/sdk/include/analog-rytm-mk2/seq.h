@@ -30,7 +30,8 @@
 #define CORE_SEQ_FIRST 0x80000000u
 
 /* ev_seq_tick: void f(void), each clock tick (96 a quarter note), playing or
- * stopped, after ev_seq_step. */
+ * stopped, after ev_seq_step. (With an external MIDI clock it comes 24 a
+ * quarter: core_seq_time below, core 0.43.) */
 
 /* ev_transport: void f(int32_t state), at the first tick the play state
  * differs from the last tick's: core_transport()'s new value. */
@@ -140,6 +141,90 @@ int core_euclid_data_step(int track, int step);
  * words as its trigs left them, after the p-locks and before the LFO (read
  * them in ev_param_block's pre 1), 0 for another t. */
 const volatile uint16_t *core_track_words(int32_t t);
+
+/* (core 0.43) ev_pitch_block: int32_t f(void), in the audio interrupt once a
+ * block, after ev_param_block's pre 0 and before the voices read their
+ * pitch, but only while a mod asks for it: with nobody asking it costs a
+ * byte test a block. core_pitch_open() opens the gate (any context, one
+ * store): put what the handler works on in place first. The handler answers
+ * 1 while it needs the next block too; when every mod's answers 0, core
+ * shuts the gate. For work that comes and goes, such as a glide. Track t's
+ * pitch word (t 0..11) is CORE_PITCH[t], semitones in 16.16 with 60 at the
+ * centre: stock writes it when a trig with a note is taken, and its machine
+ * and sample layer read it every block. */
+#define CORE_PITCH ((volatile int32_t *)0x80006388)
+void core_pitch_open(void);
+
+/* (core 0.43) The trig queue, from ev_seq_step and ev_seq_tick only (they
+ * run in the clock's interrupt; nothing here may be called from elsewhere).
+ *
+ * core_seq_time: the queue time the next ev_seq_tick comes at. A 1x step is
+ * 6 x CORE_SEQ_PULSE long; the time wraps, so compare by difference. With
+ * the internal clock two ticks are CORE_SEQ_TICK apart; with an external
+ * one ev_seq_tick comes only once a pulse, CORE_SEQ_PULSE apart: count time
+ * with this, not by calls.
+ *
+ * core_trig_queued: the trig the clock just queued for track, in
+ * ev_seq_step's call that has the track in trigs; 0 when it has none or the
+ * audio interrupt took it already (PLAY's first step may be). rec may be
+ * changed until it is due: note (60 the centre; set CORE_TRIG_NOTE in flags
+ * with it), length and flags are what a mod has reason to. pattern, step and
+ * speed are core_trig_step's.
+ *
+ * core_track_play: queues a note on track (0..11) at p->due, a queue time no
+ * more than a tick ahead. It plays as a sequencer trig does: mutes, pads and
+ * the veto hold, and it ends after p->length. 1 queued; 0 not: stopped, or
+ * fewer than two of the track's three places free (the sequencer takes one
+ * for its next step without looking), so try again at the next tick or let
+ * it go. The note belongs to the step the track took last (core_trig_step).
+ * p->locks is a lock list in stock's layout, kept in place until the note
+ * has been taken; 0 for none, which drops the step's p-locks. */
+#define CORE_SEQ_PULSE 900000u          /* 1/24 of a quarter */
+#define CORE_SEQ_TICK 225000u           /* 1/96 */
+#define CORE_LEN_STEP 2700000u          /* a trig's length: a 1/16; 0 is INF. Half the queue time's rate */
+
+/* a trig's flags: stock's, and eight for mods, which stock never tests and
+ * which come out in core_trig_flags when the trig is taken (0x01000000 and
+ * 0x02000000 are midi-ar2's) */
+#define CORE_TRIG_SYN 0x80u
+#define CORE_TRIG_SMP 0x100u
+#define CORE_TRIG_ENV 0x200u
+#define CORE_TRIG_AMP 0x20000u          /* the amp envelope starts */
+#define CORE_TRIG_RETRIG 0x2u
+#define CORE_TRIG_ACCENT 0x8u
+#define CORE_TRIG_NOTE 0x10000u         /* note is valid */
+#define CORE_TRIG_MIDI 0x40000u         /* send it, as TRK SEND MIDI does */
+#define CORE_TRIG_MOD(n) (0x01000000u << (n))   /* n 0..7 */
+
+struct core_trig_rec {
+    uint32_t type;                      /* 0 empty or taken */
+    uint16_t vel, lock_vel;             /* << 8 */
+    int32_t note, slide;
+    uint32_t slope, flags;
+    int32_t sound;                      /* a pool sound 0..127, or -1 the kit's */
+    int8_t kit, pad[3];
+    uint32_t length;
+    int32_t retrig[3];
+    uint32_t x30;
+    const void *locks;
+};
+struct core_trig_queued {
+    volatile struct core_trig_rec *rec;
+    uint32_t due;
+    int8_t pattern, step, speed, slot;
+};
+struct core_play {
+    int16_t note;                       /* 60 the centre */
+    uint8_t vel, pad;                   /* 0..127 */
+    uint32_t length;                    /* CORE_LEN_STEP a 1/16, 0 INF */
+    uint32_t due;                       /* queue time */
+    uint32_t flags;                     /* CORE_TRIG_SYN, _SMP, _ENV (none: all three), _ACCENT, _MIDI, _MOD(n) */
+    int32_t sound;                      /* a pool sound, or -1 */
+    const void *locks;
+};
+uint32_t core_seq_time(void);
+int core_trig_queued(int track, struct core_trig_queued *out);
+int core_track_play(int track, const struct core_play *p);
 
 /* audio blocks: core_block in analog-rytm-mk2/load.h */
 

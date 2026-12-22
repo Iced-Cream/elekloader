@@ -26,12 +26,14 @@
 
 | 0x401210ae, a trig (state 1) taking voice %d1 for track %d0, %d7 the
 | voice's previous owner (live after): `move.l (0,%a2,%d6.l),%d6; move.b
-| %d0,(0,%a1,%d1.l)`, then on at 0x401210b6.
+| %d0,(0,%a1,%d1.l)`, then on at 0x401210b6. (0.43) The flags are read after
+| the events, so an ev_voice_start handler may change how the trig starts
+| (voice.h, core_trig_flags); %d6, track x 4 until then, and %a2 are the C
+| callee's to keep.
 core_std_voice_trig_site:
         lea     core_trig_veto,%a3        | (0.39) the veto
         tst.b   (0,%a3,%d0.l)
         bne.s   8f
-        move.l  (0,%a2,%d6.l),%d6         | the track's trig flags
         move.b  %d0,(0,%a1,%d1.l)         | the voice's owner
         tst.l   std_voice_start
         bne.s   1f
@@ -45,7 +47,8 @@ core_std_voice_trig_site:
         addq.l  #8,%sp
         movem.l (%sp),%d0-%d1/%a0-%a1
         lea     16(%sp),%sp
-9:      jmp     0x401210b6
+9:      move.l  (0,%a2,%d6.l),%d6         | the track's trig flags, as the handlers left them (0.43)
+        jmp     0x401210b6
 8:      jmp     0x40121120                | (0.39) vetoed: the next track
 
 | 0x4012110e, a release (state 2) of voice %d1: `lsl.l #5,%d1; moveq #4,%d7;

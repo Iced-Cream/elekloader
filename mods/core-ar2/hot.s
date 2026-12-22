@@ -69,7 +69,7 @@ core_voice_dirty:                       | idle.s: core_voice_state may be nonzer
 
 | line 1: the other switches the sites test with nothing wanted
         .globl  core_fx_skip_want, core_reverb_clear_want, core_delay_clear_want
-        .globl  core_route_bypass
+        .globl  core_route_bypass, core_pitch_want
         .globl  core_sample_skip_now, usb_in_held, core_voice_snapped
         .hidden core_sample_skip_now, usb_in_held, core_voice_snapped
 core_sample_skip_now:                   | sample.s: h2, 8 a block
@@ -86,7 +86,9 @@ core_route_bypass:                      | routehold.s
         .space  4
 core_voice_snapped:                     | idle.c: core_voice_boot's snapshot is taken
         .space  1
-        .space  3
+core_pitch_want:                        | (0.43) modpoints.s: ev_pitch_block's handlers run
+        .space  1
+        .space  2
 
 | line 2: the load (load.s), read and written at the first and the last
 | handler of every block, and core_block (core_usb_stream_site reads it)

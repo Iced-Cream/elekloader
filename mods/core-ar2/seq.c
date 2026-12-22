@@ -141,8 +141,10 @@ void core_seq_edge(void)
 /* a packed word each, read and written whole (the audio interrupt and the
  * clock's): bit 31 known, 23..16 pattern, 15..8 step, 7..0 speed */
 #define KNOWN 0x80000000u
+#define PLAYED 0x40000000u                      /* a mod's note (core_track_play) with no step */
 #define PACK(p, s, v) (KNOWN | (uint32_t)(p) << 16 | (uint32_t)(s) << 8 | (uint32_t)(v))
 static volatile uint32_t queued[TRACKS][SLOTS], taken[TRACKS];
+static int8_t made[TRACKS];                     /* the slot of this ev_seq_step's trig, -1 none */
 
 /* the step trig_fire (0x4009aa28) plays for step, as it reads it: through
  * the track's remap, then, in per-track scale mode, wrapped at the track's
@@ -177,9 +179,11 @@ void core_seq_fired(int track, int slot, const volatile unsigned char *clock)
         return;
     core_seq_edge();
     steps |= 1u << track;
+    made[track] = -1;
     if (TRIG_RECORD) {
         trigs |= 1u << track;
         if ((unsigned)slot < SLOTS) {
+            made[track] = (int8_t)slot;
             int p = clock[CLOCK_FLAG] > 0 ? PATTERN_FLAGGED : PATTERN_NOW;
             unsigned obj = PATTERNS + PATTERN_SIZE * (unsigned)p;
             queued[track][slot] = (unsigned)p < 128 ?
@@ -189,6 +193,14 @@ void core_seq_fired(int track, int slot, const volatile unsigned char *clock)
     FIRED_DONE();
 }
 
+/* PLAY's first step of track, which stock made before PLAY, packed */
+static uint32_t play_step(int track)
+{
+    int p = PLAY_PATTERN[track];
+    unsigned obj = PATTERNS + PATTERN_SIZE * (unsigned)p;
+    return (unsigned)p < 128 ? PACK(p, landing(obj, track, PLAY_STEP[track]) & 63, speed_in(obj, track) & 7) : 0;
+}
+
 /* 0x40120028 (seq.s, the audio interrupt): track's trig in queue slot is
  * taken to play. A slot the clock didn't fill is PLAY's first step, which
  * stock made before PLAY (0x4009a27e keeps its step and pattern), or, past
@@ -196,15 +208,12 @@ void core_seq_fired(int track, int slot, const volatile unsigned char *clock)
 void core_seq_take(int track, int slot)
 {
     uint32_t q;
-    int p;
     if ((unsigned)track >= TRACKS || (unsigned)slot >= SLOTS)
         return;
     q = queued[track][slot];
     queued[track][slot] = 0;
-    if (!q && slot == 0 && (unsigned)(p = PLAY_PATTERN[track]) < 128) {
-        unsigned obj = PATTERNS + PATTERN_SIZE * (unsigned)p;
-        q = PACK(p, landing(obj, track, PLAY_STEP[track]) & 63, speed_in(obj, track) & 7);
-    }
+    if (!q && slot == 0)
+        q = play_step(track);
     taken[track] = q;
 }
 
@@ -214,11 +223,123 @@ int core_trig_step(int track, struct core_trig_step *out)
     if ((unsigned)track >= TRACKS || !out)
         return 0;
     t = taken[track];
+    if (!(t & KNOWN))
+        t = 0;
     out->pattern = (int8_t)(t >> 16 & 0x7f);
     out->step = (int8_t)(t >> 8 & 63);
     out->speed = (int8_t)(t & 7);
     out->known = t ? 1 : 0;
     return out->known;
+}
+
+/* ---- (0.43) the trig queue for mods, in the clock's events ----
+ *
+ * Track t's queue is four 56-byte records at 0x42ac5fb0 + 224 t, a busy bit
+ * each in 0x800067a4[t] and, for slots 0..2, the time each is due at
+ * 0x8000fd50 + 12 t. Slot 3 is the Overbridge host's. The clock makes a
+ * step's record one step ahead in the lowest free slot of 0..2, found with
+ * no check, so one must always stay free. The audio interrupt, which can
+ * break into the clock anywhere, skips a record while its type is 0; it
+ * takes one by clearing the type, then the busy bit.
+ *
+ * Time: 0x405c8b20 is the end of the 1/24 of a quarter now running, 900,000
+ * units long, and 0x405c8b28 what is left of it after this call of the
+ * clock: with the internal clock the calls come four to it, with an external
+ * one (0x4009e4b8 answers 1) once, and what is left is then 0. */
+struct core_trig_rec {                          /* as analog-rytm-mk2/seq.h has them */
+    uint32_t type;
+    uint16_t vel, lock_vel;
+    int32_t note, slide;
+    uint32_t slope, flags;
+    int32_t sound;
+    int8_t kit, pad[3];
+    uint32_t length;
+    int32_t retrig[3];
+    uint32_t x30;
+    const void *locks;
+};
+struct core_trig_queued {
+    volatile struct core_trig_rec *rec;
+    uint32_t due;
+    int8_t pattern, step, speed, slot;
+};
+struct core_play {
+    int16_t note;
+    uint8_t vel, pad;
+    uint32_t length, due, flags;
+    int32_t sound;
+    const void *locks;
+};
+#define RECORD(t, s) ((volatile struct core_trig_rec *)(0x42ac5fb0u + 0xe0u * (unsigned)(t) + 0x38u * (unsigned)(s)))
+#define DUE(t, s) (*(volatile uint32_t *)(0x8000fd50u + 4u * (3u * (unsigned)(t) + (unsigned)(s))))
+#define TICK_END (*(volatile uint32_t *)0x405c8b20)
+#define TICK_LEFT (*(volatile uint32_t *)0x405c8b28)
+#define NO_LOCKS ((const void *)0x405c8b30)     /* stock's empty lock list */
+#define KIT_PLAYED (*(volatile int8_t *)0x800067bb)
+#define PLAY_FLAGS 0x30001u                     /* a note, as stock's host notes */
+#define PLAY_SECTIONS 0x380u                    /* SYN, SMP and ENV: the caller's, or all */
+#define PLAY_KEEP 0xff040388u                   /* the caller's: those, accent, CORE_TRIG_MIDI, the mods' own bits */
+
+uint32_t core_seq_time(void)
+{
+    return TICK_END - TICK_LEFT;
+}
+
+int core_trig_queued(int track, struct core_trig_queued *out)
+{
+    int s = (unsigned)track < TRACKS ? made[track] : -1;
+    uint32_t q;
+    if (s < 0 || !out)
+        return 0;
+    out->rec = RECORD(track, s);
+    if (!out->rec->type)
+        return 0;                               /* taken already */
+    q = queued[track][s];
+    if (!q)
+        q = play_step(track);
+    out->due = DUE(track, s);
+    out->pattern = (int8_t)(q >> 16 & 0x7f);
+    out->step = (int8_t)(q >> 8 & 63);
+    out->speed = (int8_t)(q & 7);
+    out->slot = (int8_t)s;
+    return q ? 1 : 0;
+}
+
+int core_track_play(int track, const struct core_play *p)
+{
+    volatile struct core_trig_rec *r;
+    int s, n = 0, slot = -1;
+    uint32_t q;
+    if ((unsigned)track >= TRACKS - 1 || !p || PLAY_STATE != 1)
+        return 0;
+    for (s = 0; s < 3; s++)
+        if (!(QUEUED[track] >> s & 1) && !RECORD(track, s)->type) {
+            slot = s;
+            n++;
+        }
+    if (n < 2)
+        return 0;                               /* the clock's next step needs one */
+    r = RECORD(track, slot);
+    DUE(track, slot) = p->due;
+    r->vel = r->lock_vel = (uint16_t)(p->vel << 8);
+    r->note = p->note;
+    r->slide = 1;
+    r->slope = 0x80000000u;
+    r->flags = PLAY_FLAGS | (p->flags & PLAY_KEEP) | (p->flags & PLAY_SECTIONS ? 0 : PLAY_SECTIONS);
+    r->sound = p->sound;
+    r->kit = KIT_PLAYED;
+    r->length = p->length;
+    r->retrig[0] = r->retrig[1] = r->retrig[2] = 0;
+    r->x30 = 0;
+    r->locks = p->locks ? p->locks : NO_LOCKS;
+    q = taken[track];
+    queued[track][slot] = q ? q : PLAYED;       /* the step sounding, whose locks it plays with */
+    /* the busy bit in one instruction, then the type: the audio interrupt
+     * clears its own bits of the byte, and must find this one set when it
+     * sees the type */
+    __asm__ volatile("bset.b %0,(%1)" : : "d"(slot), "a"(&QUEUED[track]) : "cc", "memory");
+    r->type = 1;
+    return 1;
 }
 
 /* 0x4009c00a (seq.s): the clock's exit */
@@ -249,9 +370,18 @@ void core_seq_exit(void)
         for (x = ev_transport; *x; x++)
             (*x)(now);
     }
-    if (first)
+    if (first) {
+        int8_t step2[TRACKS];                   /* the same tick made step 2's trigs */
+        int t;
+        for (t = 0; t < TRACKS; t++) {
+            step2[t] = made[t];
+            made[t] = seed_trigs >> t & 1 ? 0 : -1;
+        }
         for (s = ev_seq_step; *s; s++)
             (*s)(ALL | SEQ_FIRST, seed_trigs);
+        for (t = 0; t < TRACKS; t++)
+            made[t] = step2[t];
+    }
     if (st)
         for (s = ev_seq_step; *s; s++)
             (*s)(st, tr);

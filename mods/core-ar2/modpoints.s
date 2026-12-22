@@ -38,11 +38,19 @@ core_trig_vel_site:
 | 0x4012101a, in the audio interrupt: `jsr 0x4009e7fc` (keep2), stock's
 | LFO pass over the tracks' parameter words, once a block, its one argument
 | on the stack. With ev_param_block handlers they run before (pre 1) and
-| after (pre 0) it; with none, the pass alone.
+| after (pre 0) it; with none, the pass alone. (0.43) Then ev_pitch_block's
+| handlers, only while core_pitch_want (hot.s) is set: a byte test a block
+| otherwise. The voices read the pitch words later in the same block.
 core_param_block_site:
         tst.l   ev_param_block
         bne.s   1f
+        tst.b   core_pitch_want
+        bne.s   2f
         jmp     0x4009e7fc
+2:      move.l  4(%sp),-(%sp)
+        jsr     0x4009e7fc
+        addq.l  #4,%sp
+        jmp     core_pitch_block_tell
 1:      pea     1.w
         jsr     core_param_block_tell
         addq.l  #4,%sp
@@ -52,7 +60,10 @@ core_param_block_site:
         clr.l   -(%sp)
         jsr     core_param_block_tell
         addq.l  #4,%sp
-        rts
+        tst.b   core_pitch_want
+        beq.s   3f
+        jmp     core_pitch_block_tell
+3:      rts
 
 | 0x401214d0, at the audio render's end: `jsr 0x4007a5a4` (keep2), stock's
 | send of the analog voices' control frame (0x800063c0, pushed as its one
