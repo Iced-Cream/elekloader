@@ -732,8 +732,13 @@ for the call; the record isn't kept longer, since a write may move it.
 While a project loads, such a field is still read by `core_store_get`. In
 an emulator (22 Dec 2026), 8 values on each of 12 tracks in every block
 with a scene on cost 24.9% of a block with 5 of the 8 inline, 60.1% under
-0.40, and 24.2% with all in extension storage, 80.5% under 0.40; one
-inline value alone costs what it did. Not run on a unit. `core_param_handle(field)` gives the
+0.40, and 24.2% with all in extension storage, 80.5% under 0.40. On a
+unit (22 Dec 2026, sequencer stopped, 48 scene locks, 4 of the 8 inline), 8
+values of one track cost 5.6% of a block, 9.5% under 0.40, and of two
+tracks 7.7%, 14.8% under 0.40. One inline value read alone costs more with
+a full scene list, 3.0% against 2.3%, since the first read sorts the lists.
+Not measured on a unit: a playing pattern, p-locks and pressed pads.
+`core_param_handle(field)` gives the
 code as a handle, `core_param_value_h(track, handle, flags)` reads by
 it, and `core_param_values(track, handles, n, flags, out)` reads several
 parameters of one track with the track's checks, the block's state and
