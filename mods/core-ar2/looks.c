@@ -149,7 +149,7 @@ volatile unsigned char core_range_plain;    /* store.c: stock's sound init is as
 
 unsigned char *core_lock_sound(void *set);  /* lock.c: a sound's set's sound, or 0 */
 
-/* set: (0.38) the parameter set whose value stock's setter is clamping, 0
+/* set: (0.38) the parameter set whose value stock is setting, 0
  * for every other caller (looks.s). The value is that set's sound's, which
  * need not be the current track's: CC, NRPN and core_param_set reach every
  * track */

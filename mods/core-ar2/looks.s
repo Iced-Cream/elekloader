@@ -8,11 +8,19 @@
 | touches only %d0 and %d1, so this keeps %a0 and %a1 as it found them.
 |
 | 0x40006ff0, range(id), with the 12 bytes' place in %a0: `move.l %d2,-(%sp);
-| move.l 8(%sp),%d0`. It answers that place in %d0, as stock. (0.38) Called
-| from the setter 0x400a906c (at 0x400a9092, returning to 0x400a9098), %a2 is
-| the parameter set being written, and the range is that of its sound. The
-| setter runs in the UI and the MIDI task, so this is read from the call, not
-| kept anywhere.
+| move.l 8(%sp),%d0`. It answers that place in %d0, as stock. (0.38) Where a
+| value is being set, the range is that of the written set's sound, not the
+| current track's. The callers, by the address they return to:
+|
+|   0x400a9098  the setter 0x400a906c, which clamps: the set is %a2
+|   0x400a89e4, 0x400a89f4  0x400a89ba(set, id, value), "is it in range?",
+|               which the setter asks before it writes (vtable +0x24): the
+|               set is its first argument, 28 above its %sp
+|   0x400a891a  0x400a88ea, a turn's next value: %a2
+|   0x400a96dc  0x400a9648, a turn through the UI record's own step: %a2
+|
+| These run in the UI and the MIDI task, so the set is read from the call and
+| kept nowhere.
 |
 | 0x400a85e8, a knob's graphic (set, id, value, ...), vtable +88 of the
 | knob sets: `lea -16(%sp),%sp; movem.l %d2-%d5,(%sp)`. The value argument
@@ -41,9 +49,19 @@ core_range_hook:
         moveq   #0,%d0
         move.l  4(%sp),%d1                | the caller
         cmpi.l  #0x400a9098,%d1
+        beq.s   2f
+        cmpi.l  #0x400a891a,%d1
+        beq.s   2f
+        cmpi.l  #0x400a96dc,%d1
+        beq.s   2f
+        cmpi.l  #0x400a89e4,%d1
+        beq.s   3f
+        cmpi.l  #0x400a89f4,%d1
         bne.s   1f
-        move.l  %a2,%d0                   | the setter's set
-1:      move.l  %d0,-(%sp)                | set
+3:      move.l  40(%sp),%d0               | %a0, the return, the id, then 28
+        bra.s   1f
+2:      move.l  %a2,%d0
+1:      move.l  %d0,-(%sp)                | set, or 0
         move.l  12(%sp),-(%sp)            | id
         move.l  %a0,-(%sp)                | out
         jsr     core_param_range

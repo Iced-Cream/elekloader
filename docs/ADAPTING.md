@@ -2965,6 +2965,16 @@ other:
 int my_no_list(int32_t id) { return id == 41 && my_track(core_current_track()); }
 ```
 
+Stock also keeps with a sound which sample SMP's slot holds, and as the sound
+is loaded it moves the word to the slot that sample has by then. Such a
+machine keeps its value as saved with a function in `core_sound_no_samples`
+(0.38), declared the same way, which answers 1 for its sounds. It gets the
+live sound, not always in the UI task:
+
+```c
+int my_no_sample(const void *sound) { return ((const uint8_t *)sound)[104] == MY_SLOT; }
+```
+
 ### Knob flags (core-ar2 0.17, Analog Rytm MKII)
 
 A knob of the mod's own (555 up) that should open a destination list when

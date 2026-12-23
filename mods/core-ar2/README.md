@@ -1170,7 +1170,7 @@ both from their first instruction, and takes the graphic's call for a range:
 | lookup | what it answers | core, for an entry's id |
 |---|---|---|
 | 0x400ff5c2, `uirec(id)` (12 callers) | the UI record, 84 bytes an id in RAM from 0x419a4888, built at boot: flags at +0 (the parts the knob draws), the turn's steps at +4..+0x10, and four delegates of 16 bytes from +0x14 (the value text, the graphic at +0x24, one at +0x34, the value pop-up at +0x44) | the entry's `ui(id)` when it answers, else look's stock record |
-| 0x40006ff0, `range(id)` (32 callers: the pop-ups, the header) | 12 bytes from the parameter record's +8 (52 bytes an id from 0x401bfbc8): min, max and the record's default, 8.8 | look's, with the entry's min and max when min < max; from the setter 0x400a906c (0.38) a face is asked for the sound being written, not the current track's |
+| 0x40006ff0, `range(id)` (32 callers: the pop-ups, the header) | 12 bytes from the parameter record's +8 (52 bytes an id from 0x401bfbc8): min, max and the record's default, 8.8 | look's, with the entry's min and max when min < max; from the value setter and what it asks first (0.38, `looks.s`) a face is asked for the sound being written, not the current track's |
 | 0x400a85e8, a knob's graphic (set, id, value, bitmap, x, y) | calls the UI record's +0x24 delegate with the value | with min < max, the value moved from min..max onto look's range |
 
 Both are behind a bound of 469 ids in stock (record 0 above it). Nothing
@@ -1241,7 +1241,8 @@ lookups 0x400a9000 and 0x400a9022 (`lock.c`, with the page's sound), and
 
 ## SMP without the sample list (0.38)
 
-`smplist.s` (its top comment); docs/ADAPTING.md.
+`smplist.s` (its top comment), and `smplref.s` for a sound that keeps no
+reference to a sample; docs/ADAPTING.md.
 
 ## Note ends, track mutes and DIN MIDI out (0.15)
 

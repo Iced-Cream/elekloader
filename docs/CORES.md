@@ -296,7 +296,8 @@ the one a mod that uses it names in `resources.core`.
   Records for the knobs a machine's slot has none for, from the TEST
   machines no mod fills (0.38, `CORE_MACHINE_BORROW`; same section).
   SMP's knob without the sample list while a mod's machine shows its own
-  value there (0.38, `core_knob_no_lists`; "Knob faces (core-ar2 0.15, Analog
+  value there, and that value left alone as its sound is loaded (0.38,
+  `core_knob_no_lists`, `core_sound_no_samples`; "Knob faces (core-ar2 0.15, Analog
   Rytm MKII)").
   A machine's own value texts and labels by knob, with no stock record
   ids (0.38, `CORE_MACHINE_FNS`; same section).
