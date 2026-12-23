@@ -6,7 +6,8 @@
  * and ev_pitch_block moves the word a step a block (about 0.67 ms) until it
  * is the note's. core calls that only while a track glides. A block's order
  * is stock taking its trigs (the note into the word), ev_pitch_block, then
- * ev_voice_start.
+ * ev_voice_start. The word has bit 0 set while a glide writes it, so a clear
+ * one is a new note of stock's, from the sequencer, a pad or MIDI in.
  *
  * Legato: the trig's SYN, SMP, ENV and amp flags are cleared as its voice
  * is given out, if the same track holds the voice and its amp envelope is
@@ -23,6 +24,7 @@ STORE_FIELD(midi_glide);
 #define SECTIONS (CORE_TRIG_SYN | CORE_TRIG_SMP | CORE_TRIG_ENV | CORE_TRIG_AMP)
 #define LEN_LEFT ((volatile int32_t *)0x8000fc24)       /* track t's length counter; 0 INF or over */
 #define TICK_LEN 112500                                 /* a tick in it */
+#define OURS 1                                  /* in a gliding track's pitch word; stock's notes are whole semitones */
 #define RETRIG_FLAGS(t) (*(volatile uint32_t *)(0x42ac6b5cu + 0x38u * (unsigned)(t)))
 struct amp_env { volatile int32_t state, count; };
 #define AMP(v) ((struct amp_env *)(0x41329b54u + 0x20u * (unsigned)(v)))
@@ -72,11 +74,19 @@ int32_t midi_pitch_block(void)
     uint32_t m = gliding;
     int t;
     for (t = 0; m; t++, m >>= 1) {
-        if (!(m & 1u) || TRIG_STATE[t] == 1)            /* a trig just taken: the word is its note, for midi_voice_start */
+        if (!(m & 1u))
             continue;
+        if (!(CORE_PITCH[t] & OURS)) {                  /* a trig was taken: the word is its note, for midi_voice_start */
+            if (TRIG_STATE[t] != 1) {                   /* which never came: it got no voice */
+                last_pitch[t] = CORE_PITCH[t];
+                glide[t].left = 0;
+                gliding &= ~(1u << t);
+            }
+            continue;
+        }
         if (--glide[t].left) {
             int32_t p = glide[t].at += glide[t].step;
-            CORE_PITCH[t] = glide[t].gliss ? (p + 0x8000) & ~0xffff : p;
+            CORE_PITCH[t] = (glide[t].gliss ? (p + 0x8000) & ~0xffff : p) | OURS;
         } else {
             CORE_PITCH[t] = glide[t].at = glide[t].to;
             gliding &= ~(1u << t);
@@ -95,7 +105,8 @@ void midi_voice_start(unsigned v, unsigned t)
     if (before >= 0 && before != (int)t && glide[before].left) {    /* its partner took the voice */
         glide[before].left = 0;
         gliding &= ~(1u << before);
-        CORE_PITCH[before] = glide[before].to;
+        if (CORE_PITCH[before] & OURS)
+            CORE_PITCH[before] = glide[before].to;
     }
     if (arp_on >> t & 1u)
         arp_voice((int)t, fl);
@@ -112,9 +123,9 @@ void midi_voice_start(unsigned v, unsigned t)
         if (fl & CORE_TRIG_RETRIG)                      /* its repeats start as repeats do */
             RETRIG_FLAGS(t) &= ~MARK_LEGATO;
     }
-    if (!(fl & CORE_TRIG_NOTE))
-        return;                                         /* no note of its own: the pitch goes on */
     to = CORE_PITCH[t];
+    if (glide[t].left ? to & OURS : !(fl & CORE_TRIG_NOTE) && to == last_pitch[t])
+        return;                                         /* no note of its own: the pitch goes on. A pad's or a MIDI note has no CORE_TRIG_NOTE */
     from = glide[t].left ? glide[t].at : last_pitch[t];
     last_pitch[t] = to;
     if (G_TIME(g) && known[t] && from != to && (!G_MODE(g) || legato || (fl & MARK_GLIDE))) {
@@ -126,7 +137,7 @@ void midi_voice_start(unsigned v, unsigned t)
         glide[t].gliss = G_TYPE(g);
         glide[t].left = (int32_t)n;
         gliding |= 1u << t;
-        CORE_PITCH[t] = G_TYPE(g) ? (from + 0x8000) & ~0xffff : from;
+        CORE_PITCH[t] = (G_TYPE(g) ? (from + 0x8000) & ~0xffff : from) | OURS;
         midi_stats.glides++;
         core_pitch_open();
     } else {

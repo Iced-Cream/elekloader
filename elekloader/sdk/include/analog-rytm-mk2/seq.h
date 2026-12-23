@@ -194,7 +194,7 @@ void core_pitch_open(void);
 #define CORE_TRIG_AMP 0x20000u          /* the amp envelope starts */
 #define CORE_TRIG_RETRIG 0x2u
 #define CORE_TRIG_ACCENT 0x8u
-#define CORE_TRIG_NOTE 0x10000u         /* note is valid */
+#define CORE_TRIG_NOTE 0x10000u         /* note is valid; a pad's or a MIDI note comes out without it */
 #define CORE_TRIG_MIDI 0x40000u         /* send it, as TRK SEND MIDI does */
 #define CORE_TRIG_MOD(n) (0x01000000u << (n))   /* n 0..7 */
 

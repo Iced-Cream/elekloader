@@ -45,23 +45,27 @@ static void block(void)
     }
 }
 static void blocks(int n) { while (n--) block(); }
-static void trig(int note, uint32_t fl)
+static void take(int note, uint32_t fl)
 {
     host_pitch[2] = N(note);
-    core_trig_flags[2] = fl | CORE_TRIG_NOTE;
+    core_trig_flags[2] = fl;
     host_state[2] = 1;
     block();
 }
+static void trig(int note, uint32_t fl) { take(note, fl | CORE_TRIG_NOTE); }
+static void live(int note) { take(note, CORE_TRIG_SYN | CORE_TRIG_AMP | 1); }  /* a pad's or a MIDI note */
+static int at(int32_t p) { return host_pitch[2] == (p | 1); }                  /* a glide's own value: bit 0 set */
 static void sound(unsigned time, unsigned gliss, unsigned legato) { gset[2] = (uint16_t)(time | gliss << 7 | legato << 8); }
 
 int main(void)
 {
     int32_t was;
+    int i;
     sound(40, 0, 0);
     trig(60, 0);
     ok(host_pitch[2] == N(60), "the first note starts at its pitch");
     trig(72, 0);
-    ok(host_pitch[2] == N(60), "a glide starts where the note before was");
+    ok(at(N(60)), "a glide starts where the note before was");
     blocks(150);
     was = host_pitch[2];
     ok(was > N(65) && was < N(67), "half way after half its time");
@@ -91,10 +95,40 @@ int main(void)
     ok(host_pitch[2] == N(60), "and stays");
     sound(40, 1, 0);
     trig(72, 0);
-    while (host_pitch[2] != N(66))
+    for (i = 0; i < 400 && !at(N(66)); i++)
         block();
     trig(66, 0);
     blocks(400);
     ok(host_pitch[2] == N(66), "GLISS: a note that equals the glide's pitch just then is kept");
+    sound(40, 0, 0);
+    trig(60, 0);
+    blocks(400);
+    live(72);
+    ok(at(N(60)), "a live note glides from the note before");
+    blocks(150);
+    was = host_pitch[2];
+    live(67);
+    ok(at(was), "a live note during a glide starts where the glide is");
+    blocks(400);
+    ok(host_pitch[2] == N(67), "and ends on its own pitch");
+    trig(60, 0);
+    blocks(150);
+    was = host_pitch[2];
+    core_trig_flags[2] = CORE_TRIG_SYN | 1;
+    host_state[2] = 1;
+    open_ = midi_pitch_block();
+    midi_voice_start(2, 2);
+    host_state[2] = 0;
+    ok(host_pitch[2] < was && host_pitch[2] > N(60), "a trig with no note of its own lets the glide go on");
+    blocks(400);
+    ok(host_pitch[2] == N(60), "to its end");
+    trig(72, 0);
+    blocks(150);
+    host_pitch[2] = N(65);                              /* taken, but it gets no voice */
+    host_state[2] = 1;
+    open_ = midi_pitch_block();
+    host_state[2] = 0;
+    blocks(400);
+    ok(host_pitch[2] == N(65) && !open_, "a note that gets no voice ends the glide and keeps its pitch");
     return bad;
 }
