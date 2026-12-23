@@ -3165,6 +3165,44 @@ def test_core_ar2_0_38_smp_without_its_list():
     assert test_core_ar2_smplist.main() == 0
 
 
+def test_core_ar2_0_38_a_value_is_clamped_to_its_own_sounds_range():
+    """core-ar2 0.38: range(id) called from where stock sets a value answers for the sound of the set being written, and for
+    the current track to every other caller. core_param_range is built for the computer and run by
+    tests/test_core_ar2_setrange.py."""
+    import shutil
+    asm = open(os.path.join(HERE, '..', 'mods', 'core-ar2', 'looks.s')).read()
+    body = asm[asm.index('\ncore_range_hook:'):asm.index('\ncore_graphic_hook:')]
+    for caller in ('9098', '891a', '96dc', '89e4', '89f4'):      # the setter, the turns, "is it in range?" twice
+        assert '#0x400a%s,%%d1' % caller in body
+    if not shutil.which('cc') or not os.path.exists(os.path.join(HERE, 'core_ar2_setrange_host.c')):
+        print('  skipped: no cc, or not the repository\'s folders')
+        return
+    sys.path.insert(0, HERE)
+    import test_core_ar2_setrange
+    assert test_core_ar2_setrange.main() == 0
+
+
+def test_core_ar2_0_38_a_sound_that_plays_no_sample_keeps_no_reference():
+    """core-ar2 0.38: the two routines that write a sound's sample reference and find its slot on a load, for a sound a
+    core_sound_no_samples function answers 1 for. smplref.c is built for the computer and run by
+    tests/test_core_ar2_smplref.py."""
+    import json
+    import shutil
+    mod = json.load(open(os.path.join(HERE, '..', 'mods', 'core-ar2', 'mod.json')))
+    asm = open(os.path.join(HERE, '..', 'mods', 'core-ar2', 'smplref.s')).read()
+    assert mod['collections']['core_sound_no_samples'] == 4 and 'smplref.c' in mod['sources']
+    for addr, site in (('0x400bd33e', 'core_sample_ref_make_site'), ('0x400bd68c', 'core_sample_ref_find_site')):
+        s = [s for s in mod['sites'] if s['addr'] == addr]
+        assert len(s) == 1 and s[0]['target'] == site and s[0]['len'] == 8
+        assert 'jmp     0x%x' % (int(addr, 16) + 8) in asm[asm.index('\n%s:' % site):]
+    if not shutil.which('cc') or not os.path.exists(os.path.join(HERE, 'core_ar2_smplref_host.c')):
+        print('  skipped: no cc, or not the repository\'s folders')
+        return
+    sys.path.insert(0, HERE)
+    import test_core_ar2_smplref
+    assert test_core_ar2_smplref.main() == 0
+
+
 def test_core_ar2_0_38_machine_texts_and_faces():
     """core-ar2 0.38: an entry with CORE_MACHINE_FNS answers its knobs' value texts and faces by knob, after the
     mods' core_params and core_knob_faces entries, at param_value_text's last word (core_lock_text), in a number

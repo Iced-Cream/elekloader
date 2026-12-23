@@ -222,6 +222,18 @@ struct core_knob_flag {
  *      "relocs": [[0, "abs32", "sym:my_no_list", 0]]} */
 typedef int (*core_knob_no_list_t)(int32_t id);
 
+/* core-ar2 0.38: a sound whose SMP word is no sample. Stock keeps with each
+ * sound a reference to the sample in SMP's slot, and when the sound is loaded
+ * it writes the slot that sample has by then over the word, or loads the
+ * sample into a free slot. While a core_sound_no_samples function answers 1
+ * for a live sound (its machine is byte +104), its reference is kept empty
+ * and its word is left as saved. Asked as a sound is edited, saved or loaded,
+ * not always in the UI task: answer from the sound alone.
+ *
+ *     {"to": "core_sound_no_samples", "order": 50, "data": "00000000",
+ *      "relocs": [[0, "abs32", "sym:my_no_sample", 0]]} */
+typedef int (*core_sound_no_sample_t)(const void *sound);
+
 /* the id of the knob the picker last created a list for (any knob's). The
  * list keeps no id, and every own id has container index -1, so a mod with
  * two list knobs reads which one the open list is for here. */
@@ -243,7 +255,8 @@ extern int32_t core_knob_list_id;
  * name (+0x28), its UI record or its range: sound is the live sound item the
  * page's knob set edits (core_current_sound_item's kind), or 0 where stock
  * passes only the id (the UI record, the range, the graphic), meaning the
- * current track's. It answers a face, or 0 for stock's. A face's label and
+ * current track's; from 0.38 the range a value is clamped to when it is set
+ * (a CC, core_param_set) is asked with the sound it is set in. It answers a face, or 0 for stock's. A face's label and
  * name replace the record's (0: the record's); look, when not 0, is the
  * stock id whose UI record draws the knob, and ui, when not 0, an 84-byte UI
  * record of the mod's own (core_knob_looks' rules); min < max replace the

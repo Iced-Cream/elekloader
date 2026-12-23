@@ -2935,6 +2935,9 @@ const struct core_knob_faces my_faces = {39, 46, my_face};
 - `face(id, sound)`: `sound` is the live sound the page edits, or 0 where
   stock passes only the id (the UI record, the range, the graphic), meaning
   the current track's. It is called in the UI task, often: answer from RAM.
+  From 0.38 the range that clamps a value as it is set comes with the sound
+  it is set in, so a CC to a track that is not selected keeps its machine's
+  range (also in the MIDI task).
 - `label`, `name`: 0 keeps the record's.
 - `look`, `ui`: as in `core_knob_looks` (below); 0 and 0 keep the knob's
   own look.
@@ -2960,6 +2963,16 @@ other:
 
 ```c
 int my_no_list(int32_t id) { return id == 41 && my_track(core_current_track()); }
+```
+
+Stock also keeps with a sound which sample SMP's slot holds, and as the sound
+is loaded it moves the word to the slot that sample has by then. Such a
+machine keeps its value as saved with a function in `core_sound_no_samples`
+(0.38), declared the same way, which answers 1 for its sounds. It gets the
+live sound, not always in the UI task:
+
+```c
+int my_no_sample(const void *sound) { return ((const uint8_t *)sound)[104] == MY_SLOT; }
 ```
 
 ### Knob flags (core-ar2 0.17, Analog Rytm MKII)
