@@ -160,7 +160,8 @@ int core_pattern_locks_put(void *pattern, int track, unsigned field, const short
  *   carried; 0 for none.
  * core_store_guard(1) / (0): the live project's saved mod data stays as
  *   saved while on; off writes the live layout's header into the stored
- *   project and starts the extension a guarded load left out, so extension
+ *   project and starts the extension a guarded load left out, with the
+ *   extension fields its ev_store_adopt handlers set (0.38), so extension
  *   fields take writes again. core_store_guarded: on or not.
  * core_store_guard_auto(1), from ev_boot_drive: a load of a project whose
  *   layout this build can't read turns the guard on before ev_project;

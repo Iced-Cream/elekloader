@@ -78,7 +78,7 @@ At the tick after `ev_project` (a load), with the slot and the image's layout ID
 | entry, anything else | LOAD PROJECT MODS; LOAD PROJECT MOD DATA when only the layout differs |
 | no entry, the image's ID a known layout's (or its ancestor's), not live | LOAD PROJECT MOD DATA; an image record of that layout (not at the boot's load) |
 | no entry, the image's ID live | nothing; the guard off; an image record of the live layout (not at the boot's load) |
-| no entry, the image's ID unknown or 0 | nothing; the guard off, so it loads as today |
+| no entry, the image's ID unknown or 0 | nothing; the guard off, so it loads as today, with what mods' `ev_store_adopt` handlers set |
 | CREATE NEW | nothing |
 
 Where the table says "the guard off", a project core keeps whole for mods that aren't loaded
