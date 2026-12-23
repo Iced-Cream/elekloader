@@ -6,6 +6,7 @@ import struct
 import sys
 import unittest
 import zlib
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -25,6 +26,8 @@ class FakeUnit:
         self.out = []
         self.up = None
         self.reads = 0
+        self.end_busy = 0                     # ENDs answered BUSY with the file saved (an older loader's
+        self.set_busy = 0                     # SET meeting a busy page), and SETs answered BUSY
 
     def send(self, raw):
         raw = bytes(raw)
@@ -63,12 +66,21 @@ class FakeUnit:
             self.up[3] += b[4:]
             return 0, struct.pack('>I', len(self.up[3]))
         if cmd == T.C_END:
+            if self.up is None:
+                return T.S_NO_UPLOAD, b''
             name, size, crc, data = self.up
             if zlib.crc32(data) != crc or len(data) != size:
                 return 8, b''
             self.files[name] = bytes(data)
+            self.up = None
+            if self.end_busy:
+                self.end_busy -= 1
+                return T.S_BUSY, b''
             return 0, b''
         if cmd == T.C_SET:
+            if self.set_busy:
+                self.set_busy -= 1
+                return T.S_BUSY, b''
             n = T.cstr(b[1:33])
             if n not in self.files:
                 return T.S_NOT_FOUND, b''
@@ -120,6 +132,19 @@ class TelosModsTest(unittest.TestCase):
             m.rm('b.elemod')                               # in the build
         m.rm('a.elemod')
         self.assertNotIn('a.elemod', u.files)
+
+    def test_a_file_saved_by_an_end_answered_busy_is_not_a_failure(self):
+        u = FakeUnit({'a.elemod': b'A'}, on=['a.elemod'])
+        u.end_busy, u.set_busy = 1, 2
+        T.Unit(u).add('a.elemod', b'NEW')                  # in the build: its SET on is asked for
+        self.assertEqual((u.files['a.elemod'], u.on, u.set_busy), (b'NEW', ['a.elemod'], 0))
+        with self.assertRaises(T.UnitRefused) as x:        # never answered BUSY: there was no upload
+            T.Unit(u)._end('a.elemod')
+        self.assertEqual(x.exception.status, T.S_NO_UPLOAD)
+        u.end_busy, u.set_busy = 1, 1000
+        with mock.patch.object(T.time, 'sleep'), self.assertRaisesRegex(ModError, 'b.elemod is saved, but'):
+            T.Unit(u).add('b.elemod', b'B', on=True)
+        self.assertEqual(u.files['b.elemod'], b'B')
 
 
 if __name__ == '__main__':
