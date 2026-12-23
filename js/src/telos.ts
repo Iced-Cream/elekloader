@@ -77,10 +77,11 @@ export class UnitRefused extends ModError {
 /** The devices whose TELOS takes the store over USB (telos.py's STORE), with the part of their MIDI port's name its
  * README gives `--port`. A file store (on the +Drive) waits longer for a reply: its block write. `drive`: the Drive
  * Loader answers TELOS on the +Drive's /mods (telos.py's DRIVE; elekloader's mods/drive-loader-ar2/TELOS.md): no store
- * of TELOS's own, INFO's sectors are the largest upload, a same-name upload replaces the file where it is, and SET,
+ * of TELOS's own, INFO's largest is the largest upload (the Rytm's: its store's largest free run, or an older loader's
+ * stage), a same-name upload replaces the file where it is, and SET,
  * DELETE and FORMAT can be refused (S_NO_FIT, S_IN_USE, S_RUNNING). `driveStore`: the same over the loader's own store
- * (telos.py's DRIVE_STORE: the A4 MKII, mods/drive-loader-a4mk2/TELOS.md), so INFO's sectors, free and largest are
- * that store's, and an upload needs a free run that long even when it replaces a file (S_NO_ROOM). The Octatrack's
+ * (telos.py's DRIVE_STORE: the A4 MKII, mods/drive-loader-a4mk2/TELOS.md), so the messages name
+ * that store, and an upload needs a free run that long even when it replaces a file (S_NO_ROOM). The Octatrack's
  * store is files on its CF card. */
 export type TelosDevice = { key: string; name: string; port: string; fileStore: boolean; drive?: boolean; driveStore?: boolean }
 export const DEVICES: TelosDevice[] = [
