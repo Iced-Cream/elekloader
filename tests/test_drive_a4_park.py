@@ -51,10 +51,10 @@ def state(kinded=True):
     }
 
 
-def far_state(cold=True):
+def far_state(cold=True, kinded=True):
     """state() with the extension scopes and, with cold, the cold scopes (formats 7 and 8): a parked
     extension field and array, and a parked cold blob in each cold scope."""
-    st = state()
+    st = state(kinded)
     far = store.XSCOPES + (store.CSCOPES if cold else ())
     st['scopes'].update({s: {'fgen': 1, 'gen': 1, 'low': 0} for s in far})
     st['knobs'], st['freed_knobs'], st['next_knob'] = [], [], 0
@@ -62,6 +62,13 @@ def far_state(cold=True):
     if cold:
         st['parked'] += [dict(field('~T cold', 'cp', 'cproject', 800, 8), bytes=5300),
                          dict(field('~T cold', 'cg', 'cglobal', 0, 8), bytes=100)]
+    return st
+
+
+def with_array_inits(st):
+    """far_state() with an init on its parked array and on a live one: an array's init is each element's default."""
+    st['parked'] = [dict(f, init=5) if f.get('count') else f for f in st['parked']]
+    st['fields'] = st['fields'] + [dict(field('~T live', 'lev', 'xkit', 0, 7, 100), count=8)]
     return st
 
 
@@ -171,6 +178,23 @@ class Park(unittest.TestCase):
                     want, _ch = ds.forget(want, m)
                 self.assertEqual(g, 'FORGET ' + ds.encode(want).hex(), (fmt, a))
                 self.assertIsNotNone(ds.decode(bytes.fromhex(g[7:])))
+
+    def test_an_array_with_an_init_is_listed_and_forgotten(self):
+        """A store with an array's init read as a bad file (2026-12-23): the MODS page said NO PARKED DATA. A blob with one
+        still makes the file a bad one, as in drive_store.decode."""
+        for cold in (False, True):
+            st = with_array_inits(far_state(cold))
+            raw, mods = ds.encode(st), parked_mods(st)
+            self.assertIsNotNone(ds.decode(raw))
+            self.assertEqual(self.ask(raw, 'count'), ['COUNT %d' % len(mods)])
+            g = self.ask(raw, 'forget ' + '|'.join(mods))[0]
+            want = st
+            for m in mods:
+                want, _ch = ds.forget(want, m)
+            self.assertEqual(g, 'FORGET ' + ds.encode(want).hex())
+        st['parked'] = [dict(f, init=1) if f.get('bytes') else f for f in st['parked']]
+        self.assertIsNone(ds.decode(ds.encode(st)))
+        self.assertEqual(self.ask(ds.encode(st), 'count'), ['COUNT -1'])
 
     def test_a_store_with_pool_ids_keeps_them(self):
         """With +Drive pool ids (the header's flags bit 0; the GD1K gate bug, 2026-12-06): the same mods listed, and FORGET

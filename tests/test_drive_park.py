@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 from elekloader import drive_store as ds  # noqa: E402
 from elekloader import store  # noqa: E402
-from test_drive_a4_park import state, parked_mods  # noqa: E402
+from test_drive_a4_park import far_state, parked_mods, state, with_array_inits  # noqa: E402
 
 MOD = os.path.join(os.path.dirname(HERE), "mods", "drive-loader-ar2")
 SDK = os.path.join(os.path.dirname(HERE), "elekloader", "sdk", "include")
@@ -93,6 +93,12 @@ class Park(unittest.TestCase):
             out = ds.decode(bytes.fromhex(g[7:]))
             self.assertEqual((out["pool_ids"], out["freed_pool_ids"]), (st["pool_ids"], st["freed_pool_ids"]))
             self.assertEqual(out.get("knobs", []), st.get("knobs", []))
+
+    def test_an_array_with_an_init_is_listed_and_forgotten(self):
+        """The send FX run's find (2026-12-23): a store with an array's init (formats 5 and 6) read as a bad file, so the
+        MODS page said NO PARKED DATA and FORGET DATA could not be reached."""
+        for cold, fmt in ((False, ds.FORMAT_EXT), (True, ds.FORMAT_COLD)):
+            self.check_store(with_array_inits(far_state(cold, kinded=False)), fmt)
 
     def test_the_a4_formats_are_refused(self):
         for st in (state(), knobbed(state()), dict(state(), **POOLED)):
