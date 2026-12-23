@@ -155,7 +155,9 @@ unsigned core_ext_last;                         /* 1 + the last load's ext_load 
                                                    no extension or another stamp, EXT_FAILED); 0 none yet */
 static unsigned log_n, loading, log_dropped;   /* a project load's write log (below) */
 static void log_replay(int keep);
+static void log_hold(void);
 void core_store_stage_replay(int keep);                       /* store.c: a load's staged conversions */
+void core_store_stage_forget(void *item);
 int core_store_stage_get(unsigned field, void *item, int index, unsigned *raw);
 extern unsigned core_store_stage_dropped;
 
@@ -780,7 +782,7 @@ void core_ext_finish(int boot, int slot)
         cur_id = cur_count = 0;
         live = 0;
         follow();
-        log_replay(0);
+        log_hold();                      /* what the load wrote, for the lift */
         unlock();
         return;
     }
@@ -791,8 +793,9 @@ void core_ext_finish(int boot, int slot)
 
 /* The guard lifted (core_store_guard(0), after stored_clear): a project the
  * guard's load left with no extension starts it as that load would have
- * unguarded (boot and slot as it had them), so its fields take writes
- * again. One the guard was put on later (live) keeps its records. UI task. */
+ * unguarded (boot and slot as it had them, and the fields it wrote, held
+ * since), so its fields take writes again. One the guard was put on later
+ * (live) keeps its records. UI task. */
 void core_ext_unguard(int boot, int slot)
 {
     if (!ready || core_store_guarded())
@@ -1129,8 +1132,13 @@ static unsigned char *record(unsigned scope, unsigned char *item, int index, int
 #define LOG_N 4096
 static unsigned log_field[LOG_N], log_value[LOG_N];
 static void *log_item[LOG_N];
+#define LOG_GONE ((void *)1)             /* an entry dropped while held; no item's address */
 static unsigned char log_index[LOG_N];
 static unsigned short log_elem[LOG_N];   /* an array's element; 0 for a field */
+/* the last load ended under the guard: its log and store.c's stage wait for
+ * the guard's lift (ext_start replays them). The next load and CREATE NEW
+ * drop them, and an item loaded alone drops its own. */
+static volatile unsigned char held;
 
 #define PAGE_BITS (8 * EXT_PAY)          /* an array's elements run inside a payload, each from its first bit */
 
@@ -1184,6 +1192,7 @@ void core_ext_load_begin(void)
         return;
     sr = irq_mask();
     log_n = 0;
+    held = 0;
     loading = 1;
     follow();
     irq_restore(sr);
@@ -1194,15 +1203,44 @@ static void log_replay(int keep)
 {
     unsigned i;
     unsigned short sr;
-    loading = 0;                         /* the load job is done: nothing logs now */
+    loading = held = 0;                  /* the load job is done: nothing logs now */
     follow();
     core_store_stage_replay(keep);       /* the conversions first, so a handler's write wins */
     for (i = 0; keep && i < log_n; i++) {
+        if (log_item[i] == LOG_GONE)     /* its item was loaded again (core_ext_forget) */
+            continue;
         sr = irq_mask();
         put_field(log_field[i], log_item[i], log_index[i], log_elem[i], log_value[i]);
         irq_restore(sr);
     }
     log_n = 0;
+}
+
+/* core_ext_finish under the guard, under the lock: the log and the stage
+ * stay for the lift */
+static void log_hold(void)
+{
+    loading = 0;
+    held = 1;
+    follow();
+}
+
+/* store.c, as a sound, kit or pattern is loaded or cleared outside a
+ * project load: what a guarded load held for it is the old item's. 0, as
+ * CREATE NEW begins: all of it */
+void core_ext_forget(void *item)
+{
+    unsigned i;
+    if (!held)
+        return;
+    if (!item) {
+        log_replay(0);
+        return;
+    }
+    core_store_stage_forget(item);
+    for (i = 0; i < log_n; i++)
+        if (log_item[i] == item)
+            log_item[i] = LOG_GONE;
 }
 
 /* the log's entry for a field of an item, or -1 (interrupts masked). Only

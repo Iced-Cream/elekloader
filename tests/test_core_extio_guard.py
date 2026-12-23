@@ -3,7 +3,7 @@
 core_ext_unguard, store.c's core_store_guard; core-ar2 0.36, core-a4mk2 0.17), built for the computer with
 tests/core_extio_guard_host.c: a guarded load keeps no extension, and lifting the guard starts it as the load would
 have unguarded, so extension fields take writes again; a live extension keeps its records; a lift with the slot's
-stamp loads its saved records. On core-ar2 (0.38), also: fields an ev_store_adopt handler set during the guarded load
+stamp loads its saved records. Fields an ev_store_adopt handler set during the guarded load
 are in the records after the lift, unless another load, CREATE NEW or a load of that item alone came first.
 
     python tests/test_core_extio_guard.py

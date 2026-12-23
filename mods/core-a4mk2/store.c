@@ -449,6 +449,8 @@ int st_pat_save(unsigned char *dst, unsigned char *live)
     return r;
 }
 
+void core_ext_forget(void *item);        /* extio.c */
+
 int st_pat_load(unsigned char *live, unsigned char *src)
 {
     unsigned char *img = pattern_image(src);
@@ -457,6 +459,7 @@ int st_pat_load(unsigned char *live, unsigned char *src)
     unsigned t, j, T = SPLIT_T, P = SPLIT_P;
     if (!live)
         return r;
+    core_ext_forget(live);
     for (t = 0; t < TRACKS_A_PATTERN; t++)
         for (j = 0; j < HOME_BYTES; j++)
             live[LIVE_TRACK * t + TRACK_HOME + j] =
@@ -826,6 +829,7 @@ int st_sound_load(unsigned char *live, unsigned char *src)
     if (live && src) {
         unsigned id = 0;
         int ok;
+        core_ext_forget(live);
         for (j = 0; j < 4; j++)
             id = id << 8 | src[sound_id_at[j]];
         ok = st_image && known_id(id) && src[SOUND_GEN] == gen(SC_SOUND);
@@ -878,6 +882,7 @@ int st_kit_load(unsigned char *live, unsigned char *src)
     if (live && src) {
         int ok = st_image && known_id(rd32(src + KIT_SPARE + KIT_BYTES)) &&
                  src[KIT_SPARE + KIT_BYTES + 4] == gen(SC_KIT);
+        core_ext_forget(live);
         for (j = 0; j < KIT_BYTES; j++)
             live[KIT_HOME + j] = ok ? src[KIT_SPARE + j] : 0;
         core_dst_keep_kit(live, src);    /* gap 7: stock's load wrote 0 over a mod target */
@@ -934,9 +939,11 @@ int st_glob_load(unsigned char *live, unsigned char *src)
 int st_pat_init(unsigned char *pattern, int a)
 {
     int r = st_pat_init_body(pattern, a), j;   /* its track inits go through st_track_init */
-    if (pattern)
+    if (pattern) {
+        core_ext_forget(pattern);
         for (j = 0; j < HOME_BYTES; j++)
             pattern[PATTERN_HOME + j] = 0;
+    }
     return r;
 }
 
@@ -952,25 +959,31 @@ int st_track_init(unsigned char *track, int a)
 int st_sound_init(unsigned char *sound)
 {
     int r = st_sound_init_body(sound), j;
-    if (sound)
+    if (sound) {
+        core_ext_forget(sound);
         for (j = 0; j < SOUND_BYTES; j++)
             sound[sound_at(j)] = 0;
+    }
     return r;
 }
 
 int st_kit_init(unsigned char *kit)
 {
     int r = st_kit_init_body(kit), j;         /* its 4 sounds go through st_sound_init */
-    if (kit)
+    if (kit) {
+        core_ext_forget(kit);
         for (j = 0; j < KIT_BYTES; j++)
             kit[KIT_HOME + j] = 0;
+    }
     return r;
 }
 
 /* CREATE NEW and the project reset: a fresh store, and no global data */
 int st_proj_init(void *project)
 {
-    int r = st_proj_init_body(project), g, j;
+    int r, g, j;
+    core_ext_forget(0);
+    r = st_proj_init_body(project);
     proj_slot = -1;                            /* (0.12) a new project has no slot until its save */
     loaded_id = 0;
     guard = 0;
@@ -1407,6 +1420,8 @@ void core_store_stage_replay(int keep)
     unsigned i;
     unsigned short sr;
     for (i = 0; keep && i < stage_n; i++) {
+        if (!stage_e[i].len)             /* dropped (core_store_stage_forget) */
+            continue;
         staged_src = stage_b + stage_e[i].off;
         staged_len = stage_e[i].len;
         moved_from(stage_e[i].scope, stage_e[i].gen, 0, 0, 0, 0, 0, stage_e[i].item, stage_e[i].index, MV_EXT);
@@ -1416,6 +1431,16 @@ void core_store_stage_replay(int keep)
     }
     staged_src = 0;
     stage_reset();
+}
+
+/* extio.c's core_ext_forget: the stage a guarded load left holds nothing for
+ * item any more */
+void core_store_stage_forget(void *item)
+{
+    unsigned i;
+    for (i = 0; i < stage_n; i++)
+        if (stage_e[i].item == item)
+            stage_e[i].len = 0;
 }
 
 /* 0.6: a field's init (core-ar2 0.10's). Its descriptor carries the field's
