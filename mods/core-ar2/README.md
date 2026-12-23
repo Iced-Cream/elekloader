@@ -418,8 +418,8 @@ Their UI records (0x401a7622) are the tests': `CORE_MACHINE_LOOKS` and
 ## Stock engines, trig sounds, core_param_set (0.15)
 
 machines.c (stock engines and knob defaults) and sound.c, sound.s (the
-sound a trig plays, `core_param_set`) carry the 1.74 addresses; machines.h
-the calls.
+sound a trig plays, `core_param_set`, and from 0.38 `core_param_word`, the
+value as last set) carry the 1.74 addresses; machines.h the calls.
 
 ## The OS upgrade's restart (0.7)
 
