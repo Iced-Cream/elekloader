@@ -4340,7 +4340,7 @@ static void finish(void)
                                (void **)&L.syms, (void **)&L.sym_next, (void **)&L.sym_head, (void **)&L.locals,
                                (void **)&L.ctr, (void **)&L.ent, (void **)&L.edata, (void **)&L.erel,
                                (void **)&L.items, (void **)&L.mdata, (void **)&L.fld, (void **)&L.fdesc,
-                               (void **)&L.want, (void **)&L.want_fld,
+                               (void **)&L.want, (void **)&L.want_fld, (void **)&L.site, (void **)&L.sdata,
 #ifdef DL_COLLECTIONS
                                (void **)&L.coll,
 #endif
