@@ -23,7 +23,8 @@ HDR = bytes((0xF0, 0x7D, 0x54, 0x4C))
 C_INFO, C_ENTRY, C_BEGIN, C_DATA, C_END, C_SET, C_DELETE, C_RESTART, C_ABORT, C_FORMAT, C_READ = range(1, 12)
 CHUNK = 512                                   # a DATA's bytes
 READ_PROTOCOL = 2                             # INFO's protocol from which READ is there
-S_BUSY, S_NOT_FOUND, S_NO_FIT, S_IN_USE = 1, 10, 12, 13
+S_BUSY, S_NOT_FOUND, S_NO_UPLOAD, S_NO_FIT, S_IN_USE = 1, 10, 11, 12, 13
+UPLOAD_KEPT = 10.0                            # an upload with no DATA for this long is dropped by the loader
 STATUS = {1: 'busy', 2: 'a message it could not read', 3: 'no store yet', 4: 'a file of that name is there',
           5: 'the unit lists 256 mods at most', 6: 'no room for it', 7: 'out of order',
           8: 'the CRC read back does not match', 9: 'the store write failed', 10: 'not on the unit',
@@ -71,8 +72,10 @@ class Unit:
 
     def __init__(self, port, timeout=5.0):
         self.port, self.timeout, self.seq = port, timeout, 0
+        self.was_busy = False                 # the last call() was answered BUSY at least once
 
     def call(self, cmd, body=b''):
+        self.was_busy = False
         for _ in range(100):                  # BUSY: the last request is still being carried out
             self.seq = (self.seq + 1) & 0x7F
             self.port.send(request(cmd, self.seq, body))
@@ -87,6 +90,7 @@ class Unit:
                     break
             if r[2] != S_BUSY:
                 break
+            self.was_busy = True
             time.sleep(0.05)
         if r[2]:
             raise UnitRefused('the unit refused TELOS command 0x%02x: %s' % (cmd, STATUS.get(r[2], r[2])),
@@ -131,7 +135,7 @@ class Unit:
         try:
             for off in range(0, len(data), CHUNK):
                 self.call(C_DATA, struct.pack('>I', off) + data[off:off + CHUNK])
-            self.call(C_END)
+            self._end(name)
         except UnitRefused as x:
             if x.status != S_NO_FIT:          # only END answers it: saved, its SET on refused
                 self._abort()
@@ -139,6 +143,27 @@ class Unit:
         except ModError:
             self._abort()
             raise
+
+    def _end(self, name):
+        """END. The loader saves the file and then runs SET on (asked for, or the file is in /mods/active);
+        when the MODS page is busy then, it answers BUSY with the file saved, and an older loader answers
+        the next END NO_UPLOAD: SET is asked for by itself."""
+        t = time.monotonic()
+        try:
+            self.call(C_END)
+        except UnitRefused as x:
+            if x.status == S_BUSY:            # to the last: before the save or after it, END doesn't say
+                raise UnitRefused('the unit stayed busy: %s may be saved but not switched on; send it again'
+                                  % name, x.status, x.body)
+            if x.status != S_NO_UPLOAD or not self.was_busy or time.monotonic() - t >= UPLOAD_KEPT:
+                raise                         # no upload, or one dropped as idle
+            try:
+                self.set(name, True)
+            except UnitRefused as y:
+                if y.status == S_BUSY:
+                    raise UnitRefused('%s is saved, but the unit was too busy to switch it on: try again there'
+                                      % name, y.status, y.body)
+                raise
 
     def _abort(self):
         try:

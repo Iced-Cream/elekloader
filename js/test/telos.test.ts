@@ -179,3 +179,34 @@ test('READ (protocol 2): readFile goes by the length of each reply (384 from the
   assert.deepEqual(await u.readFile('big.elemod'), data)
   assert.deepEqual(asked, [0, 384, 768, 1152])
 })
+
+test('END answered BUSY with the file saved: SET is asked for, not a failure (telos_unit.Unit._end)', async () => {
+  const session = async (device: string, first: number, setBusy = 0, next = telos.S_NO_UPLOAD) => {
+    const asked: number[] = []
+    let ends = 0, reply: Uint8Array | null = null
+    const port = {
+      send(raw: Uint8Array) {
+        const cmd = raw[4]
+        let status = 0
+        if (cmd === telos.C_END) status = ends++ ? next : first
+        if (cmd === telos.C_SET && setBusy) { setBusy--; status = telos.S_BUSY }
+        asked.push(cmd)
+        reply = telos.request(cmd | 0x40, raw[5], Uint8Array.of(status))
+      },
+      async receive() { const r = reply; reply = null; return r },
+    }
+    const u = new telos.Unit(port as unknown as telos.Port, device)
+    u.busyWaitMs = 0
+    let error = ''
+    try { await u.add(entry('a.elemod', 10)) } catch (e) { error = (e as Error).message }
+    return { asked, error }
+  }
+  const { C_BEGIN, C_DATA, C_END, C_SET, C_ABORT, S_BUSY, S_NO_UPLOAD } = telos
+  assert.deepEqual(await session('analog-rytm-mk2', S_BUSY), { asked: [C_BEGIN, C_DATA, C_END, C_END, C_SET], error: '' })
+  const none = await session('analog-rytm-mk2', S_NO_UPLOAD)       // never BUSY: there was no upload
+  assert.deepEqual(none.asked, [C_BEGIN, C_DATA, C_END, C_ABORT])
+  assert.match(none.error, /no upload in progress/)
+  assert.match((await session('digitone-mk1', S_BUSY)).error, /no upload in progress/)   // not a Drive Loader
+  assert.match((await session('analog-rytm-mk2', S_BUSY, 1000)).error, /^a.elemod is saved, but/)
+  assert.match((await session('analog-rytm-mk2', S_BUSY, 0, S_BUSY)).error, /a.elemod may be saved but not switched on; send it again/)
+})

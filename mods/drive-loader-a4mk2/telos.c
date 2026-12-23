@@ -1059,6 +1059,8 @@ static void carry_out(void)
 /* an END the UI task finishes: SET on follows when the upload asked for it or the file is in
  * /mods/active (its line takes the new CRC) */
 static u8 end_set, end_on;
+static volatile u8 end_again;            /* that SET met a busy page, so END answered S_BUSY with the file saved:
+                                          * the next END, if no other request comes first, is for the SET alone */
 static char end_rel[DL_NAME_MAX + 1];
 
 void dl_telos_tick(void)
@@ -1106,6 +1108,7 @@ void dl_telos_tick(void)
         }
         pend.state = P_RUNNING;
         r = set_start(k, 1);
+        end_again = r == S_BUSY;
         if (r > 0)
             answer((u8)r, 0, 0);
         return;
@@ -1173,7 +1176,7 @@ static int end_upload(void)
     dl_lock();
     if (!up.active) {
         dl_unlock();
-        return S_NO_UPLOAD;
+        return end_again ? -1 : S_NO_UPLOAD;   /* saved by the END before: its SET is still to do */
     }
     if (up.next != up.size) {
         dl_unlock();
@@ -1232,6 +1235,8 @@ static int telos_in(const unsigned char *msg, int len, unsigned port)
         reply(cmd, seq, S_BAD, 0, 0, port);
         return 1;
     }
+    if (cmd != C_END)
+        end_again = 0;
     switch (cmd) {
     case C_DATA: {
         u32 off, k;

@@ -357,6 +357,24 @@ class TelosTest(unittest.TestCase):
         out = self.replies(*self.TREE, 'pagebusy 1', req(SET, 1, b'\x01' + name('c.elemod')), 'tick 60')
         self.assertEqual(out[0][2], BUSY)
 
+    def test_an_end_whose_set_meets_a_busy_page_is_asked_again(self):
+        """the file is saved by the first END, so the next ones are for its SET, not S_NO_UPLOAD"""
+        lines = [*self.TREE, 'pagebusy 1', *self.upload('new.elemod', b'NEW', on=1)]
+        n = len(self.replies(*lines))
+        self.assertEqual(self.replies(*lines)[-1][:3], (END, 110, BUSY))
+        out = self.run_(*lines, req(END, 1), 'tick 60', 'pagebusy 0', req(END, 2), 'tick 60', req(END, 3), 'tick 60',
+                        'cat active')
+        self.assertEqual([parse(o)[1:3] for o in out if o.startswith('OUT')][n:], [(1, BUSY), (2, OK), (3, NO_UPLOAD)])
+        self.assertEqual(out[-1], 'CAT # chosen over TELOS|.lib/a.elemod %08x|.lib/new.elemod %08x|'
+                         % (zlib.crc32(b'AAAA'), zlib.crc32(b'NEW')))
+        # a file already in /mods/active: its line takes the new CRC
+        out = self.run_(*self.TREE, 'pagebusy 1', *self.upload('a.elemod', b'NEW'), 'pagebusy 0', req(END, 1),
+                        'tick 60', 'cat active')
+        self.assertEqual(out[-1], 'CAT # chosen over TELOS|.lib/a.elemod %08x|' % zlib.crc32(b'NEW'))
+        # another request in between: that END is over
+        out = self.replies(*lines, 'pagebusy 0', req(INFO, 1), 'tick 30', req(END, 2), 'tick 60')
+        self.assertEqual(out[-1][:3], (END, 2, NO_UPLOAD))
+
     def test_end_with_on_sets_it_and_answers_for_both(self):
         out = self.run_(*self.TREE, *self.upload('new.elemod', b'NEW', on=1), 'cat active')
         self.assertIn('CHECK 2 .lib/a.elemod .lib/new.elemod', out)
