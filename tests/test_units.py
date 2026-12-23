@@ -3142,6 +3142,27 @@ def test_core_ar2_0_38_borrowed_knobs():
     assert '#define CORE_MACHINE_BORROW 0x0010' in h
 
 
+def test_core_ar2_0_38_stock_knob_without_its_list():
+    """core-ar2 0.38: every place stock reads a knob's list flag goes through core_knob_flags_now, which leaves a
+    stock knob's list out while a core_knob_no_lists function says so. flags.c is built for the computer and run
+    by tests/test_core_ar2_flags.py."""
+    asm = open(os.path.join(HERE, '..', 'mods', 'core-ar2', 'flags.s')).read()
+    for site in ('turn', 'delta', 'push', 'list'):
+        body = asm[asm.index('\ncore_flags_%s_site:' % site):]
+        body = body[:body.index('jmp ')]
+        assert 'bsr.w   flags_now' in body, site
+    import json
+    import shutil
+    mod = json.load(open(os.path.join(HERE, '..', 'mods', 'core-ar2', 'mod.json')))
+    assert mod['collections']['core_knob_no_lists'] == 4
+    if not shutil.which('cc') or not os.path.exists(os.path.join(HERE, 'core_ar2_flags_host.c')):
+        print('  skipped: no cc, or not the repository\'s folders')
+        return
+    sys.path.insert(0, HERE)
+    import test_core_ar2_flags
+    assert test_core_ar2_flags.main() == 0
+
+
 def test_core_ar2_0_38_machine_texts_and_faces():
     """core-ar2 0.38: an entry with CORE_MACHINE_FNS answers its knobs' value texts and faces by knob, after the
     mods' core_params and core_knob_faces entries, at param_value_text's last word (core_lock_text), in a number

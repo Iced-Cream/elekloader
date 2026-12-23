@@ -2972,9 +2972,24 @@ const struct core_knob_flag my_flags = {CORE_KNOB(0), CORE_KNOB(1), CORE_KNOB_LI
 - `core_knob_list_id`: the knob the last list was created for. Own ids all
   have container index -1, so with two list knobs this says whose it is.
 
-Stock ids never change. The linker refuses an entry below 555 and two
+An entry never changes a stock id. The linker refuses one below 555 and two
 mods' entries that share an id. A mod that gated the flag reads itself
 (lfo-rnd 1.4) clashes with core 0.17 at those sites.
+
+The other way round (0.38): a machine that shows a value of its own on a
+stock record whose knob opens a list (SMP's, 41, under a `core_knob_faces`
+face) gives a function to `core_knob_no_lists`. While it answers 1 for a
+stock id, that knob opens no list and turns, locks and records as a plain
+one:
+
+```json
+{"to": "core_knob_no_lists", "order": 50, "data": "00000000",
+ "relocs": [[0, "abs32", "sym:my_no_list", 0]]}
+```
+
+```c
+int my_no_list(int32_t id) { return id == 41 && mine(core_sound()); }
+```
 
 ### Knob looks (core-ar2 0.13, Analog Rytm MKII)
 

@@ -209,6 +209,18 @@ struct core_knob_flag {
     uint32_t flags;         /* added to the record's +0x24 flags: CORE_KNOB_LIST */
 };
 
+/* core-ar2 0.38: a stock list knob without its list. A mod that shows a value
+ * of its own on a stock record whose knob opens a list (SMP's, record 41,
+ * under a core_knob_faces face) turns it as a plain knob while a
+ * core_knob_no_lists function answers 1 for its id: no list on a turn or a
+ * push, and a turn sets, locks and records the value as any knob's. 0 leaves
+ * it. Stock ids only; asked for a list knob's id, in the UI task: answer for
+ * the current track's sound, from RAM.
+ *
+ *     {"to": "core_knob_no_lists", "order": 50, "data": "00000000",
+ *      "relocs": [[0, "abs32", "sym:my_no_list", 0]]} */
+typedef int (*core_knob_no_list_t)(int32_t id);
+
 /* the id of the knob the picker last created a list for (any knob's). The
  * list keeps no id, and every own id has container index -1, so a mod with
  * two list knobs reads which one the open list is for here. */

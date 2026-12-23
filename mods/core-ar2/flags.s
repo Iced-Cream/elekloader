@@ -26,14 +26,16 @@
         .globl  core_flags_hook, core_flags_turn_site, core_flags_delta_site
         .globl  core_flags_push_site, core_flags_list_site, core_knob_list_id
 
-| the id's entry flags into %d0 (id at 4(%sp)); every other register kept
+| stock's flags (at 8(%sp)) of the id (at 4(%sp)) as core_knob_flags_now has
+| them, into %d0; every other register kept
         .align  2
-flags_of:
+flags_now:
         lea     -12(%sp),%sp
         movem.l %d1/%a0-%a1,(%sp)
         move.l  16(%sp),-(%sp)            | id
-        jsr     core_knob_flags_of
-        addq.l  #4,%sp
+        move.l  24(%sp),-(%sp)            | stock's flags
+        jsr     core_knob_flags_now
+        addq.l  #8,%sp
         movem.l (%sp),%d1/%a0-%a1
         lea     12(%sp),%sp
         rts
@@ -51,9 +53,8 @@ core_flags_hook:
 core_flags_turn_site:
         move.l  0x24(%a3,%d0.l),-(%sp)    | stock's flags
         move.l  %d2,-(%sp)                | id
-        bsr.w   flags_of
-        addq.l  #4,%sp
-        or.l    (%sp)+,%d0
+        bsr.w   flags_now
+        addq.l  #8,%sp
         andi.l  #0x10000,%d0
         jmp     0x40039fc8
 
@@ -61,9 +62,8 @@ core_flags_turn_site:
 core_flags_delta_site:
         move.l  0x24(%a3,%d0.l),-(%sp)
         move.l  %d2,-(%sp)
-        bsr.w   flags_of
-        addq.l  #4,%sp
-        or.l    (%sp)+,%d0
+        bsr.w   flags_now
+        addq.l  #8,%sp
         andi.l  #0x10000,%d0
         jmp     0x4003a22e
 
@@ -71,20 +71,21 @@ core_flags_delta_site:
 core_flags_push_site:
         move.l  0x24(%a0,%d0.l),-(%sp)
         move.l  %d4,-(%sp)
-        bsr.w   flags_of
-        addq.l  #4,%sp
-        or.l    (%sp)+,%d0
+        bsr.w   flags_now
+        addq.l  #8,%sp
         andi.l  #0x10000,%d0
         jmp     0x4003a89a
 
         .align  2
 core_flags_list_site:
         move.l  %d0,core_knob_list_id     | the knob this list is created for
-        move.l  0x24(%a0,%d1.l),%d7
-        move.l  %d0,-(%sp)                | id: stock's argument, and ours
-        bsr.w   flags_of
-        or.l    %d0,%d7
+        move.l  0x24(%a0,%d1.l),-(%sp)
+        move.l  %d0,-(%sp)
+        bsr.w   flags_now
+        move.l  %d0,%d7
         move.l  (%sp),%d0
+        addq.l  #8,%sp
+        move.l  %d0,-(%sp)                | id: stock's argument
         jsr     0x40006ea8
         jmp     0x40039da0
 

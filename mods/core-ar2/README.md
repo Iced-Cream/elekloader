@@ -1237,7 +1237,8 @@ lookups 0x400a9000 and 0x400a9022 (`lock.c`, with the page's sound), and
 
 ## Knob flags (0.17)
 
-`flags.c`, `flags.s` (their top comments); docs/ADAPTING.md.
+`flags.c`, `flags.s` (their top comments; `core_knob_no_lists` from 0.38, no
+new site); docs/ADAPTING.md.
 
 ## Note ends, track mutes and DIN MIDI out (0.15)
 
