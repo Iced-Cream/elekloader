@@ -492,8 +492,6 @@ static const char *move(unsigned n);
 /* +0x4c: after an upload (the header) or a Clear (0). An upload goes to
  * <name>.tmp, then over <name>, or over <name>.new when <name> is in use
  * (held). It can't refuse: a failure is noted for .status. */
-int dl_commit_file(const char *rel, const unsigned char *src, unsigned n, int *pending);
-
 void dl_change(void **f, const unsigned char *h)
 {
     struct clo *c = *f;
@@ -583,80 +581,10 @@ void dl_change(void **f, const unsigned char *h)
     dl_unlock();
 }
 
-/* An upload's commit (the route's, and TELOS's END, telos.c): n bytes from src to <rel>.tmp, then
- * over <rel>, or over <rel>.new when <rel> is in use (held: *pending 1), noted for .status. The
- * caller holds dl_lock. -> 0, or the failure (1 open, 2 write, 3 size, 4 rename) */
-static int commit_to(const char *rel, const unsigned char *src, unsigned n, int *pending);
-
-int dl_commit_file(const char *rel, const unsigned char *src, unsigned n, int *pending)
+/* TELOS's upload noted for .status's `last:` line (telos.c's END). The caller holds dl_lock. */
+void dl_note_file(const char *what, const char *rel)
 {
-    char entry[DL_NAME_MAX + 1];
-    const char *b = rel;
-    unsigned i;
-    int r, p, pend = 0;
-    if (same(rel, "active")) {             /* a client's active may name folder paths: their entries */
-        r = commit_to(rel, src, n, pending);
-        if (!r && dl_lib_fix_active())
-            note("saved, not fixed (library):", rel);
-        return r;
-    }
-    if (dl_lib_in(rel) || !ends(rel, ".elemod"))
-        return commit_to(rel, src, n, pending);
-    /* a mod into a folder: its body to the library entry (the one rel points to, else the entry of
-     * its file name, which a same-name upload anywhere replaces), then rel points to it */
-    p = dl_lib_entry(rel, -1, entry);
-    if (!p) {
-        for (i = 0; rel[i]; i++)
-            if (rel[i] == '/')
-                b = rel + i + 1;
-        copy(entry, DL_LIB "/", sizeof DL_LIB);
-        copy(entry + sizeof DL_LIB, b, len(b) + 1);
-    }
-    r = commit_to(entry, src, n, &pend);
-    if (!r && !p && dl_lib_put(rel, entry)) {
-        note("saved, no link:", rel);
-        r = 4;
-    } else if (!r)
-        note(pend ? "pending restart:" : "saved", rel);   /* the clients read the name they sent */
-    if (pending)
-        *pending = pend;
-    return r;
-}
-
-static int commit_to(const char *rel, const unsigned char *src, unsigned n, int *pending)
-{
-    char path[DL_PATH_MAX], tmp[DL_PATH_MAX], nw[DL_PATH_MAX];
-    dl_file fl;
-    int r, pend;
-    path_of(path, rel, "");
-    path_of(tmp, rel, ".tmp");
-    r = dl_fs_open(&fl, tmp, 1) ? 1 : 0;      /* 1 open, 2 write, 3 size, 4 rename */
-    if (!r && dl_fs_write(&fl, src, n))
-        r = 2;
-    dl_fs_close(&fl);
-    if (!r && dl_fs_file_size(tmp) != (int)n)
-        r = 3;
-    path_of(nw, rel, NEW_SUFFIX);
-    pend = held(rel, 0);                   /* in use: the next boot renames <name>.new over it */
-    if (!r) {
-        dl_fs_delete(pend ? nw : path);
-        if (dl_fs_rename(tmp, pend ? nw : path))
-            r = 4;
-        else if (!pend)
-            dl_fs_delete(nw);              /* an update left from before is not the file now */
-    }
-    if (r && r != 4)
-        dl_fs_delete(tmp);
-    if (r) {
-        static const char *const what[] = {"", "open failed:", "write failed:", "size differs:", "rename failed:"};
-        note(what[r], rel);
-    } else {
-        note(pend ? "pending restart:" : "saved", rel);
-    }
-    dl_fs_gen++;
-    if (pending)
-        *pending = pend;
-    return r;
+    note(what, rel);
 }
 
 /* ---- .status ---- */

@@ -1,12 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* drive-loader-ar2 0.13's TELOS SysEx (telos.c), built for the computer over a made-up ekFS
- * (paths below DL_DIR, folders made by the files in them or by `dir`), with the MODS page's
- * check stubbed: a file whose text holds "REFUSE" is refused (code 17, arg 5, detail "x"), the
- * rest load. tests/test_drive_telos.py builds it with the host's cc and drives it.
+/* drive-loader-ar2's TELOS SysEx (telos.c), built for the computer over the loader's own store
+ * (store.c) on a card in RAM, with the MODS page's check stubbed: a file whose text holds
+ * "REFUSE" is refused (code 17, arg 5, detail "x"), the rest load. tests/test_drive_telos.py
+ * builds it with the host's cc and drives it.
  * stdin, one request a line:
- *   file REL TEXT     DL_DIR "/" REL holds TEXT ("|" a newline)
- *   dir REL           an empty folder
- *   strictdirs        from here a file is written only into a folder that is there (the raw store)
+ *   file REL TEXT     DL_DIR "/" REL holds TEXT ("|" a newline), its folders made
+ *   dir REL           an empty folder (and its parents)
  *   boot REL STATE CODE   the boot's record of REL (DL_ST_*, DL_R_*)
  *   held REL          REL's mod runs with its payload kept: in use
  *   pagebusy 0|1      the MODS page saves a build (dl_page_busy)
@@ -17,19 +16,24 @@
  *   tree              -> "TREE rel=size ..." (sorted; folders as "rel/")
  *   cat REL           -> "CAT text" ("|" a newline) or "CAT none"
  *   busy              -> "BUSY telos staging"
- * Out: "OUT HEX" (USB) or "DIN HEX" for each reply sent, "CHECK n name ..." for each check
- * started and its lines, "RESTART" (then the program ends) at core_restart. */
+ *   writefail N       the next N sector writes fail
+ *   reading 0|1       the MODS page reads a file (it holds the stage)
+ *   room              -> "ROOM largest total" (the store's free bytes)
+ * Out: "OUT HEX" (USB) or "DIN HEX" for each reply sent, "NOTE what rel" for each upload noted for
+ * .status, "CHECK n name ..." for each check started and its lines,
+ * "RESTART" (then the program ends) at core_restart. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "../mods/drive-loader-ar2/dl.h"
-#include "../mods/drive-loader-ar2/fs.h"
-#include "../mods/drive-loader-ar2/skip.h"
+#include "dl.h"
+#include "fs.h"
+#include "skip.h"
 
 s32 dl_telos_sysex(const unsigned char *msg, s32 len, s32 iface);
 void dl_telos_tick(void);
 extern volatile u8 dl_telos_busy;
+extern volatile int dl_staging_owner;
 
 void dl_memcpy(void *d, const void *s, u32 n) { memmove(d, s, n); }
 void dl_memset(void *d, int c, u32 n) { memset(d, c, n); }
@@ -37,14 +41,6 @@ u32 dl_strlen(const char *s) { return (u32)strlen(s); }
 int dl_strcmp(const char *a, const char *b) { return strcmp(a, b); }
 void *dl_alloc(u32 n) { return calloc(1, n ? n : 1); }
 void dl_free(void *p) { free(p); }
-static int locked;
-void dl_lock(void)
-{
-    if (locked)
-        printf("LOCK TWICE\n");
-    locked++;
-}
-void dl_unlock(void) { locked--; }
 u32 dl_crc32_add(u32 c, const u8 *p, u32 n)
 {
     u32 k;
@@ -55,242 +51,128 @@ u32 dl_crc32_add(u32 c, const u8 *p, u32 n)
 }
 u32 dl_crc32(const u8 *p, u32 n) { return ~dl_crc32_add(~0u, p, n); }
 
-/* ---- the made-up ekFS: paths below DL_DIR ---- */
-#define MAXF 1024
-static struct { char rel[DL_NAME_MAX + 8]; char *data; unsigned n; int dir; } fsn[MAXF];
-static int nfs;
-
-static int find(const char *rel)
+/* ---- the card ---- */
+#define SECTORS 0x80000u
+static unsigned char *card;
+static int writefail;
+int ds_host_read(unsigned sector, unsigned bytes, void *dest)
 {
-    int i;
-    for (i = 0; i < nfs; i++)
-        if (fsn[i].rel[0] && !strcmp(fsn[i].rel, rel))
-            return i;
-    return -1;
+    if (bytes != 512 || sector >= SECTORS)
+        return -1;                        /* the store calls the driver one sector at a time */
+    memcpy(dest, card + (size_t)sector * 512, 512);
+    return 0;
 }
-
-static const char *rel_of(const char *path)
+int ds_host_write(unsigned sector, unsigned bytes, const void *src)
 {
-    size_t k = strlen(DL_DIR);
-    if (!strncmp(path, DL_DIR, k) && path[k] == '/')
-        return path + k + 1;
-    if (!strcmp(path, DL_DIR))
-        return "";
+    if (bytes != 512 || sector >= SECTORS)
+        return -10;
+    if (writefail > 0) {
+        writefail--;
+        return -2;
+    }
+    memcpy(card + (size_t)sector * 512, src, 512);
     return 0;
 }
 
-static int add(const char *rel, int dir)
+static void path_of(char *out, size_t n, const char *rel)
 {
-    int i = find(rel);
-    char parent[DL_NAME_MAX + 8], *s;
-    if (i >= 0)
-        return i;
-    strcpy(parent, rel);
-    if ((s = strrchr(parent, '/')) != 0) {      /* its folders too */
-        *s = 0;
-        add(parent, 1);
-    }
-    for (i = 0; i < nfs && fsn[i].rel[0]; i++)
-        ;
-    if (i == nfs)
-        nfs++;
-    memset(&fsn[i], 0, sizeof fsn[i]);
-    strcpy(fsn[i].rel, rel);
-    fsn[i].dir = dir;
-    return i;
+    snprintf(out, n, "%s/%s", DL_DIR, rel);
+}
+
+static void mkdirs(const char *rel, int self)
+{
+    char p[DL_PATH_MAX];
+    size_t k, n = strlen(DL_DIR) + 1;
+    path_of(p, sizeof p, rel);
+    for (k = n; p[k]; k++)
+        if (p[k] == '/') {
+            p[k] = 0;
+            dl_fs_mkdir(p);
+            p[k] = '/';
+        }
+    if (self)
+        dl_fs_mkdir(p);
 }
 
 static void put(const char *rel, const char *data, unsigned n)
 {
-    int i = add(rel, 0);
-    free(fsn[i].data);
-    fsn[i].data = malloc(n + 1);
-    memcpy(fsn[i].data, data, n);
-    fsn[i].n = n;
+    char p[DL_PATH_MAX];
+    dl_file f;
+    mkdirs(rel, 0);
+    path_of(p, sizeof p, rel);
+    if (dl_fs_open(&f, p, 1) || dl_fs_write(&f, data, n))
+        printf("PUT FAILED %s\n", rel);
+    dl_fs_close(&f);
 }
 
-int dl_fs_file_size(const char *p)
+/* a file below DL_DIR, whole, from the heap (n its length) or 0 */
+static char *get(const char *rel, int *n)
 {
-    const char *r = rel_of(p);
-    int i = r ? find(r) : -1;
-    return i < 0 || fsn[i].dir ? -1 : (int)fsn[i].n;
-}
-int dl_fs_delete(const char *p)
-{
-    const char *r = rel_of(p);
-    int i = r ? find(r) : -1;
-    if (i < 0 || fsn[i].dir)
-        return -1;
-    free(fsn[i].data);
-    fsn[i].rel[0] = 0;
-    return 0;
-}
-int dl_fs_rmdir(const char *p)
-{
-    const char *r = rel_of(p);
-    int i = r ? find(r) : -1, k;
-    size_t n;
-    if (i < 0 || !fsn[i].dir)
-        return -1;
-    n = strlen(r);
-    for (k = 0; k < nfs; k++)
-        if (fsn[k].rel[0] && !strncmp(fsn[k].rel, r, n) && fsn[k].rel[n] == '/')
-            return -1;
-    fsn[i].rel[0] = 0;
-    return 0;
-}
-int dl_fs_rename(const char *a, const char *b)
-{
-    const char *ra = rel_of(a), *rb = rel_of(b);
-    int i = ra ? find(ra) : -1;
-    if (i < 0 || !rb || find(rb) >= 0)
-        return -1;
-    strcpy(fsn[i].rel, rb);
-    return 0;
-}
-/* "strictdirs": as the raw store (0.21), a file is written only into a folder that is there */
-static int strict_dirs;
-static int parent_missing(const char *rel)
-{
-    char parent[DL_NAME_MAX + 8], *s;
-    int i;
-    if (!strict_dirs)
+    char p[DL_PATH_MAX], *b;
+    dl_file f;
+    int s;
+    path_of(p, sizeof p, rel);
+    if (dl_fs_open(&f, p, 0) || (s = dl_fs_size(&f)) < 0) {
+        dl_fs_close(&f);
         return 0;
-    strcpy(parent, rel);
-    if ((s = strrchr(parent, '/')) == 0)
-        return 0;
-    *s = 0;
-    i = find(parent);
-    return i < 0 || !fsn[i].dir;
-}
-struct hf { int i; unsigned at; };
-int dl_fs_open(dl_file *f, const char *p, int write)
-{
-    struct hf *h = (struct hf *)(void *)f;
-    const char *r = rel_of(p);
-    h->i = r ? find(r) : -1;
-    h->at = 0;
-    if (write && r && parent_missing(r))
-        return h->i = -1;
-    if (write && r) {
-        put(r, "", 0);
-        h->i = find(r);
     }
-    return h->i < 0 ? -1 : 0;
-}
-int dl_fs_write(dl_file *f, const void *buf, unsigned n)
-{
-    struct hf *h = (struct hf *)(void *)f;
-    if (h->i < 0)
-        return -1;
-    fsn[h->i].data = realloc(fsn[h->i].data, fsn[h->i].n + n + 1);
-    memcpy(fsn[h->i].data + fsn[h->i].n, buf, n);
-    fsn[h->i].n += n;
-    return 0;
-}
-void dl_fs_close(dl_file *f) { (void)f; }
-int dl_fs_read(dl_file *f, void *buf, unsigned n)
-{
-    struct hf *h = (struct hf *)(void *)f;
-    unsigned k;
-    if (h->i < 0)
-        return -1;
-    k = fsn[h->i].n - h->at < n ? fsn[h->i].n - h->at : n;
-    memcpy(buf, fsn[h->i].data + h->at, k);
-    h->at += k;
-    return (int)k;
-}
-int dl_fs_size(dl_file *f)
-{
-    struct hf *h = (struct hf *)(void *)f;
-    return h->i < 0 ? -1 : (int)fsn[h->i].n;
-}
-void dl_fs_seek(dl_file *f, unsigned at)
-{
-    struct hf *h = (struct hf *)(void *)f;
-    h->at = h->i >= 0 && at > fsn[h->i].n ? fsn[h->i].n : at;
-}
-const char *dl_status_now(void) { return "drive-loader route\nhost status\n"; }   /* route.c's */
-int dl_fs_mkdir(const char *p)
-{
-    const char *r = rel_of(p);
-    if (!r || find(r) >= 0)
-        return -1;
-    add(r, 1);
-    return 0;
-}
-s32 dl_read_active(char **text)
-{
-    int i = find("active");
-    *text = 0;
-    if (i < 0 || !fsn[i].n)
-        return 0;
-    *text = calloc(1, fsn[i].n + 1);
-    memcpy(*text, fsn[i].data, fsn[i].n);
-    return (s32)fsn[i].n;
-}
-
-int dl_list_dir(const char *rel, struct dl_ent *out, int max)
-{
-    int i, k = 0;
-    size_t n = strlen(rel);
-    if (!locked)
-        printf("LIST UNLOCKED\n");
-    for (i = 0; i < nfs; i++) {
-        const char *r = fsn[i].rel, *rest;
-        if (!r[0])
-            continue;
-        if (n) {
-            if (strncmp(r, rel, n) || r[n] != '/')
-                continue;
-            rest = r + n + 1;
-        } else
-            rest = r;
-        if (strchr(rest, '/'))
-            continue;
-        if (out && k < max) {
-            strncpy(out[k].name, rest, DL_SEG_MAX);
-            out[k].name[DL_SEG_MAX] = 0;
-            out[k].dir = (unsigned char)fsn[i].dir;
-            out[k].size = fsn[i].dir ? 0 : (int)fsn[i].n;
-        }
-        k++;
-    }
-    return out && k > max ? max : k;
+    b = malloc((size_t)s + 1);
+    *n = dl_fs_read(&f, b, (unsigned)s);
+    dl_fs_close(&f);
+    return b;
 }
 
 s32 dl_read_file(const char *name, u8 *buf, u32 max)
 {
-    int i = find(name);
-    if (i < 0 || fsn[i].dir)
+    int n;
+    char *b = get(name, &n);
+    if (!b)
         return -1;
-    if (fsn[i].n > max)
+    if ((u32)n > max) {
+        free(b);
         return -2;
-    memcpy(buf, fsn[i].data, fsn[i].n);
-    return (s32)fsn[i].n;
+    }
+    memcpy(buf, b, (size_t)n);
+    free(b);
+    return n;
 }
 
-/* the page's reads: one call reads it whole */
+/* /mods/active for lib.c (boot.c's dl_read_active) */
+int dl_read_active(char **text)
+{
+    int n;
+    *text = get("active", &n);
+    return *text ? n : 0;
+}
+
+/* the page's reads: one call reads it whole into the stage */
+static char rd_name[DL_NAME_MAX + 1];
 int dl_read_open(struct dl_reader *rd, const char *name)
 {
-    char path[DL_PATH_MAX];
+    char p[DL_PATH_MAX];
     memset(rd, 0, sizeof *rd);
-    snprintf(path, sizeof path, "%s/%s", DL_DIR, name);
-    if (dl_fs_file_size(path) < 0)
+    path_of(p, sizeof p, name);
+    if (dl_fs_file_size(p) < 0)
         return -1;
-    ((struct hf *)(void *)&rd->f)->i = find(name);
+    strcpy(rd_name, name);
     rd->open = 1;
     return 0;
 }
 int dl_read_more(struct dl_reader *rd, u8 *buf, u32 max)
 {
-    int i = ((struct hf *)(void *)&rd->f)->i;
+    int n;
+    char *b = get(rd_name, &n);
     rd->open = 0;
-    rd->st.got = fsn[i].n;
-    rd->st.crc = dl_crc32_add(~0u, (u8 *)fsn[i].data, fsn[i].n);
-    if (fsn[i].n > max)
+    if (!b)
+        return -1;
+    rd->st.got = (u32)n;
+    rd->st.crc = dl_crc32_add(~0u, (u8 *)b, (u32)n);
+    if ((u32)n > max) {
+        free(b);
         return -2;
-    memcpy(buf, fsn[i].data, fsn[i].n);
+    }
+    memcpy(buf, b, (size_t)n);
+    free(b);
     return 1;
 }
 void dl_read_close(struct dl_reader *rd) { rd->open = 0; }
@@ -319,49 +201,30 @@ int dl_parse_active(const char *text, u32 len, struct dl_choice *out)
     return n;
 }
 
-/* the stage */
+/* the stage (route.c's), and its .status note */
 static unsigned char stage[4096];
 unsigned char *volatile dl_stage_at = stage;
 volatile unsigned dl_stage_len = sizeof stage;
-static int staging;
-int dl_staging_take_idle(unsigned now, unsigned stall)
-{
-    (void)now, (void)stall;
-    if (staging)
-        return 0;
-    staging = 1;
-    return 1;
-}
-void dl_staging_give(void) { staging = 0; }
+void dl_note_file(const char *what, const char *rel) { printf("NOTE %s %s\n", what, rel); }
 u8 dl_stage_top;
 int dl_area(u32 desc, u32 *lo, u32 *hi) { (void)desc; *lo = 0; *hi = 0; return -1; }
 const unsigned char core_desc[16] = {'E', 'L', 'K', 'D', 0, 0, 0, 1, 0, 0, 0, 16, 1, 2, 3, 4};   /* its size at +8 */
+const char *dl_status_now(void) { return "drive-loader route\nhost status\n"; }   /* route.c's */
 
-/* the commit (route.c's dl_commit_file): over <rel>, or <rel>.new when held */
 static char heldp[16][DL_NAME_MAX + 8];
 static int nheld;
 int dl_payload_held(const char *path, int dir)
 {
-    const char *r = rel_of(path);
+    size_t k = strlen(DL_DIR);
     int i;
-    for (i = 0; r && !dir && i < nheld; i++)
-        if (!strcmp(heldp[i], r))
+    if (strncmp(path, DL_DIR, k) || path[k] != '/')
+        return 0;
+    for (i = 0; !dir && i < nheld; i++)
+        if (!strcmp(heldp[i], path + k + 1))
             return 1;
     return 0;
 }
 volatile unsigned dl_fs_gen;
-int dl_commit_file(const char *rel, const unsigned char *src, unsigned n, int *pending)
-{
-    char r[DL_NAME_MAX + 8], path[DL_PATH_MAX + 8];
-    snprintf(path, sizeof path, "%s/%s", DL_DIR, rel);
-    *pending = dl_payload_held(path, 0);
-    snprintf(r, sizeof r, "%s%s", rel, *pending ? ".new" : "");
-    if (parent_missing(r))
-        return 1;                            /* route.c's commit_to: 1, the open failed */
-    put(r, (const char *)src, n);
-    dl_fs_gen++;
-    return 0;
-}
 
 /* the boot's records */
 static struct dl_status st_[16];
@@ -389,9 +252,10 @@ int dl_check_start(u32 desc, int n, u8 *buf, u32 max, struct dl_status *st, char
 int dl_check_step_buf(const struct dl_choice *ch, s32 len, u32 crc)
 {
     printf(" %s", ch->name);
-    if (!staging)
+    if (!dl_staging_owner)
         printf("(NOSTAGE)");
-    cbad[cnext] = len < 0 || crc != ch->crc || (len >= 6 && memmem(stage, (size_t)len, "REFUSE", 6) != 0);
+    cbad[cnext] = len < 0 || crc != ch->crc
+                  || (len >= 6 && memmem(dl_stage_at, (size_t)len, "REFUSE", 6) != 0);
     cnext++;
     return cn - cnext;
 }
@@ -447,12 +311,38 @@ static int sent(const char *what, int len, const unsigned char *msg)
 int core_midi_try_send(int len, const unsigned char *msg) { return sent("OUT", len, msg); }
 int core_midi_din_try_send(int len, const unsigned char *msg) { return sent("DIN", len, msg); }
 
+/* ---- tree: the store's entries below DL_DIR, walked with dl_list_dir ---- */
+static char *names[2048];
+static int nnames;
+
+static void walk(const char *rel)
+{
+    struct dl_ent ents[256];
+    int n = dl_list_dir(rel, ents, 256), i;
+    for (i = 0; i < n; i++) {
+        char sub[DL_NAME_MAX + DL_SEG_MAX + 2], p[DL_PATH_MAX + DL_SEG_MAX];
+        snprintf(sub, sizeof sub, "%s%s%s", rel, rel[0] ? "/" : "", ents[i].name);
+        if (ents[i].dir) {
+            char *t = malloc(strlen(sub) + 2);
+            sprintf(t, "%s/", sub);
+            names[nnames++] = t;
+            walk(sub);
+        } else {
+            char *t = malloc(strlen(sub) + 16);
+            path_of(p, sizeof p, sub);
+            sprintf(t, "%s=%d", sub, dl_fs_file_size(p));
+            names[nnames++] = t;
+        }
+    }
+}
+
 static int cmp(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
 int main(void)
 {
     static char line[16384];
     static unsigned char msg[8192];
+    card = calloc(SECTORS, 512);
     dl_status = st_;
     dl_boot_choice = ch_;
     while (fgets(line, sizeof line, stdin)) {
@@ -465,10 +355,8 @@ int main(void)
                 if (*c == '|')
                     *c = '\n';
             put(rel, text, (unsigned)strlen(text));
-        } else if (!strcmp(line, "strictdirs")) {
-            strict_dirs = 1;
         } else if (!strncmp(line, "dir ", 4)) {
-            add(line + 4, 1);
+            mkdirs(line + 4, 1);
         } else if (!strncmp(line, "boot ", 5)) {
             char rel[DL_NAME_MAX + 1];
             int s, k;
@@ -503,37 +391,42 @@ int main(void)
                 dl_telos_tick();
             }
         } else if (!strcmp(line, "tree")) {
-            char *names[MAXF];
-            int i, k = 0;
-            for (i = 0; i < nfs; i++)
-                if (fsn[i].rel[0])
-                    names[k++] = fsn[i].rel;
-            qsort(names, (size_t)k, sizeof names[0], cmp);
+            int i;
+            nnames = 0;
+            walk("");
+            qsort(names, (size_t)nnames, sizeof names[0], cmp);
             printf("TREE");
-            for (i = 0; i < k; i++) {
-                int j = find(names[i]);
-                if (fsn[j].dir)
-                    printf(" %s/", names[i]);
-                else
-                    printf(" %s=%u", names[i], fsn[j].n);
+            for (i = 0; i < nnames; i++) {
+                printf(" %s", names[i]);
+                free(names[i]);
             }
             printf("\n");
         } else if (!strncmp(line, "cat ", 4)) {
-            int i = find(line + 4);
-            unsigned k;
-            if (i < 0 || fsn[i].dir) {
+            int n, k;
+            char *b = get(line + 4, &n);
+            if (!b) {
                 printf("CAT none\n");
                 continue;
             }
             printf("CAT ");
-            for (k = 0; k < fsn[i].n; k++)
-                putchar(fsn[i].data[k] == '\n' ? '|' : fsn[i].data[k]);
+            for (k = 0; k < n; k++)
+                putchar(b[k] == '\n' ? '|' : b[k]);
             printf("\n");
+            free(b);
         } else if (!strcmp(line, "busy")) {
-            printf("BUSY %d %d\n", dl_telos_busy, staging);
+            printf("BUSY %d %d\n", dl_telos_busy, dl_staging_owner);
+        } else if (!strncmp(line, "writefail ", 10)) {
+            writefail = atoi(line + 10);
+        } else if (!strncmp(line, "reading ", 8)) {
+            if (atoi(line + 8))
+                dl_staging_take();
+            else
+                dl_staging_give();
+        } else if (!strcmp(line, "room")) {
+            unsigned largest, total;
+            ds_room(&largest, &total);
+            printf("ROOM %u %u\n", largest, total);
         }
-        if (locked)
-            printf("LOCK LEFT\n");
     }
     return 0;
 }

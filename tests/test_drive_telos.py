@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """TELOS's SysEx on the Rytm (drive-loader-ar2 0.13, telos.c; decided 2026-11-30): the other
 boxes' commands, as TELOS's tools/telos.py sends them, mapped onto /mods. From 0.14 the list is the
-hidden library (/mods/.lib, lib.h; decision 23); an upload replaces the same-name entry, its
+hidden library (/mods/.lib, lib.h; decision 23); an upload is written straight to a reserved run of
+the store's sectors, whatever the stage's size, and replaces the same-name entry, its
 pointers kept, or makes a new entry with a pointer in transfers/; SET through the MODS page's
 check, written to /mods/active only when the whole set loads; DELETE refused for a mod in the build
 or in use, else the entry and every pointer to it go; FORMAT refused while mods run; RESTART as
 APPLY & RESTART.
-tests/drive_telos_host.c builds telos.c for the computer over a made-up ekFS, the check stubbed.
+tests/drive_telos_host.c builds telos.c and store.c for the computer over a card in RAM, the
+check stubbed.
 
     python tests/test_drive_telos.py
 
@@ -21,6 +23,8 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 AR2 = os.path.join(os.path.dirname(HERE), 'mods', 'drive-loader-ar2')
+DS_DATA, DS_END = 0x3040 + 2 * 320 + 8, 0x511f0      # fs.h: the store's data sectors
+STAGE = 4096                                         # the host's stage
 
 HDR = bytes((0xF0, 0x7D, 0x54, 0x4C))
 INFO, ENTRY, BEGIN, DATA, END, SET, DELETE, RESTART, ABORT, FORMAT, READ = range(1, 12)
@@ -71,8 +75,8 @@ class TelosTest(unittest.TestCase):
     def setUpClass(cls):
         cls.work = tempfile.TemporaryDirectory()
         cls.exe = os.path.join(cls.work.name, 'drive_telos_host')
-        subprocess.run(['cc', '-O1', '-Wall', '-Wno-unused-function', '-DDL_HOST', '-DDL_PAYLOAD_SKIP',
-                        '-o', cls.exe, os.path.join(HERE, 'drive_telos_host.c'), os.path.join(AR2, 'telos.c'),
+        subprocess.run(['cc', '-O1', '-Wall', '-Wno-unused-function', '-Wno-format-truncation', '-DDL_HOST', '-DDL_PAYLOAD_SKIP',
+                        '-I', AR2, '-o', cls.exe, os.path.join(HERE, 'drive_telos_host.c'), os.path.join(AR2, 'telos.c'), os.path.join(AR2, 'store.c'),
                         os.path.join(AR2, 'lib.c')],
                        check=True)
 
@@ -82,7 +86,7 @@ class TelosTest(unittest.TestCase):
 
     def run_(self, *lines):
         r = subprocess.run([self.exe], capture_output=True, text=True, check=True, input='\n'.join(lines) + '\n')
-        for bad in ('TOO LONG', 'LOCK LEFT', 'LOCK TWICE', 'LIST UNLOCKED', 'NOSTAGE'):
+        for bad in ('TOO LONG', 'NOSTAGE', 'PUT FAILED'):
             self.assertNotIn(bad, r.stdout)
         return r.stdout.splitlines()
 
@@ -110,7 +114,10 @@ class TelosTest(unittest.TestCase):
         self.assertEqual((cmd, seq, st), (INFO, 1, OK))
         proto, store, n, most, secs, free, largest = struct.unpack_from('>BBHHIII', body)
         self.assertEqual((proto, store, n, most), (2, 1, 4, 256))   # protocol 2: READ (0.21)
-        self.assertEqual((secs, free, largest), (8, 8, 8))          # the 4 KB stage, in sectors
+        # the store's data sectors, its free ones and its largest free run
+        room = [o for o in self.run_(*self.TREE, 'room') if o.startswith('ROOM')][0].split()
+        self.assertEqual((secs, free, largest), (DS_END - DS_DATA, int(room[2]) // 512, int(room[1]) // 512))
+        self.assertLess(free, secs)
         self.assertEqual(body[18:21], b'0.5')
         ents = {}
         for cmd, seq, st, b in out[1:]:
@@ -206,7 +213,7 @@ class TelosTest(unittest.TestCase):
         """The raw store (0.21) keeps no file without its folder, and a store a flash from stock
         started has no .lib or transfers: END makes them (emulator, 2026-12-17: the first PUT on
         P22S and P21S answered WRITE, "open failed: .lib/...")."""
-        out = self.run_('strictdirs', *self.upload('new.elemod', b'N' * 700), 'tree')
+        out = self.run_(*self.upload('new.elemod', b'N' * 700), 'tree')
         r = [parse(o) for o in out if o.startswith('OUT ')]
         self.assertEqual([st for _c, _s, st, _b in r], [OK, OK, OK, OK])
         self.assertIn('.lib/new.elemod=700', out[-1])
@@ -223,20 +230,71 @@ class TelosTest(unittest.TestCase):
         out = self.run_(*lines)
         r = [parse(o) for o in out if o.startswith('OUT ')]
         self.assertEqual([st for _c, _s, st, _b in r], [OK, ORDER, OK, OK, NO_UPLOAD])
-        self.assertEqual(out[-1], 'BUSY 0 0')                        # the stage back
+        self.assertEqual(out[-1], 'BUSY 0 0')                        # the stage was never taken
         out = self.replies(*self.TREE, *self.upload('z.elemod', data, crc=1234))
         self.assertEqual(out[-1][2], CRC)
-        out = self.run_(*self.TREE, req(BEGIN, 1, struct.pack('>IIB', 5000, 0, 0) + name('big.elemod')
+        out = self.run_(*self.TREE, req(BEGIN, 1, struct.pack('>IIB', (DS_END - DS_DATA) * 512, 0, 0) + name('big.elemod')
                                         + name('b', 16)), 'tick 30',
                         req(BEGIN, 2, struct.pack('>IIB', 5, 0, 0) + name('../x.elemod') + name('b', 16)),
                         'tick 30', req(BEGIN, 3, struct.pack('>IIB', 5, 0, 0) + name('x.txt') + name('b', 16)),
                         'tick 30')
         self.assertEqual([parse(o)[2] for o in out if o.startswith('OUT ')], [NO_ROOM, BAD, BAD])
 
-    def test_an_upload_left_gives_the_stage_back(self):
-        out = self.run_(*self.TREE, req(BEGIN, 1, struct.pack('>IIB', 600, 0, 0) + name('z.elemod') + name('z', 16)),
-                        'tick 30', 'busy', 'tick 250', 'busy')
-        self.assertEqual([o for o in out if o.startswith('BUSY')], ['BUSY 0 1', 'BUSY 0 0'])
+    def test_an_upload_left_gives_its_run_back(self):
+        big = 64 << 20
+        out = self.run_(*self.TREE, 'room', req(BEGIN, 1, struct.pack('>IIB', big, 0, 0) + name('z.elemod')
+                                                + name('z', 16)), 'tick 30', 'room', 'tick 250', 'room')
+        rooms = [int(o.split()[2]) for o in out if o.startswith('ROOM')]
+        self.assertEqual(rooms[0] - rooms[1], big)                   # reserved while it lasts
+        self.assertEqual(rooms[2], rooms[0])                         # 10 s without DATA: back
+
+    def test_an_upload_larger_than_the_stage(self):
+        """The file goes to the store as it comes, so the stage's size doesn't limit it (Sidecar's client with
+        its services, 4,009,637 bytes, met NO_ROOM over a 3,878,912-byte stage)."""
+        data = bytes(range(0x20, 0x7f)) * (3 * STAGE // 95) + b'tail'
+        self.assertGreater(len(data), 2 * STAGE)
+        out = self.run_(*self.TREE, *self.upload('big.elemod', data), 'cat .lib/big.elemod')
+        self.assertEqual({parse(o)[2] for o in out if o.startswith('OUT')}, {OK})
+        self.assertIn('NOTE saved .lib/big.elemod', out)
+        self.assertEqual(out[-1], 'CAT ' + data.decode())
+
+    def test_a_store_write_that_fails(self):
+        data = b'W' * 700
+        begin = req(BEGIN, 1, struct.pack('>IIB', len(data), zlib.crc32(data), 0) + name('w.elemod') + name('w', 16))
+        first, last = req(DATA, 2, struct.pack('>I', 0) + data[:512]), req(DATA, 3, struct.pack('>I', 512) + data[512:])
+        out = self.run_(*self.TREE, begin, 'tick 30', 'writefail 1', first, first, last, req(END, 4), 'tick 40', 'tree')
+        self.assertEqual([parse(o)[2] for o in out if o.startswith('OUT')], [OK, WRITE, OK, OK, OK])   # sent again
+        self.assertIn('.lib/w.elemod=700', out[-1])
+        out = self.run_(*self.TREE, 'room', begin, 'tick 30', first, last, 'writefail 99', req(END, 4), 'tick 40',
+                        'writefail 0', 'tree', 'room')
+        self.assertEqual([parse(o)[2] for o in out if o.startswith('OUT')][-1], WRITE)
+        self.assertNotIn('w.elemod', out[-2])
+        self.assertEqual([o for o in out if o.startswith('ROOM')][0], out[-1])      # its run back
+
+    def test_an_upload_over_a_file_waits_while_the_page_reads(self):
+        """The commit frees the old file's run, which the next upload may take: not under a read. The host asks
+        again on BUSY."""
+        data = b'B2'
+        lines = self.upload('b.elemod', data)
+        end = [i for i, l in enumerate(lines) if l.startswith('sx ')][-1]
+        out = self.run_(*self.TREE, *lines[:end], 'reading 1', lines[end], 'cat .lib/b.elemod', 'reading 0',
+                        *lines[end:], 'cat .lib/b.elemod')
+        self.assertEqual([parse(o)[2] for o in out if o.startswith('OUT')], [OK, OK, BUSY, OK])
+        cats = [o for o in out if o.startswith('CAT')]
+        self.assertNotEqual(cats[0], 'CAT B2')
+        self.assertEqual(cats[1], 'CAT B2')
+
+    def test_a_route_upload_and_telos_keep_their_own_runs(self):
+        """TELOS's reservation is a slot of its own (DS_RES_TELOS): the store's others don't drop it."""
+        data = b'R' * 700
+        lines = [req(BEGIN, 10, struct.pack('>IIB', len(data), zlib.crc32(data), 0) + name('r.elemod')
+                     + name('r', 16)), 'tick 30', 'file other.elemod written meanwhile']
+        lines += [req(DATA, 11, struct.pack('>I', 0) + data[:512]), req(DATA, 12, struct.pack('>I', 512) + data[512:]),
+                  req(END, 13), 'tick 40', 'tree']
+        out = self.run_(*self.TREE, *lines)
+        self.assertEqual([parse(o)[2] for o in out if o.startswith('OUT')], [OK, OK, OK, OK])
+        self.assertIn('.lib/r.elemod=700', out[-1])
+        self.assertIn('other.elemod=', out[-1])
 
     def test_set_on_checks_the_whole_set_and_writes_active(self):
         out = self.run_(*self.TREE, req(SET, 1, b'\x01' + name('c.elemod')), 'tick 60', 'cat active')

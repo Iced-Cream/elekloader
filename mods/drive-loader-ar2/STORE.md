@@ -21,7 +21,9 @@ sectors (KB emmc-map):
   write goes over a directory that is there.
 - **Write, then name.** A file is written into sectors no entry holds and becomes the file only when
   the directory names it, replacing an older one of that name. A failed or cut write loses only
-  itself. The route's uploads write into a reserved run and commit it (`ds_reserve`, `ds_commit`);
+  itself. The route's uploads and TELOS's write into a reserved run each and commit it (`ds_reserve`,
+  `ds_commit`; TELOS's a reservation of its own, `ds_reserve_in`), so a file may be as large as the
+  largest free run;
   the boot's `.tmp` and rename steps stay, and still work.
 - **No header on the files.** ekFS needed 16 zero bytes in front of each file, because stock's
   SAMPLES browser lists every ekFS folder and LOAD TO PROJECT of a raw `.elemod` hangs 1.74.

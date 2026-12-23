@@ -66,6 +66,14 @@ void ds_room(unsigned *largest, unsigned *total);
  * older one; a reservation is never on the card, so a dropped one costs nothing. */
 unsigned ds_reserve(unsigned size, unsigned *token);
 int ds_commit(const char *path, unsigned token, unsigned size);
+/* The same with a reservation of its own (slot), so TELOS's upload (telos.c) and the route's don't
+ * drop each other's: ds_put writes one 512-byte sector of the run (index from its start), -> 0, or
+ * -1 (I/O, or not the live reservation); ds_unreserve gives the run back. */
+#define DS_RES_TELOS 2
+unsigned ds_reserve_in(int slot, unsigned size, unsigned *token);
+int ds_put(int slot, unsigned token, unsigned index, const void *sector);
+int ds_commit_in(int slot, const char *path, unsigned token, unsigned size);
+void ds_unreserve(int slot, unsigned token);
 /* a file's first sector and size, -> 0, or -1 when there is no such file */
 int ds_file(const char *path, unsigned *sector, unsigned *size);
 /* The first boot's move off ekFS (migrate.c): between ds_batch_begin and ds_batch_end the changes
@@ -146,7 +154,7 @@ void dl_unlock(void);
 extern unsigned char drive_staging[];
 #define DL_STAGING_SIZE 0x10000
 
-/* The live stage (route.c owns it): its start and size. Every read, upload and page check
+/* The live stage (route.c owns it): its start and size. Every page check and SET's
  * goes through these two, never drive_staging directly. dl_stage_tail sets them once, at the
  * end of the boot, to the area's free tail [lo, hi) when it is larger than the floor (lo
  * rounded up to 16); otherwise they stay the floor. */
