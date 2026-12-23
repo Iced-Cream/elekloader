@@ -45,10 +45,13 @@ void core_store_set(unsigned field, void *item, int index, unsigned value)
 
 int core_store_guarded(void) { return guarded; }
 int core_store_field_in(unsigned field, void *item, unsigned a, unsigned n) { (void)field, (void)item, (void)a, (void)n; return 0; }
-void core_store_stage_replay(int keep) { (void)keep; }
+static int stage_kept, stage_lost;           /* the replays that kept the staged conversions, and that dropped them */
+void core_store_stage_replay(int keep) { if (keep) stage_kept++; else stage_lost++; }
 int core_store_stage_get(unsigned field, void *item, int index, unsigned *raw) { (void)field, (void)item, (void)index, (void)raw; return 0; }
 void core_store_stored_handles(unsigned fs, unsigned fk, unsigned fp, void (*f)(int, unsigned)) { (void)fs, (void)fk, (void)fp, (void)f; }
 #ifndef CORE_A4
+static void *stage_forgot;
+void core_store_stage_forget(void *item) { stage_forgot = item; }
 unsigned core_store_image_word(const unsigned char *img, unsigned field) { (void)img, (void)field; return 0; }
 void core_sample_unsync(void) {}
 int core_track_copy_body(void *track) { (void)track; return 0; }
@@ -170,6 +173,63 @@ static void lift(int keep, int slot)
     core_ext_unguard(0, slot);
 }
 
+#ifndef CORE_A4
+#define FIELD2 (FIELD | 8)                  /* the record's second byte */
+#define KIT_FIELD ((unsigned)SC_XKIT << 28 | 8u << 22)
+
+/* a guarded load in which an ev_store_adopt handler sets fields */
+static void load_adopts(int slot)
+{
+    core_ext_load_begin();
+    core_ext_set(FIELD, 0, 0, 0x41);
+    core_ext_set(FIELD2, 0, 0, 0x16);
+    guarded = 1;
+    stage_kept = stage_lost = 0;
+    core_ext_finish(0, slot);
+}
+
+/* (0.38) what a guarded load's handlers wrote reaches the records when the
+ * guard is lifted, and nothing else does */
+static void adopted(void)
+{
+    static unsigned char item[2];
+    unsigned i, n;
+    load_adopts(8);
+    check("adopt-guarded-none", core_ext_get(FIELD, 0, 0) == 0, "no extension while the guard is on");
+    check("adopt-stage-held", !stage_lost && !stage_kept, "the staged conversions wait for the lift");
+    lift(0, 8);
+    check("adopt-lift-keeps", core_ext_get(FIELD, 0, 0) == 0x41 && core_ext_get(FIELD2, 0, 0) == 0x16,
+          "lifted: the fields the load wrote are in the records");
+    check("adopt-stage-kept", stage_kept == 1, "and the staged conversions are replayed once");
+    core_ext_save(8);
+    load(0, 8);
+    check("adopt-saved", core_ext_get(FIELD, 0, 0) == 0x41, "saved and loaded again: still there");
+
+    load_adopts(9);
+    st_id = st_count = 0;
+    load(0, 9);
+    check("adopt-next-load-drops", core_ext_get(FIELD, 0, 0) == 0, "another load before the lift drops them");
+
+    load_adopts(9);
+    guarded = 0;
+    core_ext_forget(0);
+    core_ext_new(0);
+    lift(1, 9);
+    check("adopt-new-drops", core_ext_get(FIELD, 0, 0) == 0 && stage_lost == 1, "CREATE NEW before the lift drops them");
+
+    core_ext_load_begin();
+    core_ext_set(KIT_FIELD, item, 0, 1);
+    core_ext_set(KIT_FIELD, item + 1, 0, 2);
+    guarded = 1;
+    core_ext_finish(0, 10);
+    core_ext_forget(item);
+    for (n = i = 0; i < log_n; i++)
+        n += log_item[i] == item + 1 ? 1 : log_item[i] == item ? 16 : 0;
+    check("adopt-item-loaded-alone", n == 1 && stage_forgot == item, "an item loaded alone drops its own entries only");
+    core_ext_forget(0);
+}
+#endif
+
 int main(void)
 {
     unsigned id;
@@ -216,6 +276,9 @@ int main(void)
     load(0, -1);                         /* a recall of the same project: its records kept */
     check("recall-keeps", core_ext_get(FIELD, 0, 0) == 0x77, "a load from elsewhere under the same stamp keeps the records");
 
+#ifndef CORE_A4
+    adopted();
+#endif
     check("lock-balanced", !bad_lock && !depth, "the mutex taken twice or released unheld");
     return fails ? 1 : 0;
 }

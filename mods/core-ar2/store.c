@@ -414,6 +414,8 @@ int st_pat_save(unsigned char *dst, unsigned char *live, int a)
     return r;
 }
 
+void core_ext_forget(void *item);        /* extio.c (0.38) */
+
 int st_pat_load(unsigned char *live, unsigned char *src)
 {
     unsigned char *img = pattern_image(src);
@@ -422,6 +424,7 @@ int st_pat_load(unsigned char *live, unsigned char *src)
     unsigned t, j, T = SPLIT_T, P = SPLIT_P;
     if (!live)
         return r;
+    core_ext_forget(live);
     for (t = 0; t < 13; t++)
         for (j = 0; j < HOME_BYTES; j++)
             live[917 * t + TRACK_HOME + j] =
@@ -849,6 +852,8 @@ void core_store_stage_replay(int keep)
     unsigned i;
     unsigned short sr;
     for (i = 0; keep && i < stage_n; i++) {
+        if (!stage_e[i].len)             /* dropped (core_store_stage_forget) */
+            continue;
         staged_src = stage_b + stage_e[i].off;
         staged_len = stage_e[i].len;
         moved_from(stage_e[i].scope, stage_e[i].gen, 0, 0, 0, 0, 0, stage_e[i].item, stage_e[i].index, MV_EXT);
@@ -863,6 +868,16 @@ void core_store_stage_replay(int keep)
     }
     staged_src = 0;
     stage_reset();
+}
+
+/* extio.c's core_ext_forget: the stage a guarded load left holds nothing for
+ * item any more */
+void core_store_stage_forget(void *item)
+{
+    unsigned i;
+    for (i = 0; i < stage_n; i++)
+        if (stage_e[i].item == item)
+            stage_e[i].len = 0;
 }
 
 /* extio.c's core_ext_get while a project loads, for a field its log has no
@@ -905,6 +920,7 @@ int st_sound_load(unsigned char *live, unsigned char *src)
     if (live && src) {
         int ok = st_image && known_id(rd32(src + SOUND_SPARE + 3)) &&
                  src[SOUND_SPARE + 7] == gen(SC_SOUND);
+        core_ext_forget(live);
         /* after the body: its route load wrote each amount's low byte 0 */
         for (j = 0; j < SOUND_BYTES; j++)
             live[SOUND_HOME + sound_at(j)] =
@@ -1141,6 +1157,7 @@ int st_kit_load(unsigned char *live, unsigned char *src)
     if (live && src) {
         unsigned id = rd32(src + KIT_SPARE + 8);
         int ok;
+        core_ext_forget(live);
         if (known_id(id) && !kit_sounds_ok(src))
             id = 0;                             /* re-saved by a build with no kit fields */
         core_patadopt_kit_loaded(live, kit_patterns_id(src, id));   /* (0.38) */
@@ -1206,6 +1223,7 @@ int st_pat_init(unsigned char *pattern, int a)
 {
     int r = st_pat_init_body(pattern, a), j;   /* its track inits go through st_track_init */
     if (pattern) {
+        core_ext_forget(pattern);
         for (j = 0; j < HOME_BYTES; j++)
             pattern[PATTERN_HOME + j] = 0;
         core_rows_clear((unsigned)pattern);    /* its mod p-locks (rows.c, 0.8) */
@@ -1235,9 +1253,11 @@ int st_sound_init(unsigned char *sound, int a, int b, int c)
     core_range_plain++;
     r = st_sound_init_body(sound, a, b, c);
     core_range_plain--;
-    if (sound)
+    if (sound) {
+        core_ext_forget(sound);
         for (j = 0; j < SOUND_BYTES; j++)
             sound[SOUND_HOME + sound_at(j)] = 0;
+    }
     return r;
 }
 
@@ -1280,7 +1300,9 @@ static unsigned char boot_gens[6];
  * playing trig's mod locks (rows.c) */
 int st_proj_init(void *project, int a, int b, int c)
 {
-    int r = st_proj_init_body(project, a, b, c), g, j;
+    int r, g, j;
+    core_ext_forget(0);
+    r = st_proj_init_body(project, a, b, c);
     boot_loaded = 0;                    /* (0.14) nothing of a boot load is left to finish */
     proj_slot = slot_next = -1;         /* (0.24) a new project has no slot until its save */
     loaded_id = 0;
