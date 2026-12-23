@@ -8,7 +8,11 @@
 | touches only %d0 and %d1, so this keeps %a0 and %a1 as it found them.
 |
 | 0x40006ff0, range(id), with the 12 bytes' place in %a0: `move.l %d2,-(%sp);
-| move.l 8(%sp),%d0`. It answers that place in %d0, as stock.
+| move.l 8(%sp),%d0`. It answers that place in %d0, as stock. (0.38) Called
+| from the setter 0x400a906c (at 0x400a9092, returning to 0x400a9098), %a2 is
+| the parameter set being written, and the range is that of its sound. The
+| setter runs in the UI and the MIDI task, so this is read from the call, not
+| kept anywhere.
 |
 | 0x400a85e8, a knob's graphic (set, id, value, ...), vtable +88 of the
 | knob sets: `lea -16(%sp),%sp; movem.l %d2-%d5,(%sp)`. The value argument
@@ -34,10 +38,16 @@ core_uirec_hook:
         .align  2
 core_range_hook:
         move.l  %a0,-(%sp)
-        move.l  8(%sp),-(%sp)             | id
+        moveq   #0,%d0
+        move.l  4(%sp),%d1                | the caller
+        cmpi.l  #0x400a9098,%d1
+        bne.s   1f
+        move.l  %a2,%d0                   | the setter's set
+1:      move.l  %d0,-(%sp)                | set
+        move.l  12(%sp),-(%sp)            | id
         move.l  %a0,-(%sp)                | out
         jsr     core_param_range
-        addq.l  #8,%sp
+        lea     12(%sp),%sp
         move.l  (%sp)+,%d0
         rts
 

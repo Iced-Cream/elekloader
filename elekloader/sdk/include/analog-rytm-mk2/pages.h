@@ -243,7 +243,8 @@ extern int32_t core_knob_list_id;
  * name (+0x28), its UI record or its range: sound is the live sound item the
  * page's knob set edits (core_current_sound_item's kind), or 0 where stock
  * passes only the id (the UI record, the range, the graphic), meaning the
- * current track's. It answers a face, or 0 for stock's. A face's label and
+ * current track's; from 0.38 the range a value is clamped to when it is set
+ * (a CC, core_param_set) is asked with the sound it is set in. It answers a face, or 0 for stock's. A face's label and
  * name replace the record's (0: the record's); look, when not 0, is the
  * stock id whose UI record draws the knob, and ui, when not 0, an 84-byte UI
  * record of the mod's own (core_knob_looks' rules); min < max replace the
