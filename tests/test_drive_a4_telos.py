@@ -168,6 +168,41 @@ class TelosTest(unittest.TestCase):
         st, total, data = self.read('big.elemod', 1000, big)              # not on a sector
         self.assertEqual((st, total, data), (OK, 1300, big[21 + 1000:].encode()))
 
+    def test_reads_of_the_same_name_dont_wait_for_a_tick(self):
+        """the UI task looks the name up; the MIDI task answers the rest of the file at once"""
+        text = ''.join(chr(65 + i % 26) for i in range(1300))
+        big = 'file .lib/big.elemod ' + text
+
+        def rd(seq, nm, off=0):
+            return req(READ, seq, struct.pack('>I', off) + name(nm))
+        first = [*self.TREE, big, rd(1, 'big.elemod'), 'tick 30']
+        rest = [rd(2 + i, 'big.elemod', off) for i, off in enumerate((384, 768, 1152, 1300))]
+        out = self.replies(*first, *rest)
+        self.assertEqual([(s, st) for _c, s, st, _b in out], [(i, OK) for i in range(1, 6)])
+        self.assertEqual(b''.join(b[8:] for _c, _s, _st, b in out), text.encode())
+        self.assertEqual({struct.unpack_from('>I', b)[0] for _c, _s, _st, b in out}, {1300})
+        # .build too; .status is built for each read, and another name is looked up: a tick each
+        out = self.replies(*self.TREE, rd(1, '.build'), 'tick 30', rd(2, '.build', 8))
+        self.assertEqual((out[1][1:3], out[1][3][8:]), ((2, OK), b'\0\0\0\x10\x01\x02\x03\x04'))
+        self.assertEqual(len(self.replies(*self.TREE, rd(1, '.status'), 'tick 30', rd(2, '.status'))), 1)
+        self.assertEqual(len(self.replies(*first, rd(2, 'b.elemod'))), 1)
+        # a name refused isn't kept, and a reply the sender can't take goes at a tick
+        self.assertEqual(len(self.replies(*self.TREE, rd(1, 'no.elemod'), 'tick 30', rd(2, 'no.elemod'))), 1)
+        self.assertEqual(len(self.replies(*first, 'sendfail 1', rest[0])), 1)
+        self.assertEqual(len(self.replies(*first, 'sendfail 1', rest[0], 'tick 1')), 2)
+
+    def test_a_change_has_the_name_looked_up_again(self):
+        def rd(seq):
+            return req(READ, seq, struct.pack('>I', 0) + name('c.elemod'))
+        start = [*self.TREE, rd(1), 'tick 30']
+        lines = start + self.upload('c.elemod', b'NEW!', seq=10)
+        n = len(self.replies(*lines))
+        self.assertEqual(len(self.replies(*lines, rd(2))), n)                 # not at once
+        out = self.replies(*lines, rd(2), 'tick 30', rd(3))                   # looked up, then at once
+        self.assertEqual([(s, st, b[8:]) for _c, s, st, b in out[-2:]], [(2, OK, b'NEW!'), (3, OK, b'NEW!')])
+        out = self.replies(*start, req(DELETE, 2, name('c.elemod')), 'tick 30', rd(3), 'tick 30')
+        self.assertEqual([(s, st) for _c, s, st, _b in out], [(1, OK), (2, OK), (3, NOT_FOUND)])
+
     def test_entry_past_the_end_and_a_bad_command(self):
         out = self.replies(*self.TREE, req(ENTRY, 5, b'\x09'), 'tick 30', req(0x22, 6))
         self.assertEqual([(c, s, st) for c, s, st, _b in out], [(ENTRY, 5, NOT_FOUND), (0x22, 6, BAD)])
