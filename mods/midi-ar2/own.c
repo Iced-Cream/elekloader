@@ -4,7 +4,9 @@
  * Glide: a trig's new note is in the track's pitch word when
  * ev_voice_start runs. A gliding trig puts the pitch it comes from back,
  * and ev_pitch_block moves the word a step a block (about 0.67 ms) until it
- * is the note's. core calls that only while a track glides.
+ * is the note's. core calls that only while a track glides. A block's order
+ * is stock taking its trigs (the note into the word), ev_pitch_block, then
+ * ev_voice_start.
  *
  * Legato: the trig's SYN, SMP, ENV and amp flags are cleared as its voice
  * is given out, if the same track holds the voice and its amp envelope is
@@ -70,7 +72,7 @@ int32_t midi_pitch_block(void)
     uint32_t m = gliding;
     int t;
     for (t = 0; m; t++, m >>= 1) {
-        if (!(m & 1u))
+        if (!(m & 1u) || TRIG_STATE[t] == 1)            /* a trig just taken: the word is its note, for midi_voice_start */
             continue;
         if (--glide[t].left) {
             int32_t p = glide[t].at += glide[t].step;

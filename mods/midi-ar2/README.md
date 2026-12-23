@@ -79,4 +79,4 @@ points with one voice gliding, 1.3 with eight.
 | events | `ev_tick`, `ev_settings` and `ev_kit` (order 60); `ev_seq_step`, `ev_seq_tick`, `ev_transport`, `std_seq_midi`, `std_voice_start` and `ev_pitch_block` (order 50) |
 | exports | `midi_mm`, `midi_route`, `midi_send_msg`, `midi_channel`, `midi_stats` |
 | storage | `midi_ca` and `midi_cb`, 28 bits a step each (the chord's 56 bits); `midi_fl`, 4 bits a step; `midi_arp`, 22 bytes a track; `midi_glide`, 9 bits a sound |
-| tests | `tests/test_midi_ar2_arp_host.py` (the arp, on the computer) |
+| tests | `tests/test_midi_ar2_arp_host.py` (the arp, on the computer), `tests/test_midi_ar2_own_host.py` (the glide) |

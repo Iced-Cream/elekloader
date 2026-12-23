@@ -30,6 +30,7 @@
 #define PATTERN_SIZE 0x14f00u
 #define LEN_TABLE ((const volatile uint32_t *)0x401f88d0)  /* index -> length; 1 step = 2,700,000 */
 #define LEN_INF 127
+#define TRIG_STATE ((const volatile int32_t *)0x8000e508)  /* track t's: 1 from a trig's taking to its voice event */
 
 struct arp_set {
     uint8_t mode, spd, rng, leg, len;           /* rng 1..8; len a LEN index */
