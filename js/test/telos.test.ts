@@ -181,14 +181,14 @@ test('READ (protocol 2): readFile goes by the length of each reply (384 from the
 })
 
 test('END answered BUSY with the file saved: SET is asked for, not a failure (telos_unit.Unit._end)', async () => {
-  const session = async (device: string, first: number, setBusy = 0) => {
+  const session = async (device: string, first: number, setBusy = 0, next = telos.S_NO_UPLOAD) => {
     const asked: number[] = []
     let ends = 0, reply: Uint8Array | null = null
     const port = {
       send(raw: Uint8Array) {
         const cmd = raw[4]
         let status = 0
-        if (cmd === telos.C_END) status = ends++ ? telos.S_NO_UPLOAD : first
+        if (cmd === telos.C_END) status = ends++ ? next : first
         if (cmd === telos.C_SET && setBusy) { setBusy--; status = telos.S_BUSY }
         asked.push(cmd)
         reply = telos.request(cmd | 0x40, raw[5], Uint8Array.of(status))
@@ -208,4 +208,5 @@ test('END answered BUSY with the file saved: SET is asked for, not a failure (te
   assert.match(none.error, /no upload in progress/)
   assert.match((await session('digitone-mk1', S_BUSY)).error, /no upload in progress/)   // not a Drive Loader
   assert.match((await session('analog-rytm-mk2', S_BUSY, 1000)).error, /^a.elemod is saved, but/)
+  assert.match((await session('analog-rytm-mk2', S_BUSY, 0, S_BUSY)).error, /a.elemod may be saved but not switched on; send it again/)
 })

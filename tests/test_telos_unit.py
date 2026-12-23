@@ -145,6 +145,10 @@ class TelosModsTest(unittest.TestCase):
         with mock.patch.object(T.time, 'sleep'), self.assertRaisesRegex(ModError, 'b.elemod is saved, but'):
             T.Unit(u).add('b.elemod', b'B', on=True)
         self.assertEqual(u.files['b.elemod'], b'B')
+        answer = u.handle                                  # END busy to the last: saved or not, it can't tell
+        u.handle = lambda cmd, b: (T.S_BUSY, b'') if cmd == T.C_END else answer(cmd, b)
+        with mock.patch.object(T.time, 'sleep'), self.assertRaisesRegex(ModError, 'c.elemod may be saved but'):
+            T.Unit(u).add('c.elemod', b'C', on=True)
 
 
 if __name__ == '__main__':

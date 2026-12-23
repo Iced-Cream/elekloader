@@ -152,6 +152,9 @@ class Unit:
         try:
             self.call(C_END)
         except UnitRefused as x:
+            if x.status == S_BUSY:            # to the last: before the save or after it, END doesn't say
+                raise UnitRefused('the unit stayed busy: %s may be saved but not switched on; send it again'
+                                  % name, x.status, x.body)
             if x.status != S_NO_UPLOAD or not self.was_busy or time.monotonic() - t >= UPLOAD_KEPT:
                 raise                         # no upload, or one dropped as idle
             try:

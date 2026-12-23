@@ -316,6 +316,9 @@ export class Unit {
     try {
       await this.call(C_END)
     } catch (err) {
+      if (this.dev.drive && err instanceof UnitRefused && err.status === S_BUSY) {   // before the save or after it, END doesn't say
+        throw new UnitRefused(`the unit stayed busy: ${name} may be saved but not switched on; send it again`, err.status, err.body)
+      }
       if (!(this.dev.drive && err instanceof UnitRefused && err.status === S_NO_UPLOAD && this.wasBusy
             && Date.now() - t < UPLOAD_KEPT_MS)) throw err     // no upload, or one dropped as idle
       try {
