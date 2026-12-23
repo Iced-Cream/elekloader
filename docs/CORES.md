@@ -295,6 +295,9 @@ the one a mod that uses it names in `resources.core`.
   ADAPTING.md, "Machines (core-ar2 0.5, Analog Rytm MKII)").
   Records for the knobs a machine's slot has none for, from the TEST
   machines no mod fills (0.38, `CORE_MACHINE_BORROW`; same section).
+  SMP's knob without the sample list while a mod's machine shows its own
+  value there (0.38, `core_knob_no_lists`; "Knob faces (core-ar2 0.15, Analog
+  Rytm MKII)").
   A machine's own value texts and labels by knob, with no stock record
   ids (0.38, `CORE_MACHINE_FNS`; same section).
   CCs and NRPNs for a +Drive mod's machine in a TEST slot, as a flashed

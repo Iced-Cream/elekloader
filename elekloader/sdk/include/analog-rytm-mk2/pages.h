@@ -209,6 +209,19 @@ struct core_knob_flag {
     uint32_t flags;         /* added to the record's +0x24 flags: CORE_KNOB_LIST */
 };
 
+/* core-ar2 0.38: SMP's knob without the sample list. The SAMPLE view opens
+ * the list for SMP's record (41) whatever its face says. A mod that shows a
+ * value of its own there (core_knob_faces) turns it as a plain knob while a
+ * core_knob_no_lists function answers 1 for the id: no list on a turn, a
+ * push or FUNC + SMPL, and a turn sets, locks and records the value as any
+ * page's knob does. 0 leaves it to stock. Asked with id 41 only, on each turn
+ * and key of the SAMPLE view, in the UI task: answer for the current track,
+ * from RAM.
+ *
+ *     {"to": "core_knob_no_lists", "order": 50, "data": "00000000",
+ *      "relocs": [[0, "abs32", "sym:my_no_list", 0]]} */
+typedef int (*core_knob_no_list_t)(int32_t id);
+
 /* the id of the knob the picker last created a list for (any knob's). The
  * list keeps no id, and every own id has container index -1, so a mod with
  * two list knobs reads which one the open list is for here. */

@@ -2947,6 +2947,21 @@ A mod's own ids (555 up) take faces too, for a knob whose value the mod
 keeps but whose face changes with the sound (smpl-knob-c's knob C). The
 linker refuses an entry whose ids reach 469..554.
 
+SMP's record (41) opens the sample list when turned or pushed, whatever its
+face. A machine whose value there is no sample turns that off from core-ar2
+0.38 with a function in `core_knob_no_lists`, which answers 1 while the
+current track is its own; the knob then turns, locks and records as any
+other:
+
+```json
+{"to": "core_knob_no_lists", "order": 50, "data": "00000000",
+ "relocs": [[0, "abs32", "sym:my_no_list", 0]]}
+```
+
+```c
+int my_no_list(int32_t id) { return id == 41 && my_track(core_current_track()); }
+```
+
 ### Knob flags (core-ar2 0.17, Analog Rytm MKII)
 
 A knob of the mod's own (555 up) that should open a destination list when

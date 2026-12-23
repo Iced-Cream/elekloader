@@ -1239,6 +1239,10 @@ lookups 0x400a9000 and 0x400a9022 (`lock.c`, with the page's sound), and
 
 `flags.c`, `flags.s` (their top comments); docs/ADAPTING.md.
 
+## SMP without the sample list (0.38)
+
+`smplist.s` (its top comment); docs/ADAPTING.md.
+
 ## Note ends, track mutes and DIN MIDI out (0.15)
 
 No new sites; the traces are in `machines.c` and `voiceio.c`.
