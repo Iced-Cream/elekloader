@@ -2965,6 +2965,9 @@ other:
 int my_no_list(int32_t id) { return id == 41 && my_track(core_current_track()); }
 ```
 
+A list that is open as the track goes on the machine would still write its
+slot when it is left: `core_sample_list_close` (0.38, `pages.h`) closes it.
+
 Stock also keeps with a sound which sample SMP's slot holds, and as the sound
 is loaded it moves the word to the slot that sample has by then. Such a
 machine keeps its value as saved with a function in `core_sound_no_samples`
