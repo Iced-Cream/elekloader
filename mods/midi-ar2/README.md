@@ -16,7 +16,8 @@ With none of it in use nothing changes, and its hooks return at once.
   kept with the sound: TIME (OFF, 1..127: up to about 2 s, growing with the
   square of the value), TYPE (PORTA smooth, GLISS by semitones), MODE (ALL
   notes, or LEGATO steps only). A step's GLIDE flag glides into it whatever
-  MODE says, once TIME is set.
+  MODE says, once TIME is set. With MODE ALL notes from the pads and MIDI in
+  glide too.
 - A LEGATO step takes its pitch, p-locks and length without a retrigger, if
   the track's note still sounds as the step before it plays: with HLD AUTO
   the note is then held up to the step. A note that ended before gives a
