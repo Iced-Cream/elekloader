@@ -237,13 +237,14 @@ def test_core_ar2_sites():
     # sample services' two (0.34, samples.s: the span routine's entry and the sound setup menu's
     # row 1 add) and the slice and sample machines' eight (0.34: the sample rate set's call, page 2's
     # playhead, the SAMPLE view's knob draw, the knob name popup, FREEZE TRACK's bake, a faced
-    # knob's label, the trig's step and the knob key), and the USB return level's (0.35, usbmix.s)
-    assert len(mod['sites']) == 233
+    # knob's label, the trig's step and the knob key), and the USB return level's (0.35, usbmix.s),
+    # and the SAMPLE view's turn and key handlers (0.38, smplist.s)
+    assert len(mod['sites']) == 260
     # (0.17) the UI, MIDI and voice events' sites give "len" and "stock_sha256", no stock bytes,
     # the knob flags' and the sender's entry's too, and 0.30's libkeep.s and 0.31's routehold.s,
-    # and every 0.34 site (with page 2's draw pointer, now hashed too), and 0.35's usbmix.s
+    # and every 0.34 site (with page 2's draw pointer, now hashed too), 0.35's usbmix.s and 0.38's smplist.s
     ui = [x for x in mod['sites'] if 'stock_sha256' in x]
-    assert len(ui) == 58 and all('stock' not in x for x in ui)
+    assert len(ui) == 60 and all('stock' not in x for x in ui)
     # the sample services (samples.s): the span routine's entry displaces its first two
     # instructions (8 bytes, resumed at +8), and the menu's row 1 add is the constructor's
     # call and its stack clean-up (6); the slot clear's entry is slots.s's (0.30)

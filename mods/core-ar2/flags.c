@@ -10,13 +10,8 @@
  *     {first, last, flags}
  *
  * Only CORE_KNOB_LIST (0x10000: a turn or a push opens the knob's list) is
- * honoured; the other bits are masked off until each one is traced. An entry
- * never changes a stock id (below 555), nor an id without an entry.
- *
- * (0.38) core_knob_no_lists goes the other way, for a stock id: while a
- * function there answers 1 for it, stock reads its flags without
- * CORE_KNOB_LIST, so a machine that shows a value of its own on SMP's record
- * (core_knob_faces) turns it as a plain knob. flags.s
+ * honoured; the other bits are masked off until each one is traced. A stock
+ * id (below 555) is never changed, nor an id without an entry. flags.s
  * takes stock's five readers of the bit (OS 1.74): the flags getter
  * 0x40007234 (the destination knobs' value checks, 0x400aa4ac and
  * 0x400aa648), and the four inline reads in the knob set's turn
@@ -50,25 +45,10 @@ uint32_t core_knob_flags_of(int32_t id)
     return f & KNOWN;
 }
 
-typedef int (*core_knob_no_list_t)(int32_t id);     /* pages.h */
-extern const core_knob_no_list_t core_knob_no_lists[];     /* zero-terminated */
-
-/* flags.s: what stock reads for id in place of its record's flags */
-uint32_t core_knob_flags_now(uint32_t flags, int32_t id)
-{
-    const core_knob_no_list_t *f;
-    flags |= core_knob_flags_of(id);
-    if ((flags & KNOWN) && (uint32_t)id < STOCK_IDS)
-        for (f = core_knob_no_lists; *f; f++)
-            if ((*f)(id) == 1)
-                return flags & ~KNOWN;
-    return flags;
-}
-
 /* flags.s, from 0x40007234: stock's flags getter, record +0x24 of id
- * (record 0 above 468), as core_knob_flags_now has them */
+ * (record 0 above 468), with the id's entry flags */
 uint32_t core_param_flags(int32_t id)
 {
     const uint8_t *r = PARAMS + PARAM_SIZE * ((uint32_t)id < STOCK_IDS ? id : 0);
-    return core_knob_flags_now(*(const uint32_t *)(r + 0x24), id);
+    return *(const uint32_t *)(r + 0x24) | core_knob_flags_of(id);
 }
