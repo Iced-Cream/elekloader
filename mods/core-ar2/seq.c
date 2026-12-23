@@ -184,7 +184,7 @@ void core_seq_live(int track, uint32_t taken)
 #define NOTE_TRIG 0x180u                        /* a queued trig's flags, as stock tests them (0x40120042) */
 #define PATTERN_FLAGGED (*(volatile signed char *)0x405c8d06) /* the clock's pattern for a flagged track */
 #define CLOCK_STEP (-0xa7)                      /* from the clock's %a3: the step it makes */
-#define CLOCK_FLAG (-0xd)                       /* from the clock's %a3: > 0 the flagged pattern */
+#define CLOCK_FLAG (-0xd)                       /* from the clock's %a3: > 0 the flagged pattern; signed, rests at -1 */
 #define PLAY_STEP ((volatile unsigned char *)0x42ac13a0)    /* + track: PLAY's first step, as made */
 #define PLAY_PATTERN ((volatile signed char *)0x42ac13c7)   /* + track: its pattern */
 #define TR_SPEED 0x2c7u                         /* the track's speed (per-track scale mode) */
@@ -233,7 +233,7 @@ void core_seq_fired(int track, int slot, const volatile unsigned char *clock)
     if (TRIG_RECORD) {
         trigs |= 1u << track;
         if ((unsigned)slot < SLOTS) {
-            int p = clock[CLOCK_FLAG] > 0 ? PATTERN_FLAGGED : PATTERN_NOW;
+            int p = (signed char)clock[CLOCK_FLAG] > 0 ? PATTERN_FLAGGED : PATTERN_NOW;
             unsigned obj = PATTERNS + PATTERN_SIZE * (unsigned)p;
             queued[track][slot] = (unsigned)p < 128 ?
                 PACK(p, landing(obj, track, clock[CLOCK_STEP]) & 63, speed_in(obj, track) & 7) : 0;
