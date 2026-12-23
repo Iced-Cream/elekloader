@@ -222,6 +222,15 @@ struct core_knob_flag {
  *      "relocs": [[0, "abs32", "sym:my_no_list", 0]]} */
 typedef int (*core_knob_no_list_t)(int32_t id);
 
+/* core-ar2 0.38: close the sample list if it is open for a track (0..11):
+ * 1, or 0 when it isn't. The list writes the slot it was opened on into SMP
+ * when it is left with NO, whatever machine the track has by then. A mod
+ * whose machine has another value there closes it with put_back 1 before the
+ * track goes on its machine (ev_machine_set, pre 1), which is NO, and with 0,
+ * which writes nothing, when it finds it open over a sound of its own that
+ * came with a kit or a pattern. UI task. */
+int core_sample_list_close(int32_t track, int32_t put_back);
+
 /* core-ar2 0.38: a sound whose SMP word is no sample. Stock keeps with each
  * sound a reference to the sample in SMP's slot, and when the sound is loaded
  * it writes the slot that sample has by then over the word, or loads the

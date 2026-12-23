@@ -1241,7 +1241,7 @@ lookups 0x400a9000 and 0x400a9022 (`lock.c`, with the page's sound), and
 
 ## SMP without the sample list (0.38)
 
-`smplist.s` (its top comment), and `smplref.s` for a sound that keeps no
+`smplist.s` (its top comment), `core_sample_list_close` in `smplist.c`, and `smplref.s` for a sound that keeps no
 reference to a sample; docs/ADAPTING.md.
 
 ## Note ends, track mutes and DIN MIDI out (0.15)
