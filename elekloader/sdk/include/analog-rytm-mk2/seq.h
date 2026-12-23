@@ -151,7 +151,9 @@ const volatile uint16_t *core_track_words(int32_t t);
  * shuts the gate. For work that comes and goes, such as a glide. Track t's
  * pitch word (t 0..11) is CORE_PITCH[t], semitones in 16.16 with 60 at the
  * centre: stock writes it when a trig with a note is taken, and its machine
- * and sample layer read it every block. */
+ * and sample layer read it every block. That write comes before this event
+ * in the block, ev_voice_start after it: leave a track alone while its
+ * trig state (0x8000e508 + 4t) is 1, or its new note is lost. */
 #define CORE_PITCH ((volatile int32_t *)0x80006388)
 void core_pitch_open(void);
 
