@@ -285,6 +285,13 @@ int core_track_pool_sound(int32_t track);
  * the sound's machine has no such parameter. UI task only. */
 int core_param_set(int32_t track, int32_t index, int32_t value, int32_t out);
 
+/* core 0.38: sound index i's word as last set in track t's sound, by
+ * core_param_set, a knob or MIDI: the sound's own word follows a set up to
+ * about a second later, so a read of the sound just after one gives the old
+ * value. 0..0xffff, or -1 when the sound's machine has no such parameter. UI
+ * task only. */
+int core_param_word(int32_t track, int32_t index);
+
 /* core 0.15 */
 int core_voice_released(int32_t voice);
 

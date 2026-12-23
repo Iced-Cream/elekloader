@@ -3203,6 +3203,18 @@ def test_core_ar2_0_38_a_sound_that_plays_no_sample_keeps_no_reference():
     assert test_core_ar2_smplref.main() == 0
 
 
+def test_core_ar2_0_38_a_parameter_as_last_set():
+    """core-ar2 0.38: core_param_word, a sound's value as last set, before the sound's word has it. sound.c is built for
+    the computer and run by tests/test_core_ar2_paramword.py."""
+    import shutil
+    if not shutil.which('cc') or not os.path.exists(os.path.join(HERE, 'core_ar2_paramword_host.c')):
+        print('  skipped: no cc, or not the repository\'s folders')
+        return
+    sys.path.insert(0, HERE)
+    import test_core_ar2_paramword
+    assert test_core_ar2_paramword.main() == 0
+
+
 def test_core_ar2_0_38_machine_texts_and_faces():
     """core-ar2 0.38: an entry with CORE_MACHINE_FNS answers its knobs' value texts and faces by knob, after the
     mods' core_params and core_knob_faces entries, at param_value_text's last word (core_lock_text), in a number

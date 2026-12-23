@@ -38,22 +38,50 @@ int core_track_pool_sound(int32_t track)
  * (the live value, the kit word, a lock while live recording, the host's
  * notification, the view's redraw) and with out sends PARAM OUTPUT. UI task
  * only. */
+#ifndef APP                                 /* the host test's own */
 #define APP() (*(volatile uint32_t *)0x419f28a8)
+#define SET_VALUE ((void (*)(void *, int32_t, int32_t, int32_t, int32_t, int32_t))0x400a906c)
+#endif
 #define MODELS 0x1240
 #define MODEL_SIZE 0x1c
 #define SOUND_INDICES 42
-#define SET_VALUE ((void (*)(void *, int32_t, int32_t, int32_t, int32_t, int32_t))0x400a906c)
+
+typedef int32_t (*model_fn)(void *, int32_t);
+
+static int32_t model_call(void *model, int32_t slot, int32_t arg)
+{
+    return (*(model_fn *)(*(uint8_t **)model + slot))(model, arg);
+}
+
+/* the record id of a sound index in track t's model, 0 without one */
+static int32_t param_record(int32_t track, int32_t index, void **model)
+{
+    uintptr_t app = APP();
+    if (!app || (uint32_t)track >= TRACKS || (uint32_t)index >= SOUND_INDICES)
+        return 0;
+    *model = (void *)(app + MODELS + MODEL_SIZE * track);
+    int32_t id = model_call(*model, 0x4c, index);
+    return id > 0 ? id : 0;
+}
 
 int core_param_set(int32_t track, int32_t index, int32_t value, int32_t out)
 {
-    uint32_t app = APP();
-    if (!app || (uint32_t)track >= TRACKS || (uint32_t)index >= SOUND_INDICES)
-        return 0;
-    void *model = (void *)(app + MODELS + MODEL_SIZE * track);
-    int32_t (*record_of)(void *, int32_t) = *(int32_t (**)(void *, int32_t))(*(uint8_t **)model + 0x4c);
-    int32_t id = record_of(model, index);
-    if (id <= 0)
+    void *model;
+    int32_t id = param_record(track, index, &model);
+    if (!id)
         return 0;
     SET_VALUE(model, id, value & 0xffff, 0, 1, out != 0);
     return 1;
+}
+
+/* core_param_word (0.38): the value core_param_set or a knob set last. Stock's
+ * setter leaves a value in a buffer per track and id (0x4003355c), and the
+ * sound's word follows when the buffer is emptied (0x4003364a), up to about a
+ * second later. The model's slot +0x28 (0x400a8e66) reads the buffer first,
+ * then the word. UI task only. */
+int core_param_word(int32_t track, int32_t index)
+{
+    void *model;
+    int32_t id = param_record(track, index, &model);
+    return id ? model_call(model, 0x28, id) & 0xffff : -1;
 }

@@ -4402,6 +4402,8 @@ as LFO, velocity and aftertouch destinations.
 sound, or a pool sound under a sound lock (`core_track_pool_sound`).
 `core_param_set(t, index, value, out)` sets a sound parameter from the UI
 task as its knob does.
+The sound's own word follows a set up to about a second later:
+`core_param_word(t, index)` (0.38) gives the value as last set.
 
 A kit or sound that uses the machine, loaded on a build without the mod,
 gets DISABLE on that track, as stock does for any machine its voice may
