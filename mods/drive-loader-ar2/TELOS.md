@@ -29,6 +29,8 @@ name is another entry's there); a re-upload keeps its pointers and adds none (de
 
 DATA, END and ABORT run in the MIDI task under `dl_lock`; the rest runs a step a tick in the UI
 task (`dl_telos_tick`, from `dl_tick`), which answers when done, so a listing takes a tick an
-entry. One request at a time: another meanwhile gets `S_BUSY`. While SET's check runs the
+entry. READ starts in the UI task, which looks the name up; the MIDI task then answers further READs
+of that name at once, so a file doesn't take a tick for each 384 bytes. Another name, `.status`
+(built for each read), or any change under `/mods` since goes to the UI task again. One request at a time: another meanwhile gets `S_BUSY`. While SET's check runs the
 page's checks wait (`dl_telos_busy`); while the page saves, SET, DELETE, FORMAT and RESTART get
 `S_BUSY`; a SET that writes `/mods/active` bumps `dl_active_gen` and the page reads it again.
