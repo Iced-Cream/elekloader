@@ -14,12 +14,14 @@
  * three filled from the owners once at boot.
  *
  * So the set gets one owner of 52 or less, the first sharer, until those
- * tables are built. Then the other sharers' rows become copies of its row,
- * and the set's owner becomes 54, the sample page's: a knob, a CC, a p-lock
- * or core_param_set then reaches any track on any sharer, whichever track
- * is selected. What a record can hold only once (range, default, names,
- * the lists it is in) is the selected track's machine's
- * (core_share_show), and machines.c answers for another sound's by a face.
+ * tables are built (0x40006cd8, by ev_boot_drive). Then the other sharers'
+ * rows become copies of its row, and the set's owner becomes 54, the sample
+ * page's: a knob, a CC, a p-lock or core_param_set then reaches any track on
+ * any sharer, whichever track is selected. What a record can hold only once
+ * (range, default, names, the lists it is in) is the selected track's
+ * machine's (core_share_show, on ev_tick and before stock's machine setter),
+ * and machines.c answers for another sound's by a face. lock.c offers the
+ * set only to sounds on a sharer.
  *
  * Plain C with no addresses, so the host test builds it
  * (tests/test_core_ar2_machshare.py). */

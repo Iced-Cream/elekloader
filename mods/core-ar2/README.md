@@ -388,23 +388,11 @@ TEST machines have fewer records (machines.h) and +0x24 = 0 (34..42 and
 public records: 0x600, the LFO, velocity and aftertouch list kinds);
 core copies it from slot 35 only for `CORE_MACHINE_DESTS` entries.
 
-**Borrowed records (0.38).** `CORE_MACHINE_BORROW` (`core_knob_borrow`,
-knoborder.c): a record's owner (+0x00) and sound index (+0x04) are
-rewritten and its id moves from the lender's SRC page entry to the
-borrower's, before the order, names, ranges and MIDI are written, so every
-stock table built from the records follows. Not run on a unit.
-
-**Shared records (0.38).** `CORE_MACHINE_SHARE` (machshare.c,
-machines.c): the first sharer gets a full set at .boot, before any entry
-borrows. Once stock's tables by machine are built (`0x40006cd8`), at
-`ev_boot_drive`, its rows for sound index 9..16 (`0x413db5fc + 32 m`), CC
-and NRPN in are copied to the other sharers' and the set's owner becomes
-54, which stock's setter and queued-write drain take for any track (53 and
-up). Range, default, names and list bits are written for the machine of the
-selected track, on `ev_tick` and before stock's machine setter; a face
-answers for a sound on another sharer, and lock.c offers the set only to
-sounds on one. Built for the computer in `tests/test_core_ar2_machshare.py`;
-not run in an emulator or on a unit.
+**Borrowed and shared records (0.38).** `CORE_MACHINE_BORROW`
+(knoborder.c) moves a record to the borrower: its owner (+0x00), sound index
+(+0x04) and SRC page id, before stock builds its tables.
+`CORE_MACHINE_SHARE` gives entries one set (machshare.c's header). Neither
+has run on a unit, nor sharing in an emulator.
 
 **The trig getters.** `ENGINES[s]` is core's trampoline for slot s (one
 per slot, 19), which latches, for the voice v it is called with, the
