@@ -7,6 +7,7 @@
         .text
         .globl  core_lfo_apply, core_id_slot, core_dst_list_end, core_dst_label, core_dst_text
         .globl  core_rand_param, core_reload_body
+        .globl  core_machine_ids_site, core_machine_ids_body
         .align  2
 
         .equ    PSEUDO, 469
@@ -165,6 +166,30 @@ core_rand_param:
 1:      link.w  %fp,#-52
         movem.l %d2-%d5,(%sp)
         jmp     0x400aa332
+
+| (0.38) 0x400aa188(machine), the ids of a machine's records into the vector
+| at %a0, for RANDOMIZE PAGE and RELOAD PAGE on the SRC page: `lea
+| -20(%sp),%sp; movem.l %d2/%a2-%a4,(%sp)`. It answers the vector in %d0.
+| core_machine_ids (machines.c) calls stock through the second.
+core_machine_ids_site:
+        move.l  %a2,-(%sp)
+        move.l  %a0,%a2
+        move.l  8(%sp),-(%sp)
+        move.l  %a2,-(%sp)
+        jsr     core_machine_ids
+        addq.l  #8,%sp
+        move.l  %a2,%d0
+        move.l  (%sp)+,%a2
+        rts
+core_machine_ids_body:                  | (vector, machine)
+        move.l  8(%sp),-(%sp)
+        move.l  8(%sp),%a0              | the vector: one long further by now
+        jsr     1f
+        addq.l  #4,%sp
+        rts
+1:      lea     -20(%sp),%sp
+        movem.l %d2/%a2-%a4,(%sp)
+        jmp     0x400aa190
 
 | 0x400af32c, RELOAD PAGE's copy of the page's parameters (view, track, ids,
 | ...): `lea -60(%sp),%sp; movem.l %d2-%d7/%a2-%a6,(%sp)`. core_reload (lock.c)

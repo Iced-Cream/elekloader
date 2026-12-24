@@ -97,6 +97,15 @@ const char *core_project_name(void);
  * sound item at its vtable +0x28; machine is the one asked for. Read the
  * sound after (pre 0): stock can return without writing. */
 
+/* (core 0.38) ev_sound_init: void f(void *sound, int32_t machine), after
+ * stock gave a live sound its defaults for a machine: CLEAR TRACK SOUND,
+ * which keeps the machine and doesn't go through ev_machine_set, a new
+ * kit's sounds, one that can't be read. sound is the live sound's bytes
+ * (words at +0x14, the machine at +104), its fields already at their
+ * defaults and nothing told of it yet: a mod writes the words its machine
+ * has other defaults for. On any task: write to sound only, and call
+ * nothing of the UI's. UNDO puts the old sound back without it. */
+
 /* (core 0.37) ev_live_rec: int32_t f(int32_t track, int32_t note,
  * int32_t vel, int32_t step), where live recording (RECORD + PLAY) writes
  * a played trig into the current pattern, before stock writes it: track

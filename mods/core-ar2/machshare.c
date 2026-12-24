@@ -46,6 +46,7 @@ int32_t core_share_take(uint8_t *pages, uint8_t *records, uint32_t share, uint32
 void core_share_row(int32_t *table, int32_t from, int32_t to);
 void core_share_page(uint8_t *pages, int32_t from, int32_t to);
 void core_share_open(uint8_t *records, const int32_t ids[8]);
+void core_share_list(int32_t **out, const int32_t ids[8]);
 void core_share_show(uint8_t *records, const int32_t ids[8], const struct core_machine *m, const int32_t lists[8]);
 
 /* The set: the first sharer's own records, and what it lacks from the
@@ -100,6 +101,17 @@ void core_share_open(uint8_t *records, const int32_t ids[8])
     for (k = 0; k < 8; k++)
         if (ids[k])
             L(records + RECORD_SIZE * ids[k], 0x00) = EVERY_MACHINE;
+}
+
+/* the set's ids over those in out: begin, end */
+void core_share_list(int32_t **out, const int32_t ids[8])
+{
+    int32_t *id = out[0];
+    int k;
+    for (k = 0; k < 8 && id < out[1]; k++)
+        if (ids[k])
+            *id++ = ids[k];
+    out[1] = id;
 }
 
 /* The records as m's. lists[k]: the +0x24 word of the lists a machine's

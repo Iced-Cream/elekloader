@@ -325,11 +325,12 @@ def test_core_ar2_sites():
     lock = {int(x['addr'], 16): (x['op'], x['target']) for x in mod['sites']
             if x.get('target') in ('core_lfo_apply', 'core_id_slot', 'core_dst_list_end', 'core_dst_label',
                                    'core_dst_text', 'core_dst_slot_id', 'core_rand_param', 'core_reload',
-                                   'core_knob_label', 'core_knob_name')}
+                                   'core_machine_ids_site', 'core_knob_label', 'core_knob_name')}
     assert lock == {0x4009eac0: ('jmp', 'core_lfo_apply'), 0x40006ea8: ('jmp', 'core_id_slot'),
                     0x400aa31e: ('jmp', 'core_dst_list_end'), 0x4004a7e8: ('jmp', 'core_dst_label'),
                     0x400ffab2: ('jmp', 'core_dst_text'), 0x401dce70: ('ptr', 'core_dst_slot_id'),
                     0x400aa32a: ('jmp', 'core_rand_param'), 0x400af32c: ('jmp', 'core_reload'),
+                    0x400aa188: ('jmp', 'core_machine_ids_site'),
                     0x40037c1a: ('jsr', 'core_knob_label'), 0x40037d42: ('jsr', 'core_knob_label'),
                     0x400d37fa: ('jsr', 'core_knob_label'),
                     0x4003a1c6: ('jsr', 'core_knob_name'), 0x4003a8d6: ('jsr', 'core_knob_name')}, lock
