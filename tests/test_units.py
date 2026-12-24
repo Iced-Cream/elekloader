@@ -3142,6 +3142,31 @@ def test_core_ar2_0_38_borrowed_knobs():
     assert '#define CORE_MACHINE_BORROW 0x0010' in h
 
 
+def test_core_ar2_0_38_shared_knobs():
+    """core-ar2 0.38: the entries with CORE_MACHINE_SHARE get their set of records before any entry borrows, and the
+    set is opened to every machine after stock's last pass over the records. machshare.c is built for the computer
+    and run by tests/test_core_ar2_machshare.py."""
+    import json
+    import shutil
+    core = os.path.join(HERE, '..', 'mods', 'core-ar2')
+    assert 'machshare.c' in json.load(open(os.path.join(core, 'mod.json')))['sources']
+    src = open(os.path.join(core, 'machines.c')).read()
+    setup = src[src.index('static int machine_setup('):]
+    assert setup.index('if (sharer(s))') < setup.index('got = borrow(m);')
+    boot = src[src.index('void core_boot_init('):]
+    assert boot.index('share_setup();') < boot.index('machine_setup(*e);')
+    drive = src[src.index('int core_boot_drive_machines('):]
+    assert drive.index('share_setup();') < drive.index('machine_setup(*e);') < drive.index('MIDI_MAPS_BUILD();')
+    assert drive.index('MIDI_MAPS_BUILD();') < drive.index('share_open();')
+    h = open(os.path.join(HERE, '..', 'elekloader', 'sdk', 'include', 'analog-rytm-mk2', 'machines.h')).read()
+    assert '#define CORE_MACHINE_SHARE 0x0020' in h
+    if not shutil.which('cc'):
+        return
+    sys.path.insert(0, HERE)
+    import test_core_ar2_machshare
+    assert test_core_ar2_machshare.main() == 0
+
+
 def test_core_ar2_0_38_smp_without_its_list():
     """core-ar2 0.38: the SAMPLE view's own turn and key handlers, which open the sample list for SMP, hand over to
     every page's while a core_knob_no_lists function says so. smplist.c is built for the computer and run by

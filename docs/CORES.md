@@ -294,7 +294,8 @@ the one a mod that uses it names in `resources.core`.
   SRC page, as a filled TEST slot has them (0.38, `CORE_MACHINE_ORDER`;
   ADAPTING.md, "Machines (core-ar2 0.5, Analog Rytm MKII)").
   Records for the knobs a machine's slot has none for, from the TEST
-  machines no mod fills (0.38, `CORE_MACHINE_BORROW`; same section).
+  machines no mod fills (0.38, `CORE_MACHINE_BORROW`; same section), or one
+  set of records shared by several machines (0.38, `CORE_MACHINE_SHARE`).
   SMP's knob without the sample list while a mod's machine shows its own
   value there, and that value left alone as its sound is loaded (0.38,
   `core_knob_no_lists`, `core_sound_no_samples`; "Knob faces (core-ar2 0.15, Analog

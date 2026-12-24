@@ -285,13 +285,15 @@ static int same_category(const char *a, const char *b)
 /* (0.15) an id's category: a stock id's owner's name (SAMP, FILT, AMP,
  * as the menu's label: 0x40007296 of 0x40006eca), a pseudo id's own; 0 for
  * a machine's parameters and a pseudo id with none */
+int core_machine_shared(int32_t id, const uint8_t *sound);      /* machines.c (0.38) */
+
 static const char *category_of(int id)
 {
     unsigned code;
     int owner;
     if (id >= PSEUDO)
         return (code = pseudo_code(id)) != 0 && categories[code - FIRST_CODE][0] ? categories[code - FIRST_CODE] : 0;
-    if (id <= 0)
+    if (id <= 0 || core_machine_shared(id, 0))
         return 0;
     owner = ID_OWNER(id);
     return owner >= FIRST_OWNER && owner <= LAST_OWNER ? (const char *)OWNER_NAME(owner) : 0;
@@ -490,9 +492,11 @@ unsigned char *core_lock_sound(void *set)
 
 int core_lock_stock_takes(int id, const unsigned char *s)
 {
-    int slot = ID_SLOT(id);
+    int slot = ID_SLOT(id), shared = core_machine_shared(id, s);
     if (slot < 0 || slot > 41)
         return 0;
+    if (shared)                         /* (0.38) CORE_MACHINE_SHARE: its owner says every machine */
+        return shared == 2;
     return !ID_OF_MACHINE(id) || ID_MACHINE(id) == (signed char)s[104];
 }
 
@@ -502,7 +506,7 @@ int core_lock_stock_takes(int id, const unsigned char *s)
 int core_lock_fx_takes(int id)
 {
     int slot = ID_SLOT(id);
-    return slot >= 0 && slot <= 41 && !ID_OF_MACHINE(id);
+    return slot >= 0 && slot <= 41 && !ID_OF_MACHINE(id) && !core_machine_shared(id, 0);
 }
 
 /* the knob's mod parameter in the set's item: a parameter of the item's

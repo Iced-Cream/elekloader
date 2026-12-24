@@ -528,9 +528,13 @@ void core_kit_reload_all(void *app)
 typedef void (*ev_machine_set_t)(uint32_t pre, void *sound, int32_t machine, int32_t track);
 extern const ev_machine_set_t ev_machine_set[];
 
+void core_machine_share_set(uint32_t pre, int32_t machine);     /* machines.c */
+void core_machine_share_tick(void);
+
 void core_machine_set_tell(uint32_t pre, void *sound, int32_t machine, int32_t track)
 {
     const ev_machine_set_t *f;
+    core_machine_share_set(pre, machine);   /* (0.38) CORE_MACHINE_SHARE */
     for (f = ev_machine_set; *f; f++)
         (*f)(pre, sound, machine, track);
 }
@@ -630,6 +634,7 @@ void core_moments_tick(void *ctrl)
     unsigned short sr;
     int k, s;
     (void)ctrl;
+    core_machine_share_tick();          /* (0.38) */
     if (ring_out != ring_in)
         drain();
     sr = irq_mask();

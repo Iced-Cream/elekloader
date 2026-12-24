@@ -388,11 +388,11 @@ TEST machines have fewer records (machines.h) and +0x24 = 0 (34..42 and
 public records: 0x600, the LFO, velocity and aftertouch list kinds);
 core copies it from slot 35 only for `CORE_MACHINE_DESTS` entries.
 
-**Borrowed records (0.38).** `CORE_MACHINE_BORROW` (`core_knob_borrow`,
-knoborder.c): a record's owner (+0x00) and sound index (+0x04) are
-rewritten and its id moves from the lender's SRC page entry to the
-borrower's, before the order, names, ranges and MIDI are written, so every
-stock table built from the records follows. Not run on a unit.
+**Borrowed and shared records (0.38).** `CORE_MACHINE_BORROW`
+(knoborder.c) moves a record to the borrower: its owner (+0x00), sound index
+(+0x04) and SRC page id, before stock builds its tables.
+`CORE_MACHINE_SHARE` gives entries one set (machshare.c's header). Neither
+has run on a unit, nor sharing in an emulator.
 
 **The trig getters.** `ENGINES[s]` is core's trampoline for slot s (one
 per slot, 19), which latches, for the voice v it is called with, the
