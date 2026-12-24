@@ -267,15 +267,22 @@ const struct core_knob_face *core_machine_face(int32_t id, void *sound)
     const struct core_machine *m = knob_at(id, sound, &k);
     if (!m)
         return 0;
-    if ((f = core_machine_face_at(m, k, sound)) != 0 || m == shown || !shared_at(id, &k))
+    f = core_machine_face_at(m, k, sound);
+    if (m == shown || !shared_at(id, &k))
         return f;
+    own = f ? *f : (struct core_knob_face){ 0 };
     n = &m->knobs[k];                   /* the record is another machine's now: this one's, by its entry */
-    own.label = n->label;
-    own.name = n->name;
-    own.look = (m->flags & CORE_MACHINE_LOOKS) && m->looks ? m->looks[k].look : 0;
-    own.min = n->min << 8;
-    own.max = n->max << 8;
-    own.def = n->def << 8;
+    if (!own.label)
+        own.label = n->label;
+    if (!own.name)
+        own.name = n->name;
+    if (!own.look && (m->flags & CORE_MACHINE_LOOKS) && m->looks)
+        own.look = m->looks[k].look;
+    if (own.min >= own.max) {
+        own.min = n->min << 8;
+        own.max = n->max << 8;
+        own.def = n->def << 8;
+    }
     return &own;
 }
 
