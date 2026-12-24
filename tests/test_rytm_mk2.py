@@ -242,9 +242,9 @@ def test_core_ar2_sites():
     assert len(mod['sites']) == 263
     # (0.17) the UI, MIDI and voice events' sites give "len" and "stock_sha256", no stock bytes,
     # the knob flags' and the sender's entry's too, and 0.30's libkeep.s and 0.31's routehold.s,
-    # and every 0.34 site (with page 2's draw pointer, now hashed too), 0.35's usbmix.s and 0.38's smplist.s and smplref.s
+    # and every 0.34 site (with page 2's draw pointer, now hashed too), 0.35's usbmix.s and 0.38's smplist.s, smplref.s and lock.s
     ui = [x for x in mod['sites'] if 'stock_sha256' in x]
-    assert len(ui) == 62 and all('stock' not in x for x in ui)
+    assert len(ui) == 63 and all('stock' not in x for x in ui)
     # the sample services (samples.s): the span routine's entry displaces its first two
     # instructions (8 bytes, resumed at +8), and the menu's row 1 add is the constructor's
     # call and its stack clean-up (6); the slot clear's entry is slots.s's (0.30)
