@@ -4309,6 +4309,18 @@ parameters in those records (fx-sends, duck, voice-dac) move off them
 for this core; one that still uses a slot's records declares `"machine:<n>"` in
 its resources, and the linker refuses it next to a machine in that slot.
 
+The TEST slots have 53 records for the 72 knobs of nine machines, so a
+build that fills them all sets `CORE_MACHINE_SHARE` (core-ar2 0.38) in the
+`flags` of some: those entries share one set of eight records, taken from
+their slots, and what is left is lent to `CORE_MACHINE_BORROW`. Each keeps
+its names, ranges, defaults, looks and texts, its knobs are in the public
+order with CC 16..23 on A..H, and knobs, CCs, NRPNs, p-locks and
+`core_param_set` reach a track on any of them whichever track is selected.
+The entry's own `min`, `max` and `def` hold for a sound on it; a range read
+straight from the record is the selected track's machine's. A project can
+move an entry between shared and own records freely: a sound keeps its
+words by sound index either way.
+
 A filled TEST slot's SRC page shows the knobs in the public machines'
 order (core-ar2 0.15), `knobs[1..7]` on A..G and LEV on H (stock's TEST
 pages put LEV on A, mods/core-ar2/README.md "TEST slots: knob order and

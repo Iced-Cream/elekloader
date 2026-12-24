@@ -61,6 +61,16 @@
  * a mod that uses a TEST slot's records without an entry there can't be in a
  * build with a machine that borrows. Ask for "core": "0.38".
  *
+ * From core 0.38 the machines that set CORE_MACHINE_SHARE share one set of
+ * eight records, since the TEST slots have 53 for the 72 knobs of nine
+ * machines. The set is the first sharer's own records and what it lacks
+ * from the other sharers'; CORE_MACHINE_BORROW may take what is left. A
+ * sound keeps its words as with records of its own, a knob, CC, NRPN, p-lock
+ * or core_param_set reaches a track on any of them, and each has its names,
+ * ranges, defaults, looks and texts. The knobs are in the public order with
+ * CC 16..23 on A..H, as with CORE_MACHINE_ORDER. The LFO's list names the
+ * knobs' category as the sample page's.
+ *
  * Mods that used these records as spare parameters (fx-sends, duck,
  * voice-dac) move off them for 0.13; one that still uses a slot's records
  * declares "machine:<n>" in its resources, so the linker refuses it next to
@@ -146,6 +156,9 @@ struct core_machine {
 #define CORE_MACHINE_BORROW 0x0010  /* a named knob the slot has no record
                                        for takes one of a TEST machine no
                                        mod fills (above) */
+/* flags (core 0.38) */
+#define CORE_MACHINE_SHARE 0x0020   /* the knobs are on the one set of records
+                                       the machines with this flag share */
 
 /* core 0.15: a knob's look (docs/ADAPTING.md, "Machines (core-ar2 0.5,
  * Analog Rytm MKII)"). A slot's records keep the UI record stock built for

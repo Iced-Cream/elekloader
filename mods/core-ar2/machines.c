@@ -161,12 +161,77 @@ static void take_ref_midi(void)
 
 void core_store_boot_init(void);    /* store.c (0.14) */
 
+/* (0.38) CORE_MACHINE_SHARE (machshare.c): the machines that share one set
+ * of records. share_from: the slot the set was made for, -1 while there is
+ * none. shown: the machine the records' ranges, names and lists are of. */
+#include "analog-rytm-mk2/pages.h"
+
+int32_t core_share_take(uint8_t *pages, uint8_t *records, uint32_t share, uint32_t taken, uint32_t *lent,
+                        const int32_t ref[8][2], int32_t ids[8]);
+void core_share_row(int32_t *table, int32_t from, int32_t to);
+void core_share_page(uint8_t *pages, int32_t from, int32_t to);
+void core_share_open(uint8_t *records, const int32_t ids[8]);
+void core_share_show(uint8_t *records, const int32_t ids[8], const struct core_machine *m, const int32_t lists[8]);
+void *core_current_sound_item(void);    /* moments.c */
+
+#define SOUND_MACHINE 104               /* a live sound's machine byte */
+static int32_t share_from = -1, share_ids[8];
+static const struct core_machine *shown;
+static uint8_t setting;                 /* stock is giving a track the machine shown */
+
+static const struct core_machine *sharer(int32_t s)
+{
+    const struct core_machine *m = s >= SLOT_FIRST && s <= SLOT_LAST ? slot_machine[s - SLOT_FIRST] : 0;
+    return share_from >= 0 && m && m->engine && (m->flags & CORE_MACHINE_SHARE) ? m : 0;
+}
+
+/* the sharer a live sound is on (0: the current track's), or 0 */
+static const struct core_machine *sharer_of(const uint8_t *sound)
+{
+    if (!sound) {
+        if (setting)
+            return shown;
+        sound = core_current_sound_item();
+    }
+    return sound ? sharer(sound[SOUND_MACHINE]) : 0;
+}
+
+/* 1 for a record of the set; *k: its knob */
+static int shared_at(int32_t id, int32_t *k)
+{
+    if (share_from < 0 || id <= 0)
+        return 0;
+    for (*k = 0; *k < 8; (*k)++)
+        if (share_ids[*k] == id)
+            return 1;
+    return 0;
+}
+
+/* lock.c: 0 when id is no shared record; else 1, or 2 when sound's machine
+ * is one that has it */
+int core_machine_shared(int32_t id, const uint8_t *sound)
+{
+    int32_t k;
+    return !shared_at(id, &k) ? 0 : sound && sharer_of(sound) ? 2 : 1;
+}
+
 /* (0.38) machfns.c: the machine filling the slot of stock record id, and
  * the knob (knobs[]' index) the record is, else 0 */
 const struct core_machine *core_machine_knob_at(const uint8_t *records, int32_t id,
                                                 const struct core_machine *const *slots, int32_t *k);
 int core_machine_text_at(const struct core_machine *m, int32_t k, int32_t value, char *buf);
 const struct core_knob_face *core_machine_face_at(const struct core_machine *m, int32_t k, void *sound);
+
+/* the machine and knob of stock record id: its slot's, or for a shared
+ * record sound's (0: the current track's) */
+static const struct core_machine *knob_at(int32_t id, const uint8_t *sound, int32_t *k)
+{
+    const struct core_machine *m;
+    if (!shared_at(id, k))
+        return core_machine_knob_at(RECORDS, id, slot_machine, k);
+    m = sharer_of(sound);
+    return m && m->knobs[*k].name ? m : 0;
+}
 
 /* (0.15) looks.c: the look core_machines gives stock record id, while a
  * mod fills its slot (CORE_MACHINE_LOOKS; machines.h), else 0 */
@@ -175,7 +240,7 @@ const struct core_machine_look *core_machine_look_of(int32_t id)
     const struct core_machine *m;
     const struct core_machine_look *l;
     int32_t k;
-    if (!(m = core_machine_knob_at(RECORDS, id, slot_machine, &k)))
+    if (!(m = knob_at(id, 0, &k)))
         return 0;
     if (!(m->flags & CORE_MACHINE_LOOKS) || !m->looks)
         return 0;
@@ -189,15 +254,29 @@ const struct core_machine_look *core_machine_look_of(int32_t id)
 int core_machine_text(int32_t id, int32_t value, char *buf)
 {
     int32_t k;
-    const struct core_machine *m = core_machine_knob_at(RECORDS, id, slot_machine, &k);
+    const struct core_machine *m = knob_at(id, 0, &k);
     return m ? core_machine_text_at(m, k, value, buf) : 0;
 }
 
 const struct core_knob_face *core_machine_face(int32_t id, void *sound)
 {
+    static struct core_knob_face own;
+    const struct core_knob_face *f;
+    const struct core_machine_knob *n;
     int32_t k;
-    const struct core_machine *m = core_machine_knob_at(RECORDS, id, slot_machine, &k);
-    return m ? core_machine_face_at(m, k, sound) : 0;
+    const struct core_machine *m = knob_at(id, sound, &k);
+    if (!m)
+        return 0;
+    if ((f = core_machine_face_at(m, k, sound)) != 0 || m == shown || !shared_at(id, &k))
+        return f;
+    n = &m->knobs[k];                   /* the record is another machine's now: this one's, by its entry */
+    own.label = n->label;
+    own.name = n->name;
+    own.look = (m->flags & CORE_MACHINE_LOOKS) && m->looks ? m->looks[k].look : 0;
+    own.min = n->min << 8;
+    own.max = n->max << 8;
+    own.def = n->def << 8;
+    return &own;
 }
 
 /* (0.15) Which knob of the SRC page shows a record is not in the record:
@@ -275,6 +354,18 @@ int core_machine_voices(int32_t m)
 
 int core_machine_knob(int32_t m, int32_t k, int32_t *min, int32_t *max, int32_t *def)
 {
+    const struct core_machine *e = sharer(m);
+    if (e) {                            /* (0.38) the record may be another machine's now */
+        if ((uint32_t)k >= 8 || !share_ids[k] || !e->knobs[k].name)
+            return 0;
+        if (min)
+            *min = e->knobs[k].min << 8;
+        if (max)
+            *max = e->knobs[k].max << 8;
+        if (def)
+            *def = e->knobs[k].def << 8;
+        return 1;
+    }
     if ((uint32_t)m >= MACHINES || (uint32_t)k >= 8 || rec_of[m][k] == NO_RECORD)
         return 0;
     const uint8_t *r = RECORDS + RECORD_SIZE * rec_of[m][k];
@@ -293,9 +384,10 @@ int core_machine_defaults(int32_t m, uint16_t *blk)
     if ((uint32_t)m >= MACHINES)
         return 0;
     for (int k = 0; k < 8; k++) {
-        if (rec_of[m][k] == NO_RECORD)
+        int32_t def;
+        if (!core_machine_knob(m, k, 0, 0, &def))
             continue;
-        blk[k] = (uint16_t)L(RECORDS + RECORD_SIZE * rec_of[m][k], 0x10);
+        blk[k] = (uint16_t)def;
         got |= 1 << k;
     }
     return got;
@@ -332,20 +424,103 @@ static uint32_t done;
  * takes others in turn, flag or not. Returns the knobs that got one. */
 static uint32_t lent;
 
-static uint32_t borrow(const struct core_machine *m)
+static uint32_t entries(uint32_t flag)      /* bit n: slot 34 + n has an entry (with flag) */
 {
     const struct core_machine *const *e;
-    uint32_t want = 0, taken = 0;
+    uint32_t bits = 0;
+    for (e = core_machines; *e; e++)
+        if ((*e)->slot >= SLOT_FIRST && (*e)->slot <= SLOT_LAST && (!flag || ((*e)->engine && ((*e)->flags & flag))))
+            bits |= 1u << ((*e)->slot - SLOT_FIRST);
+    return bits;
+}
+
+/* (0.38) what the set left of the sharers' own records may be lent */
+static uint32_t taken_slots(void)
+{
+    uint32_t taken = entries(0);
+    if (share_from >= 0)
+        taken = (taken & ~entries(CORE_MACHINE_SHARE)) | 1u << (share_from - SLOT_FIRST);
+    return taken;
+}
+
+static uint32_t borrow(const struct core_machine *m)
+{
+    uint32_t want = 0;
     int32_t s = m->slot;
     if (!m->engine || !((m->flags & CORE_MACHINE_BORROW) || (lent >> (s - SLOT_FIRST) & 1)))
         return 0;
-    for (e = core_machines; *e; e++)
-        if ((*e)->slot >= SLOT_FIRST && (*e)->slot <= SLOT_LAST)
-            taken |= 1u << ((*e)->slot - SLOT_FIRST);
     for (int k = 0; k < 8; k++)
         if (m->knobs[k].name)
             want |= 1u << k;
-    return core_knob_borrow(SRC_PAGES, RECORDS, s, want, taken, &lent);
+    return core_knob_borrow(SRC_PAGES, RECORDS, s, want, taken_slots(), &lent);
+}
+
+/* (0.38) the shared set, before any entry borrows */
+static void share_setup(void)
+{
+    if (share_from >= 0 || !entries(CORE_MACHINE_SHARE))
+        return;
+    take_ref_midi();
+    share_from = core_share_take(SRC_PAGES, RECORDS, entries(CORE_MACHINE_SHARE), entries(0), &lent,
+                                 (const int32_t (*)[2])ref_midi, share_ids);
+}
+
+/* the records as m's (0: none of the sharers'); UI task */
+static void share_show(const struct core_machine *m)
+{
+    static int32_t lists[8];
+    static uint8_t have;
+    if (!have) {                        /* the hidden machines' own */
+        for (int k = 0; k < 8; k++) {
+            uint8_t *q = ref_record(k);
+            lists[k] = q ? L(q, 0x24) : 0;
+        }
+        have = 1;
+    }
+    core_share_show(RECORDS, share_ids, m, lists);
+    shown = m;
+}
+
+/* moments.c, each ev_tick: the selected track's machine */
+void core_machine_share_tick(void)
+{
+    const struct core_machine *m;
+    if (share_from >= 0 && !setting && (m = sharer_of(0)) != shown)
+        share_show(m);
+}
+
+/* moments.c, around stock's machine setter, which gives the sound the
+ * records' defaults */
+void core_machine_share_set(uint32_t pre, int32_t machine)
+{
+    if (share_from < 0)
+        return;
+    setting = 0;
+    if (pre && sharer(machine)) {
+        share_show(sharer(machine));
+        setting = 1;
+    } else
+        core_machine_share_tick();
+}
+
+/* Stock's tables by machine, eight record ids each: sound index 9..16, CC 16..23
+ * in, NRPN 1:0..7 in. Once, after stock's last pass over the records. */
+#define INDEX_IDS ((int32_t *)0x413db5fc)
+#define CC_IDS ((int32_t *)0x413dd3b4)
+#define NRPN_IDS ((int32_t *)0x413dcd14)
+
+static void share_open(void)
+{
+    if (share_from < 0)
+        return;
+    for (int32_t s = SLOT_FIRST; s <= SLOT_LAST; s++)
+        if (s != share_from && sharer(s)) {
+            core_share_row(INDEX_IDS, share_from, s);
+            core_share_row(CC_IDS, share_from, s);
+            core_share_row(NRPN_IDS, share_from, s);
+        }
+    core_share_open(RECORDS, share_ids);
+    share_show(0);
 }
 
 static int machine_setup(const struct core_machine *m)
@@ -367,6 +542,11 @@ static int machine_setup(const struct core_machine *m)
     if (m->label)
         NAMES[2 * s + 1] = m->label;
     take_ref_midi();
+    if (sharer(s)) {                    /* (0.38) the set's records, which share_show writes */
+        if (s != share_from)
+            core_share_page(SRC_PAGES, share_from, s);
+        return 1;
+    }
     got = borrow(m);                    /* before the page's order: it shows them too */
     if (m->engine && (s >= SLOT_TEST || (m->flags & CORE_MACHINE_ORDER)))
         place_knobs(s);                 /* a mod's own machine; a stock one keeps its order */
@@ -405,6 +585,7 @@ void core_boot_init(void)
 {
     const struct core_machine *const *e;
     core_store_boot_init();
+    share_setup();
     for (e = core_machines; *e; e++)
         machine_setup(*e);
     file_records();
@@ -437,11 +618,13 @@ int core_boot_drive_machines(void)
 {
     const struct core_machine *const *e;
     int n = 0;
+    share_setup();
     for (e = core_machines; *e; e++)
         n += machine_setup(*e);
     if (n) {
         file_records();
         MIDI_MAPS_BUILD();
     }
+    share_open();
     return n;
 }
