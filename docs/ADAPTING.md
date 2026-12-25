@@ -3152,6 +3152,11 @@ sites, with `analog-rytm-mk2/moments.h`:
   paste and clear, Overbridge. One site for every mod that follows a
   machine change (smpl-machines 0.7 uses it). Read the sound after: stock
   can return without writing.
+- `ev_sound_init` (core 0.38), `f(sound, machine)`: stock gave a live sound
+  its defaults for a machine (CLEAR TRACK SOUND, which doesn't go through
+  `ev_machine_set`, or a new kit's sounds). A mod whose machine has other
+  defaults on the SMPL page writes them into the sound. On any task: write
+  to the sound only.
 - `ev_live_rec` (core 0.37), `int32_t f(track, note, vel, step)`: a trig
   live recording is about to write into the current pattern, before stock
   writes it; nonzero takes it (stock writes nothing).

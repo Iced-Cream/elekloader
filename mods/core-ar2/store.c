@@ -1241,22 +1241,30 @@ int st_track_init(unsigned char *track, int a)
 }
 
 extern volatile unsigned char core_range_plain;     /* looks.c */
+/* (0.38) ev_sound_init (moments.h): after a sound's defaults, on any task */
+typedef void (*ev_sound_init_t)(void *sound, int machine);
+extern const ev_sound_init_t ev_sound_init[];
+void core_machine_share_init(unsigned char *sound, int machine);     /* machines.c */
 
 /* stock's body (0x400122b6) reads each parameter's default through range(id)
  * (0x40012320), which core answers with a knob face's default for the
  * current track's sound: while it runs, the records' own (a CREATE NEW from
  * a track on a faced machine left that machine's defaults in the new
  * sounds, found 2026-12-14) */
-int st_sound_init(unsigned char *sound, int a, int b, int c)
+int st_sound_init(unsigned char *sound, int track, int machine, int c)
 {
+    const ev_sound_init_t *f;
     int r, j;
     core_range_plain++;
-    r = st_sound_init_body(sound, a, b, c);
+    r = st_sound_init_body(sound, track, machine, c);
     core_range_plain--;
     if (sound) {
         core_ext_forget(sound);
         for (j = 0; j < SOUND_BYTES; j++)
             sound[SOUND_HOME + sound_at(j)] = 0;
+        core_machine_share_init(sound, machine);
+        for (f = ev_sound_init; machine >= 0 && *f; f++)
+            (*f)(sound, machine);
     }
     return r;
 }

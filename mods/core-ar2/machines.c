@@ -171,10 +171,12 @@ int32_t core_share_take(uint8_t *pages, uint8_t *records, uint32_t share, uint32
 void core_share_row(int32_t *table, int32_t from, int32_t to);
 void core_share_page(uint8_t *pages, int32_t from, int32_t to);
 void core_share_open(uint8_t *records, const int32_t ids[8]);
+void core_share_list(int32_t **out, const int32_t ids[8]);
 void core_share_show(uint8_t *records, const int32_t ids[8], const struct core_machine *m, const int32_t lists[8]);
 void *core_current_sound_item(void);    /* moments.c */
 
 #define SOUND_MACHINE 104               /* a live sound's machine byte */
+#define SOUND_WORDS 0x14                /* and its words, by sound index */
 static int32_t share_from = -1, share_ids[8];
 static const struct core_machine *shown;
 static uint8_t setting;                 /* stock is giving a track the machine shown */
@@ -508,6 +510,35 @@ void core_machine_share_set(uint32_t pre, int32_t machine)
         setting = 1;
     } else
         core_machine_share_tick();
+}
+
+/* lock.s: 0x400aa188's body, the ids of machine's records into out, a
+ * vector of ids: begin, end, the end of its block */
+extern void core_machine_ids_body(int32_t **out, int32_t machine);
+
+/* 0x400aa188: the records RELOAD PAGE and RANDOMIZE PAGE take on the SRC
+ * page, stock's by owner. The set's owner is no machine, so for a sharer
+ * its ids are put over machine 0's, which are eight (stock makes room for
+ * eight at first). What is left of the sharer's own records stays out:
+ * nothing shows it, and its sound words are the set's. */
+void core_machine_ids(int32_t **out, int32_t machine)
+{
+    int on = sharer(machine) != 0;
+    core_machine_ids_body(out, on ? 0 : machine);
+    if (on)
+        core_share_list(out, share_ids);
+}
+
+/* store.c: stock gave sound its defaults for machine (st_sound_init), on
+ * any task. The set's are the selected track's machine's, so a sharer's
+ * come from its entry. */
+void core_machine_share_init(uint8_t *sound, int32_t machine)
+{
+    const struct core_machine *m = sharer(machine);
+    int32_t k;
+    for (k = 0; m && k < 8; k++)
+        if (m->knobs[k].name)
+            *(uint16_t *)(sound + SOUND_WORDS + 2 * (9 + k)) = (uint16_t)(m->knobs[k].def << 8);
 }
 
 /* Stock's tables by machine, eight record ids each: sound index 9..16, CC 16..23
