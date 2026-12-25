@@ -3,8 +3,8 @@
 /* Part of elekloader, https://github.com/elekloader/elekloader (see NOTICE). */
 /* core-ar2 0.15: mod folders in the +Drive file browser (docs/ADAPTING.md, "Mod
  * folders in the +Drive browser (core-ar2 0.15, Analog Rytm MKII)"). A mod lists
- * a folder of its own after the +Drive's root entries in SETTINGS > SAMPLES
- * and the sample slot browser, browsed with the browser's own keys:
+ * a folder of its own after the +Drive's root entries in SETTINGS > SAMPLES,
+ * browsed with the browser's own keys:
  *
  *     static const struct core_drive_folder my_folder = {
  *         "SIDECAR", my_list, my_entry, my_parent, my_load};
@@ -23,8 +23,8 @@
  * Folders are numbered by the mod: 0 is the mod's folder itself, the others
  * 1..1022 as the mod likes. A folder's entries are 0..n-1, subfolders and
  * files in the order the mod gives them; a file is named by its folder and
- * its index there (at most 1023 entries a folder). Each call runs in the UI
- * task, while the browser reads the folder, and must not wait:
+ * its index there (at most 1023 entries a folder). Each call but load runs in
+ * the UI task, while the browser reads the folder, and none must wait:
  *
  *   list(folder)        the number of entries known for folder now, or -1
  *                       none yet. Called at each read of the folder, and for
@@ -38,11 +38,15 @@
  *   load(folder, i)     LOAD TO PROJ on file i: nonzero taken (it counts in
  *                       stock's "N SAMPLES LOADED"; nothing goes into the
  *                       Rytm's sample memory), 0 refused. May be 0 (none).
+ *                       Runs in the task of stock's job, one file after
+ *                       another, while the UI task goes on: what both
+ *                       touch must allow for that.
  *
  * At most 8 mod folders show; the name is 1..23 characters, no '/', and
  * never "mods" (the Drive Loader's) or the name of a real entry in the root
- * (that real one shows, the mod's doesn't). The folders show only in the
- * browser, not to the +Drive's USB transfer or other readers.
+ * (that real one shows, the mod's doesn't). The folders show only in
+ * SAMPLES: not in the sample slot browser, whose slots a mod's file can't
+ * fill, and not to the +Drive's USB transfer or other readers.
  */
 #ifndef ELEKLOADER_AR2_DRIVE_H
 #define ELEKLOADER_AR2_DRIVE_H
@@ -68,5 +72,12 @@ struct core_drive_folder {
  * of the mod's folders is open. Any task or interrupt; never waits. Call it
  * when a listing is complete, not for each part of it. */
 void core_drive_refill(const struct core_drive_folder *f, int32_t folder);
+
+/* Why load refuses: call it in load, before it returns 0. When a LOAD TO PROJ
+ * loaded nothing at all, the Rytm shows the last such text in place of its own
+ * SAMPLE MEMORY FULL. At most 39 characters, '\n' begins a line, a '%' shows as
+ * a space. text must stay until load returns. When some files were loaded,
+ * stock's "n/m SAMPLES LOADED" shows as ever. */
+void core_drive_say(const char *text);
 
 #endif

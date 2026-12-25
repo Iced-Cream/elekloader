@@ -14,8 +14,9 @@
  * resolve 0x40080504 (a node: byte 0 bit 0 a folder, byte 1 bit 0
  * write-protected, bit 1 a size at +8), exists 0x400807d2, the size walks
  * 0x40080910 and 0x400808b6. SAMPLES and the slot browser are SampleManager
- * views (vtables 0x401e8438, 0x401e710c) with the model at +0x538 and their
- * list at +0x38; after an edit stock refreshes a folder with the model's
+ * views (vtables 0x401e8438, 0x401e710c) with their +Drive model at +0x540,
+ * the project's list at +0x548, the one of them that shows at +0x538 and
+ * their list at +0x38; after an edit stock refreshes a folder with the model's
  * method +8 (0x4007ede0) and marks the list (0x40078580), and the view's
  * tick (0x400e4d84) runs each UI tick while the view is shown, called
  * through the list's vtable +0x30 (0x401e84f8, 0x401e71cc).
@@ -23,10 +24,18 @@
  * Mod entries are ids 0x7E000000 | slot << 21 | file << 20 | folder << 10
  * | index: stock's own ids are 2..65535 on the card and 0x1000002.. in RAM.
  * Core answers every node call for them, serves their folders in readdir
- * when the model's fill reads them, and appends the mod folders after the
- * root's last entry in that fill only (the USB transfer and the Drive
- * Loader read the root by other paths and never see them). The guards keep
- * them away from stock's writes and its sample loader.
+ * and appends the mod folders after the root's last entry for one model
+ * only, SAMPLES'. Each view makes its own; core notes SAMPLES' where the main
+ * screen makes that view (0x400dba6c, once, at boot). The slot browser, the
+ * USB transfer, the Drive Loader and SAVE RECORDING read the root with
+ * others and never see them: a mod's file can't fill a sample slot. The
+ * guards keep them away from stock's writes and its sample loader.
+ *
+ * LOAD TO PROJ is a job: a worker task goes through the marked entries
+ * (0x400ea77c), then the UI task picks the text by the number loaded alone
+ * (0x400e7d82): none is SAMPLE MEMORY FULL. A mod that refuses gives its own
+ * text for that (core_drive_say). It is tied to the job by the address of
+ * the job's list of entries, which both parts have.
  *
  * A refill (core_drive_refill, any task) is a flag; the shown view's tick
  * (UI task) reads the folder again when it is the one open.
@@ -51,9 +60,8 @@ extern const struct core_drive_folder *const core_drive_folders[];   /* zero-ter
 
 /* ---- stock's ---- */
 #define ROOT_ID 2u                    /* the +Drive root's id */
-#define FILL_LO 0x4007e950u           /* the model's fill: its readdir calls */
-#define FILL_HI 0x4007eb70u
-#define VIEW_MODEL 0x538              /* SampleManager: its directory model */
+#define VIEW_SHOWN 0x538              /* SampleManager: the model that shows */
+#define VIEW_MODEL 0x540              /* its +Drive directory model */
 #define VIEW_LIST 0x38                /* its list */
 #define MODEL_DIR 0x110               /* the model's dir handle; +0 the folder's id */
 #define MODEL_REFRESH 8               /* the model's vtable: read the folder again */
@@ -91,6 +99,7 @@ static const struct core_drive_folder *folders[SLOTS];
 static volatile uint8_t nfolders = 0xff;          /* 0xff: not read yet */
 static volatile uint8_t pend[SLOTS];
 static volatile int32_t want[SLOTS];             /* the folder to read again; -1 any */
+static const uint8_t *samples;                   /* SAMPLES' directory model, 0 before there is one */
 static uint8_t clash;                            /* bit s: a real root entry has slot s's name, this listing */
 
 static int lower(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
@@ -224,7 +233,7 @@ static int32_t serve(struct dirh *d, struct rec *r)
     return 1;
 }
 
-/* the root's mod folders, after its last entry (the fill only) */
+/* the root's mod folders, after its last entry (SAMPLES' model only) */
 static int32_t append(struct dirh *d, struct rec *r)
 {
     uint32_t s = d->index - ROOT_MARK, n = count();
@@ -251,8 +260,14 @@ int32_t core_drive_check_stock(uint32_t *, void *);
 int32_t core_drive_mkdir_stock(const char *);
 int32_t core_sample_load(void *, uint32_t *, int32_t);           /* samples.c */
 
-/* readdir(handle, record) -> 1 an entry, 0 the end, -1 an error; ret: the caller */
-int32_t core_drive_readdir(struct dirh *d, struct rec *r, uint32_t ret)
+/* the main screen has made the view SAMPLES */
+void core_drive_samples(const uint8_t *view)
+{
+    samples = *(const uint8_t *const *)(view + VIEW_MODEL);
+}
+
+/* readdir(handle, record) -> 1 an entry, 0 the end, -1 an error */
+int32_t core_drive_readdir(struct dirh *d, struct rec *r)
 {
     int32_t got;
     uint32_t s, n;
@@ -260,7 +275,7 @@ int32_t core_drive_readdir(struct dirh *d, struct rec *r, uint32_t ret)
         return core_drive_readdir_stock(d, r);
     if (IS_MOD(d->id))
         return serve(d, r);
-    if (d->id != ROOT_ID || ret < FILL_LO || ret >= FILL_HI || !(n = count()))
+    if (d->id != ROOT_ID || !samples || (const uint8_t *)d != samples + MODEL_DIR || !(n = count()))
         return core_drive_readdir_stock(d, r);
     if (d->index >= ROOT_MARK && d->index <= ROOT_MARK + SLOTS)
         return append(d, r);
@@ -362,16 +377,42 @@ int32_t core_drive_mkdir(const char *path)
     return core_drive_mkdir_stock(path);
 }
 
+/* ---- the text of a job that loaded nothing ---- */
+#define SAY_MOST 39                              /* stock prints it into 40 bytes, as a format */
+char core_drive_text[SAY_MOST + 1];
+uint32_t core_drive_job;                         /* the job the text is for: where its list begins; 0 none (drive.s reads both) */
+static const char *said;                         /* by the load that runs */
+
+void core_drive_say(const char *text)
+{
+    said = text;
+}
+
+static void refused(uint32_t job)
+{
+    int k;
+    if (!said || !said[0])
+        return;
+    core_drive_job = 0;
+    for (k = 0; k < SAY_MOST && said[k]; k++)
+        core_drive_text[k] = said[k] == '%' ? ' ' : said[k];
+    core_drive_text[k] = 0;
+    core_drive_job = job;
+}
+
 /* LOAD TO PROJ's file reference (out, model, index), for its job only (the
  * browser asks the same call for every row it draws): 1 a mod file's,
- * answered here, 0 stock's */
-int32_t core_drive_ref(uint32_t *out, const uint8_t *model, int32_t index)
+ * answered here, 0 stock's. job: where the job's list begins; next: its
+ * entry after this one */
+int32_t core_drive_ref(uint32_t *out, const uint8_t *model, int32_t index, uint32_t job, uint32_t next)
 {
     const uint8_t *begin = *(const uint8_t *const *)(model + 0x104);
     const uint8_t *end = *(const uint8_t *const *)(model + 0x108);
     const struct rec *r;
     const struct core_drive_folder *d;
     uint32_t id;
+    if (next - 4 == job)
+        core_drive_job = 0;         /* a job's first entry: an earlier one's text is not for it */
     if (index < 0 || begin + 8 * index >= end)
         return 0;
     r = *(const struct rec *const *)(begin + 8 * index);
@@ -381,20 +422,24 @@ int32_t core_drive_ref(uint32_t *out, const uint8_t *model, int32_t index)
     out[0] = out[1] = id;
     out[2] = out[3] = 0;
     d = of(id);
+    said = 0;
     if (d && (id & FILE_BIT) && d->load && d->load(FOLDER(id), INDEX(id)))
         out[0] = TAKEN;
+    else
+        refused(job);
     return 1;
 }
 
 /* SampleManager's tick, UI task: its list's vtable +0x30 (stock's thunk
  * 0x400e4db6 takes the list, view+0x38, back to the view; the view's own
  * +0x98 is never called). A refill of the open mod folder reads it again,
- * as stock does after a CREATE DIR */
+ * as stock does after a CREATE DIR. Not while the project's list shows: its
+ * model is another class, and showing the +Drive again reads the folder */
 void core_drive_list_tick(void *list)
 {
     void *view = (uint8_t *)list - VIEW_LIST;
     uint8_t *model = *(uint8_t **)((uint8_t *)view + VIEW_MODEL);
-    if (model) {
+    if (model && model == *(uint8_t **)((uint8_t *)view + VIEW_SHOWN)) {
         uint32_t id = *(uint32_t *)(model + MODEL_DIR), s = SLOT(id);
         if (IS_MOD(id) && !(id & FILE_BIT) && s < count() && pend[s]
             && (want[s] < 0 || (uint32_t)want[s] == FOLDER(id))) {
