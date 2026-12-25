@@ -234,8 +234,8 @@ def test_core_ar2_sites():
     # reload's (0.30, slots.s) and the library's get and put (0.30, libkeep.s), and the routing
     # holds' two and the Overbridge fetch's call (0.31, routehold.s), and the Overbridge
     # packers' two (0.33, rows.s), less the route entries' two of three (0.33, routes.s), and the
-    # sample services' two (0.34, samples.s: the span routine's entry and the sound setup menu's
-    # row 1 add) and the slice and sample machines' eight (0.34: the sample rate set's call, page 2's
+    # sample services' (0.34, samples.s: the span routine's entry), the menu rows' (0.37,
+    # menurows.s) and the slice and sample machines' eight (0.34: the sample rate set's call, page 2's
     # playhead, the SAMPLE view's knob draw, the knob name popup, FREEZE TRACK's bake, a faced
     # knob's label, the trig's step and the knob key), and the USB return level's (0.35, usbmix.s),
     # the SAMPLE view's turn and key handlers and the records of a machine (0.38, smplist.s, lock.s)
@@ -246,13 +246,11 @@ def test_core_ar2_sites():
     ui = [x for x in mod['sites'] if 'stock_sha256' in x]
     assert len(ui) == 63 and all('stock' not in x for x in ui)
     # the sample services (samples.s): the span routine's entry displaces its first two
-    # instructions (8 bytes, resumed at +8), and the menu's row 1 add is the constructor's
-    # call and its stack clean-up (6); the slot clear's entry is slots.s's (0.30)
+    # instructions (8 bytes, resumed at +8); the slot clear's entry is slots.s's (0.30)
     sm = {x['addr']: (x['len'], x['op'], x['target']) for x in mod['sites']
-          if x.get('target') in ('core_span_site', 'core_sample_clear_site', 'core_sound_rows_site')}
+          if x.get('target') in ('core_span_site', 'core_sample_clear_site')}
     assert sm == {'0x4011bf44': (8, 'jmp', 'core_span_site'),
-                  '0x400b730c': (6, 'jmp', 'core_sample_clear_site'),
-                  '0x400ef184': (6, 'jsr', 'core_sound_rows_site')}, sm
+                  '0x400b730c': (6, 'jmp', 'core_sample_clear_site')}, sm
     assert mod['collections']['ev_sample_slot'] == mod['collections']['core_sound_rows'] == \
         {'entry': 4, 'spare': 256}
     # (0.17) the knob flags' sites (flags.s), their stock bytes checked by sha256 above
