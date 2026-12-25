@@ -216,8 +216,8 @@ def test_core_ar2_sites():
     # (0.11, ev_seq_step), and the knob looks' three (0.13: uirec, range and the graphic), and
     # the pads' three (ev_pad: strike, release, pressure) and the LEDs' two (led_set's and
     # led_colour's slot colour sends), and the engine push's sound (0.15: core_trig_sound), and
-    # the mod folders' fourteen (drive.c: ten filesystem routines, LOAD TO PROJ's and CREATE
-    # DIR's calls, and the two SampleManager vtables' tick), and the SAMPLE view's draw (0.15),
+    # the mod folders' sixteen (drive.c: ten filesystem routines, LOAD TO PROJ's and CREATE
+    # DIR's calls, the text of a load of nothing, SAMPLES' constructor, and the two SampleManager vtables' tick), and the SAMPLE view's draw (0.15),
     # and the USB input's shift index (usbin.s), and main()'s call at 0x401009e0 (0.14, ev_boot_drive), and the silent-voice skip's,
     # the sample-layer skip's two, the UI skip's and the FX skip's three (0.16), and std1's UI
     # and system events' 23 (0.17, ui.s: boot done and idle, USB, LEDs, pattern, mute, the
@@ -239,12 +239,12 @@ def test_core_ar2_sites():
     # playhead, the SAMPLE view's knob draw, the knob name popup, FREEZE TRACK's bake, a faced
     # knob's label, the trig's step and the knob key), and the USB return level's (0.35, usbmix.s),
     # the SAMPLE view's turn and key handlers and the records of a machine (0.38, smplist.s, lock.s)
-    assert len(mod['sites']) == 263
+    assert len(mod['sites']) == 265
     # (0.17) the UI, MIDI and voice events' sites give "len" and "stock_sha256", no stock bytes,
     # the knob flags' and the sender's entry's too, and 0.30's libkeep.s and 0.31's routehold.s,
-    # and every 0.34 site (with page 2's draw pointer, now hashed too), 0.35's usbmix.s and 0.38's smplist.s, smplref.s and lock.s
+    # and every 0.34 site (with page 2's draw pointer, now hashed too), 0.35's usbmix.s, 0.38's smplist.s, smplref.s and lock.s, and drive.s's last two
     ui = [x for x in mod['sites'] if 'stock_sha256' in x]
-    assert len(ui) == 63 and all('stock' not in x for x in ui)
+    assert len(ui) == 65 and all('stock' not in x for x in ui)
     # the sample services (samples.s): the span routine's entry displaces its first two
     # instructions (8 bytes, resumed at +8); the slot clear's entry is slots.s's (0.30)
     sm = {x['addr']: (x['len'], x['op'], x['target']) for x in mod['sites']
@@ -671,12 +671,13 @@ def test_core_ar2_drive_folders():
     from elekloader.sdk import build as sdkbuild
     with open(os.path.join(ROOT, 'mods', 'core-ar2', 'mod.json')) as fh:
         j = json.load(fh)
-    want = {'0x4007c0b4': 'core_drive_readdir_site', '0x40080504': 'core_drive_resolve_site',
+    want = {'0x4007c0b4': 'core_drive_readdir', '0x40080504': 'core_drive_resolve_site',
             '0x400807d2': 'core_drive_exists', '0x40080910': 'core_drive_size',
             '0x400808b6': 'core_drive_count', '0x400b719a': 'core_drive_load',
             '0x4007c640': 'core_drive_path_site', '0x40080060': 'core_drive_check',
             '0x4007b41c': 'core_drive_link_site', '0x4007c1dc': 'core_drive_mkdir',
             '0x400ea820': 'core_drive_ref_site', '0x400ea6b2': 'core_drive_mkdir_site',
+            '0x400e7dd6': 'core_drive_none_site', '0x400dba6c': 'core_drive_samples_site',
             '0x401e8528': 'core_drive_list_tick', '0x401e71fc': 'core_drive_list_tick'}
     got = {x['addr']: x for x in j['sites'] if x.get('target', '').startswith('core_drive_')}
     assert sorted(got) == sorted(want), sorted(got)
@@ -693,7 +694,10 @@ def test_core_ar2_drive_folders():
         raise Skip('core-ar2 mod folders are for 1.74')
     for x in got.values():
         o = int(x['addr'], 16) - DEV.main_load
-        assert img[o:o + len(x['stock']) // 2].hex() == x['stock'], x
+        if 'stock' in x:
+            assert img[o:o + len(x['stock']) // 2].hex() == x['stock'], x
+        else:
+            assert hashlib.sha256(img[o:o + x['len']]).hexdigest() == x['stock_sha256'], x
     if not shutil.which(os.environ.get('ELEKLOADER_CROSS', DEV.toolchain['prefix']) + 'as'):
         raise Skip('no cross assembler (ELEKLOADER_CROSS)')
     with tempfile.TemporaryDirectory() as tmp:

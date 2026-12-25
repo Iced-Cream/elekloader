@@ -9,7 +9,8 @@
  * a countdown of 20 ticks (about a second), after which the listing is
  * "in" and the mod calls core_drive_refill, as a mod does when another
  * device answers. LOAD TO PROJ takes the files with an even index and
- * refuses those with an odd one.
+ * refuses those with an odd one: B.WAV with a text of its own, which the
+ * Rytm shows if nothing else was loaded, D.WAV with none.
  *
  * dc_rec (magic DRV1) counts what happened, for a reader of RAM:
  *   +4  list calls        +8  asks (a countdown started)
@@ -75,6 +76,8 @@ int32_t dc_load(uint32_t folder, uint32_t i)
     dc_rec.last = folder << 16 | i;
     if (i & 1) {
         dc_rec.refused++;
+        if (!folder)
+            core_drive_say("DRIVE CHECK SAYS\nNOT THIS ONE");
         return 0;
     }
     dc_rec.taken++;

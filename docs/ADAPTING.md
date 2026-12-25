@@ -3365,7 +3365,7 @@ they call. `examples/screen-check-ar2` uses each of them.
 ### Mod folders in the +Drive browser (core-ar2 0.15, Analog Rytm MKII)
 
 A folder of a mod's own after the +Drive's root entries in SETTINGS >
-SAMPLES and the sample slot browser, browsed with the browser's own keys
+SAMPLES, browsed with the browser's own keys
 (`analog-rytm-mk2/drive.h`; the internals in `mods/core-ar2/drive.c`'s
 header). `examples/drive-check-ar2` uses each part.
 
@@ -3380,11 +3380,14 @@ header). `examples/drive-check-ar2` uses each part.
   next UI tick.
 - `load(folder, i)`: LOAD TO PROJ on a file. Nonzero takes it (it counts
   as loaded, nothing reaches the Rytm's sample memory), 0 refuses it.
+  `core_drive_say(text)` before a 0 says why: the Rytm shows it in place of
+  SAMPLE MEMORY FULL when nothing at all was loaded. `load` runs in the
+  task of stock's job, not the UI task.
 - The folder is read-only, as core owns stock's filesystem calls: no
   CREATE DIR, RENAME, DELETE, MOVE or UPLOAD in it, no path for its
   entries, and no real root entry with its name. Real paths pass through
-  unchanged, and the USB transfer and the Drive Loader never see a mod
-  folder. At most 8 show; a name is 1..23 characters, never `mods`, and a
+  unchanged, and the sample slot browser, the USB transfer and the Drive
+  Loader never see a mod folder. At most 8 show; a name is 1..23 characters, never `mods`, and a
   real root entry of the same name hides the mod's.
 
 ### Pads and LEDs (core-ar2 0.15, Analog Rytm MKII)
