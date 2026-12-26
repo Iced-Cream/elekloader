@@ -148,7 +148,7 @@ core_fx_send_site:
 | (MACSR 0 first, so each accumulator reads and loads as it is; the extension
 | words after the accumulators): an entry may use the MAC unit as it likes. It
 | starts with the block's MACSR and MASK and the accumulators clear. With no
-| entry the site is one test more than before.
+| entry the site is one test more than before (fx_sends_run is out of the way).
 |
 | 0.33: with the skip off (core_fx_skip_want 0 or core_fx_skip_hold above 0;
 | for the reverb also core_reverb_clear_want 0) each site calls stock's routine
@@ -163,7 +163,41 @@ core_fx_send_site:
         .balign 16
 core_fx_delay_site:
         tst.l   ev_fx_sends
-        beq     9f
+        beq.s   1f
+        jsr     fx_sends_run
+1:      tst.b   core_fx_skip_want
+        beq.s   8f
+        tst.l   core_fx_skip_hold
+        bne.s   8f
+        mvz.b   core_fx_delay_busy,%d0  | fx.c: the delay is in use, don't ask for so many blocks
+        beq.s   2f
+        subq.l  #1,%d0
+        move.b  %d0,core_fx_delay_busy
+8:      jsr     DELAY                   | stock's call
+        move.w  0x8000fbb6,%d3
+        rts
+2:      jsr     core_fx_delay
+        move.w  0x8000fbb6,%d3
+        rts
+        .balign 16
+core_fx_reverb_site:
+        tst.b   core_fx_skip_want
+        beq.s   8f
+        tst.b   core_reverb_clear_want
+        beq.s   8f
+        tst.l   core_fx_skip_hold
+        bne.s   8f
+        jsr     core_fx_reverb
+        move.l  #0x1000,%d4
+        rts
+8:      jsr     REVERB                  | off: stock's call
+        move.l  #0x1000,%d4
+        rts
+        .text
+        .align  2
+
+| the ev_fx_sends handlers, with the MAC unit kept (above, 0.27)
+fx_sends_run:
         lea     (-36,%sp),%sp
         move.l  %a2,(32,%sp)
         move.l  %macsr,%d0
@@ -217,32 +251,7 @@ core_fx_delay_site:
         move.l  %d1,%macsr
         movea.l (32,%sp),%a2
         lea     (36,%sp),%sp
-9:      tst.b   core_fx_skip_want
-        beq.s   8f
-        tst.l   core_fx_skip_hold
-        bne.s   8f
-        jsr     core_fx_delay
-        move.w  0x8000fbb6,%d3
         rts
-8:      jsr     DELAY                   | off: stock's call
-        move.w  0x8000fbb6,%d3
-        rts
-        .balign 16
-core_fx_reverb_site:
-        tst.b   core_fx_skip_want
-        beq.s   8f
-        tst.b   core_reverb_clear_want
-        beq.s   8f
-        tst.l   core_fx_skip_hold
-        bne.s   8f
-        jsr     core_fx_reverb
-        move.l  #0x1000,%d4
-        rts
-8:      jsr     REVERB                  | off: stock's call
-        move.l  #0x1000,%d4
-        rts
-        .text
-        .align  2
 
 | a mod that needs stock's exact FX render holds the skip off while it does
 core_fx_skip_hold_add:

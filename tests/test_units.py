@@ -2611,15 +2611,17 @@ def test_core_ar2_0_27_fx_sends():
     with open(os.path.join(mdir, 'fx.s'), encoding='utf-8') as fh:
         asm = fh.read()
     body = asm[asm.index('core_fx_delay_site:'):asm.index('core_fx_reverb_site:')]
-    assert re.search(r'tst\.l\s+ev_fx_sends\n\s+beq\s+9f', body)
-    assert re.search(r'pea\s+REVERB_BUS\n\s+pea\s+DELAY_BUS\n\s+jsr\s+\(%a0\)', body)
-    # 0.34: core's delay while the skip is on, stock's itself while it is off
-    assert re.search(r'9:\s+tst\.b\s+core_fx_skip_want\n\s+beq\.s\s+8f\n\s+tst\.l\s+core_fx_skip_hold\n'
-                     r'\s+bne\.s\s+8f\n\s+jsr\s+core_fx_delay\n\s+move\.w\s+0x8000fbb6,%d3\n\s+rts', body)
+    assert re.search(r'core_fx_delay_site:\n\s+tst\.l\s+ev_fx_sends\n\s+beq\.s\s+1f\n\s+jsr\s+fx_sends_run\n1:', body)
+    run = asm[asm.index('\nfx_sends_run:'):asm.index('\ncore_fx_skip_hold_add:')]
+    assert re.search(r'pea\s+REVERB_BUS\n\s+pea\s+DELAY_BUS\n\s+jsr\s+\(%a0\)', run)
+    # 0.34: core's delay while the skip is on, stock's itself while it is off or the delay is in use
+    assert re.search(r'1:\s+tst\.b\s+core_fx_skip_want\n\s+beq\.s\s+8f\n\s+tst\.l\s+core_fx_skip_hold\n'
+                     r'\s+bne\.s\s+8f\n\s+mvz\.b\s+core_fx_delay_busy,%d0\s.*\n\s+beq\.s\s+2f\n', body)
+    assert re.search(r'2:\s+jsr\s+core_fx_delay\n\s+move\.w\s+0x8000fbb6,%d3\n\s+rts', body)
     assert re.search(r'8:\s+jsr\s+DELAY\s.*\n\s+move\.w\s+0x8000fbb6,%d3\n\s+rts', body)
     assert re.search(r'\.equ\s+DELAY, 0x4010da24', asm) and re.search(r'\.equ\s+REVERB, 0x4010d434', asm)
     for reg in ('macsr', 'acc0', 'acc1', 'acc2', 'acc3', 'accext01', 'accext23', 'mask'):      # read, then put back
-        assert re.search(r'move\.l\s+%' + reg + r',%d', body) and re.search(r'move\.l\s+%d[01],%' + reg + r'\n', body), reg
+        assert re.search(r'move\.l\s+%' + reg + r',%d', run) and re.search(r'move\.l\s+%d[01],%' + reg + r'\n', run), reg
     assert re.search(r'\.equ\s+DELAY_BUS, 0x80007a44', asm) and re.search(r'\.equ\s+REVERB_BUS, 0x80007b44', asm)
     inc = os.path.join(root, 'elekloader', 'sdk', 'include', 'analog-rytm-mk2')
     with open(os.path.join(inc, 'fx.h'), encoding='utf-8') as fh:

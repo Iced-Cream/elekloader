@@ -10,7 +10,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_core_ar2_sample import CORE, ROOT, STACK, Image, _tools      # noqa: E402
+from test_core_ar2_sample import CORE, ROOT, STACK, Image, R, _tools      # noqa: E402
 
 FIX = os.path.join(ROOT, 'tests', 'fixtures', 'core-ar2-ob-send')
 WRITER = 0x40005c6e
@@ -36,7 +36,7 @@ class ObSend(unittest.TestCase):
         cls.img = Image([os.path.join(FIX, 'harness.s'), os.path.join(CORE, 'modpoints.s'),
                          os.path.join(CORE, 'modpoints.c'), os.path.join(FIX, 'handlers.c')])
 
-    def go(self, handlers):
+    def go(self, handlers, resting=0, blocks=1):
         img = self.img
         uc = img.machine()
         try:
@@ -47,7 +47,11 @@ class ObSend(unittest.TestCase):
         uc.mem_write(img.sym['rx'] + 40, struct.pack('>ii', 111, 222))
         img.put(uc, 'ev_ob_send', *([img.sym[h] for h in handlers] + [0] * (4 - len(handlers))))
         img.put(uc, 'in_mac', *MAC)
-        img.run(uc)
+        img.put(uc, 'core_ob_send_resting', resting)
+        for _ in range(blocks):
+            img.put(uc, 'writer_calls', 0)
+            uc.reg_write(R.UC_M68K_REG_A7, STACK)
+            img.run(uc)
         self.assertEqual(img.get(uc, 'out_sp'), STACK)
         self.assertEqual((img.get(uc, 'out_d2'), img.get(uc, 'out_a2')), (0x2222, 0xa2a2))
         self.assertEqual(img.get(uc, 'writer_calls'), 1)            # stock's writer, once, after the handlers
@@ -63,6 +67,20 @@ class ObSend(unittest.TestCase):
         img, uc = self.go(['a'])
         self.assertEqual((img.get(uc, 'a_buf'), img.get(uc, 'a_n')), (img.sym['rx'], 32))
         self.assertEqual(img.get(uc, 'writer_saw', 2), (0x1000, 0xfffffffb))
+
+    def test_handlers_that_all_rest_are_left_out(self):
+        img, uc = self.go(['dirty'], resting=1, blocks=3)           # the first run counts them
+        self.assertEqual(img.get(uc, 'dirty_calls'), 1)
+        img, uc = self.go(['dirty', 'a'], resting=1, blocks=3)      # one of two rests: both run
+        self.assertEqual(img.get(uc, 'dirty_calls'), 3)
+
+    def test_rest_and_back(self):
+        img, uc = self.go(['a'])
+        for on, want in ((1, 1), (1, 2), (0, 1)):
+            uc.reg_write(R.UC_M68K_REG_A7, STACK)
+            uc.mem_write(STACK, struct.pack('>II', img.sym['done'], on))
+            img.run(uc, start='core_ob_send_rest')
+            self.assertEqual(img.get(uc, 'core_ob_send_resting'), want)
 
     def test_handlers_run_in_order(self):
         img, uc = self.go(['a', 'b'])

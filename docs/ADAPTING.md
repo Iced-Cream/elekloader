@@ -3233,7 +3233,9 @@ note): keep them short, never wait, and send MIDI only with
   (`analog-rytm-mk2/obsend.h`): the receive buffer, 32 frames of 12 words
   (the main mix, the eight voices, the audio input), once an audio block just before
   stock writes it to the computer as the Overbridge stream. What a handler
-  writes there changes only that stream. It may use the MAC unit.
+  writes there changes only that stream. It may use the MAC unit. A handler
+  with nothing to do for a while says so with `core_ob_send_rest`, which
+  saves the calls while every handler rests.
 - `core_track_words(t)` (core 0.37): track t's (0..12) 42 parameter words
   after its p-locks and before the LFO, as `ev_param_block`'s pre 1 sees
   them (the send levels among them).
