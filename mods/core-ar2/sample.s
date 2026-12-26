@@ -13,7 +13,9 @@
 | 0 every one of those steps gives exactly 0 and leaves the history at 0.
 | The skip leaves those steps out for such a slot and writes what they would
 | have: the phase words, the gain word, an output of zeros. The sound is
-| unchanged, bit for bit.
+| unchanged, bit for bit. The same goes for a slot that plays the OFF sample
+| (what a trig with SMP OFF starts: 248 frames of zero, for ever with LOP
+| on): its struct's first long is that sample's data pointer.
 |
 | Two sites in the slot loop. Live at both: %a3 the slot's struct, the
 | loop's frame at (%sp) (0x58: the slot); stock writes every data register
@@ -52,6 +54,7 @@
         .equ    MASK_LAST, 0x80005868   | last block's (the setup acts on these)
         .equ    OWNERS, 0x40291138      | + slot: the owner track
         .equ    SOUNDS, 0x8000f7ca      | + track x 0x54: +0x0c loop, +0x0e level
+        .equ    OFF_DATA, 0x41329e70    | the sample table's entry 0, SMP OFF: its data pointer
         .equ    OUT, 0x800067f8         | + slot x 0x80: 32 longs, read by the mixer
         .equ    AFTER_RESAMPLE, 0x4011ccc2
         .equ    NEXT_SLOT, 0x4011cf5e
@@ -80,8 +83,12 @@ core_sample_h1:
         beq.w   9f
         tst.l   core_voice_skip_hold
         bne.w   9f
-        tst.b   0x28(%a3)               | playing: its fetch is the sample's
+        tst.b   0x28(%a3)               | playing: its fetch is the sample's,
+        beq.s   4f
+        move.l  (%a3),%d1               | all zeros if that is the OFF sample
+        cmp.l   OFF_DATA,%d1
         bne.w   9f
+4:
         move.l  0x58+4(%sp),%d1         | the slot
         move.l  MASK_NOW,%d2
         or.l    MASK_LAST,%d2
@@ -164,7 +171,7 @@ core_sample_h2:
         rts
 
 | skipped: the gain word as 0x4011ce5e..0x4011ceb8 writes it for a slot not
-| playing (+0x28 0, so no trig mask): level^2 x 2, or while the slot fades
+| playing, or playing with no trig mask (h1 saw to it): level^2 x 2, or while the slot fades
 | (+0x29) without loop, the last gain asr 2
 1:      clr.b   core_sample_skip_now    | used: h1 sets it only when it skips
         addq.l  #4,%sp

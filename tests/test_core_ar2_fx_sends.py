@@ -11,7 +11,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_core_ar2_sample import CORE, ROOT, STACK, Image, R, _tools      # noqa: E402
+from test_core_ar2_sample import CORE, ROOT, STACK, Image, R, _tools, unicorn      # noqa: E402
 
 FIX = os.path.join(ROOT, 'tests', 'fixtures', 'core-ar2-fx-sends')
 DELAY_BUS, REVERB_BUS, DELAY_REV = 0x80007a44, 0x80007b44, 0x8000fbb6
@@ -138,6 +138,71 @@ class FxSkipOff(unittest.TestCase):
             self.assertEqual((img.get(uc, 'stock_reverb_calls'), img.get(uc, 'reverb_calls')), (1 - core, core),
                              (want, rclear, hold))
             self.assertEqual(img.get(uc, 'out_d4'), 0x1000)
+
+
+@unittest.skipUnless(_tools(), 'needs unicorn and the m68k-linux-gnu toolchain')
+class DelaySkip(unittest.TestCase):
+    """fx.c's delay rule, with a stand-in for stock's delay (delay.c) that says at each skipped
+    block whether the skip was right"""
+    LINE = 16384
+
+    @classmethod
+    def setUpClass(cls):
+        cls.img = Image([os.path.join(CORE, 'fx.c'), os.path.join(FIX, 'delay.c')])
+
+    def setUp(self):
+        self.uc = self.img.machine()
+        self.uc.mem_map(0x80000000, 0x10000)
+        self.uc.mem_map(0x4010d000, 0x1000)
+        self.uc.mem_write(DELAY, struct.pack('>HI', 0x4ef9, self.img.sym['model_delay']))
+        self.block = 0
+
+    def blocks(self, n, on=0):
+        """-> the calls among the next n blocks, the first `on` of them with input"""
+        img, uc, was = self.img, self.uc, self.img.get(self.uc, 'calls')
+        img.put(uc, 'arg_n', n)
+        img.put(uc, 'arg_on', on)
+        img.put(uc, 'delay_done', 0)
+        uc.reg_write(R.UC_M68K_REG_A7, STACK)
+        uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, lambda u, *a: u.emu_stop(), None,
+                    img.sym['delay_done'], img.sym['delay_done'] + 3)
+        uc.emu_start(img.sym['delay_start'], 0)
+        self.block += n
+        self.assertEqual(img.get(uc, 'bad'), 0)
+        return img.get(uc, 'calls') - was
+
+    def test_skips_once_the_line_is_silent(self):
+        n = self.LINE + 100
+        calls = self.blocks(n)
+        self.assertTrue(self.LINE < calls < n, calls)
+        self.assertEqual(self.blocks(500), 0)
+
+    def test_input_and_its_echo_are_never_skipped(self):
+        self.blocks(self.LINE + 100)
+        n = 2 * self.LINE + 300                 # the input, its echo a line later, and a silent line after it
+        self.assertEqual(self.blocks(n, on=200), n)
+        self.assertLess(self.blocks(self.LINE), self.LINE)
+        self.assertEqual(self.blocks(500), 0)
+
+    def test_a_moved_parameter_gets_its_call(self):
+        self.blocks(self.LINE + 100)
+        self.uc.mem_write(0x8000fbaa, b'\x01\x23')
+        self.assertEqual(self.blocks(50), 1)
+
+    def test_a_state_that_still_moves_is_not_skipped(self):
+        self.blocks(self.LINE + 100)
+        self.img.put(self.uc, 'moves', 5)
+        self.uc.mem_write(0x8000fbaa, b'\x01\x23')
+        self.assertEqual(self.blocks(50), 6)
+
+    def test_the_delay_in_use_costs_few_instructions(self):
+        self.blocks(10, on=10)
+        count = [0]
+        hook = self.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *a: count.__setitem__(0, count[0] + 1), None,
+                                self.img.sym['core_fx_delay'], self.img.sym['core_fx_reverb'] - 1)
+        self.blocks(100, on=100)
+        self.uc.hook_del(hook)
+        self.assertLess(count[0] / 100, 100)
 
 
 if __name__ == '__main__':

@@ -34,6 +34,15 @@ unsigned core_store_get(unsigned field, void *item, int index)
     return field == (unsigned)(unsigned long)core_x_id ? st_id : field == (unsigned)(unsigned long)core_x_count ? st_count : 0;
 }
 
+#ifndef CORE_A4
+void core_store_handles(unsigned field, const unsigned char *item, unsigned step, int n, unsigned *out)
+{
+    (void)field, (void)item, (void)step;
+    while (n--)
+        *out++ = 0;
+}
+#endif
+
 void core_store_set(unsigned field, void *item, int index, unsigned value)
 {
     (void)item, (void)index;

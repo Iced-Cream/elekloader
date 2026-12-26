@@ -51,6 +51,7 @@ extern const unsigned core_ext_fields[];        /* (wide fields) by index: scope
 extern char core_xh_sound[], core_xh_kit[], core_xh_pattern[], core_x_id[], core_x_count[];
 
 unsigned core_store_get(unsigned field, void *item, int index);
+void core_store_handles(unsigned field, const unsigned char *item, unsigned step, int n, unsigned *out);
 void core_store_set(unsigned field, void *item, int index, unsigned value);
 int core_store_guarded(void);
 int core_store_field_in(unsigned field, void *item, unsigned a, unsigned n);
@@ -541,6 +542,7 @@ static void mark(unsigned scope, unsigned field, void *item)
 static void scan_kits(int from, int to)
 {
     int s, k, t;
+    unsigned h[12];
     unsigned char *kit;
     unsigned fk = ext_handles(&X, XS_KIT) ? (unsigned)core_xh_kit : 0;
     unsigned fs = ext_handles(&X, XS_SOUND) ? (unsigned)core_xh_sound : 0;
@@ -548,9 +550,12 @@ static void scan_kits(int from, int to)
         for (k = from; k < to; k++) {
             kit = LIVE_KITS + (s ? LIVE_KITS_SAVED : 0) + LIVE_KIT_SIZE * k;
             mark(XS_KIT, fk, kit);
-            if (fs)
-                for (t = 0; t < 12; t++)
-                    mark(XS_SOUND, fs, kit + LIVE_KIT_SOUNDS + LIVE_SOUND_SIZE * t);
+            if (!fs)
+                continue;
+            core_store_handles(fs, kit + LIVE_KIT_SOUNDS, LIVE_SOUND_SIZE, 12, h);
+            for (t = 0; t < 12; t++)
+                if (h[t])
+                    ext_scan_mark(&X, XS_SOUND, h[t]);
         }
 }
 
@@ -1041,7 +1046,9 @@ void core_ext_start(void)
 }
 
 /* ev_tick (UI task): a step of the scan of the live items; the drain task
- * woken while a changed sector waits (without it, one written here) */
+ * woken while a changed sector waits (without it, one written here). A kit
+ * is 13 handles twice over, and the scan never ends, so scan_kits reads a
+ * kit's sounds in one go. */
 #define KITS_A_TICK 16
 
 void core_ext_tick(void *ctrl)
