@@ -38,7 +38,7 @@ class Image:
     """sources assembled or compiled with core-ar2's flags (devices/analog_rytm_mk2.py), linked
     at BASE; symbols from nm"""
 
-    def __init__(self, sources, defsym=()):
+    def __init__(self, sources, defsym=(), ld=()):
         self.dir = tempfile.mkdtemp()
         objs = []
         for s in sources:
@@ -53,7 +53,7 @@ class Image:
             objs.append(o)
         elf = os.path.join(self.dir, 'img.elf')
         subprocess.run([CROSS + 'ld', '-Ttext=0x%x' % BASE, '-Tdata=0x%x' % (BASE + 0x8000),
-                        '-Tbss=0x%x' % (BASE + 0xc000), '-e', '_start', '-o', elf] + objs,
+                        '-Tbss=0x%x' % (BASE + 0xc000), '-e', '_start', *ld, '-o', elf] + objs,
                        check=True, capture_output=True)
         out = subprocess.run([CROSS + 'nm', elf], check=True, capture_output=True, text=True).stdout
         self.sym = {}
