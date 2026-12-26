@@ -81,6 +81,7 @@ class Image:
         """stock's RAM the slot loop's sites read, and `bra.s .` at the two places they go on at"""
         uc.mem_map(0x4011c000, 0x1000)
         uc.mem_map(0x40291000, 0x1000)
+        uc.mem_map(0x41329000, 0x1000)
         uc.mem_map(0x80000000, 0x10000)
         for a in (AFTER_RESAMPLE, NEXT_SLOT):
             uc.mem_write(a, b'\x60\xfe')
@@ -222,6 +223,21 @@ class SampleMute(unittest.TestCase):
         uc.mem_write(0x80005868, bytes(8))              # no trig this block or the last
         self.assertEqual(self.go(uc, 'call_h1_mac'), AFTER_RESAMPLE)
         self.assertEqual((img.get(uc, 'core_sample_skips'), img.get(uc, 'core_sample_mutes')), (1, 0))
+
+    def test_a_slot_that_plays_the_off_sample_is_skipped(self):
+        img = self.img
+        off, trig, history = 0x44001000, 1 << 6, b'\0' * 47 + b'\1'
+        for data, masks, hist, skipped in ((off, 0, bytes(48), 1), (off + 0x100, 0, bytes(48), 0),
+                                           (off, trig, bytes(48), 0), (off, 0, history, 0)):
+            uc, a3 = self.slot(6, False, playing=1, want=1, hold=0)
+            uc.mem_write(a3, struct.pack('>I', data))
+            uc.mem_write(0x41329e70, struct.pack('>I', off))
+            uc.mem_write(a3 + 0x2c, hist)
+            uc.mem_write(0x80005868, struct.pack('>II', 0, masks))
+            at = self.go(uc, 'call_h1_mac')
+            self.assertEqual(at, AFTER_RESAMPLE if skipped else img.sym['back'], (data, masks))
+            self.assertEqual(img.get(uc, 'core_sample_skips'), skipped)
+            self.assertEqual(bytes(uc.mem_read(a3 + 0x28, 1)), b'\1')      # it goes on playing
 
     def test_nothing_wanted_is_stocks_instructions_and_no_store(self):
         img = self.img

@@ -1041,8 +1041,11 @@ void core_ext_start(void)
 }
 
 /* ev_tick (UI task): a step of the scan of the live items; the drain task
- * woken while a changed sector waits (without it, one written here) */
-#define KITS_A_TICK 16
+ * woken while a changed sector waits (without it, one written here). A kit
+ * is 13 handles twice over, so 16 kits a tick cost about 1 % of the CPU for
+ * ever. A slower scan only learns later that a record is free or no longer
+ * shared: copies are marked as they happen. */
+#define KITS_A_TICK 4
 
 void core_ext_tick(void *ctrl)
 {
