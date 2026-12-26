@@ -14,6 +14,8 @@
 volatile uint8_t core_fx_skip_want, core_reverb_clear_want, core_delay_clear_want;
 volatile uint32_t core_fx_skip_hold;
 extern void core_fx_delay(void);
+volatile uint8_t core_fx_delay_busy;
+extern void model_delay(void);
 volatile uint32_t core_block;
 uint32_t calls, bad, first_skip, last_sound, moves, was_param;
 static uint8_t line[LINE];
@@ -42,7 +44,11 @@ void blocks(uint32_t n, uint32_t on)
         core_block++;
         BUS[5] = i < on;
         was = calls;
-        core_fx_delay();
+        if (core_fx_delay_busy) {                   /* as fx.s's site does */
+            core_fx_delay_busy--;
+            model_delay();
+        } else
+            core_fx_delay();
         if (calls != was)
             continue;
         if (!first_skip)

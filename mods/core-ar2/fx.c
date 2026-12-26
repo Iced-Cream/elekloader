@@ -71,6 +71,7 @@
 
 extern volatile uint8_t core_fx_skip_want, core_reverb_clear_want, core_delay_clear_want;
 extern volatile uint32_t core_fx_skip_hold;
+extern volatile uint8_t core_fx_delay_busy;     /* hot.s */
 extern volatile uint32_t core_block;    /* load.s: the render's block count */
 
 #define DELAY ((void (*)(void))0x4010da24)
@@ -87,6 +88,7 @@ extern volatile uint32_t core_block;    /* load.s: the render's block count */
 #define D_STATE_B ((volatile uint32_t *)0x8000dff0)
 #define D_STATE_B_N ((0x8000e12cU - 0x8000dff0U) / 4)
 #define LINE_BLOCKS (16384 + 16)
+#define DELAY_BUSY 15                  /* at most 255 */
 #define STAGING_LONGS (0x210 / 4)     /* the call reads up to 0x110 + 0x100 */
 #define D_LINE 0x4b400000U
 #define D_LINE_BYTES 0x400000U
@@ -204,13 +206,17 @@ void core_fx_delay(void)
         d_reset();
     /* the delay in use: the last call wrote something, so nothing can be
      * skipped or cleared here, and this call only has to be asked whether it
-     * wrote 0 (its input is looked at again from the next block on) */
+     * wrote 0 (its input is looked at again from the next block on). While it
+     * wrote something the site makes the next DELAY_BUSY calls itself: the
+     * count of silent blocks starts that much later */
     if (!d_zero_blocks && !d_clearing && !d_cleared && !core_delay_clear_want) {
         d_still = 0;
         d_quiet = 0;
         d_fails = 0;
         DELAY();
         d_zero_blocks = zero(STAGING, BUS_LONGS) && zero(DELAY_OUT, BUS_LONGS);
+        if (!d_zero_blocks)
+            core_fx_delay_busy = DELAY_BUSY;
         return;
     }
     if (!on() || !zero(DELAY_BUS, BUS_LONGS)) {

@@ -77,9 +77,18 @@ core_analog_frame_site:
 | starts with MACSR 0xa0 (fractional, saturating) and the accumulators clear,
 | and may leave it as it likes. The writer takes %d0, %d1, %a0 and %a1 as any
 | C routine does.
+|
+| Handlers that rest (core_ob_send_rest, obsend.h): when all of them do, the
+| writer alone, as with none.
 core_ob_send_site:
-        tst.l   ev_ob_send
-        beq     9f
+        move.l  core_ob_send_resting,%d0
+        beq.s   1f
+        cmp.l   core_ob_send_handlers,%d0
+        beq.s   8f
+1:      tst.l   ev_ob_send
+        bne.s   2f
+8:      jmp     0x40005c6e
+2:
         lea     (-32,%sp),%sp
         move.l  %macsr,%d0
         move.l  %d0,(%sp)
@@ -130,4 +139,25 @@ core_ob_send_site:
         move.l  (%sp),%d1
         move.l  %d1,%macsr
         lea     (32,%sp),%sp
-9:      jmp     0x40005c6e
+        jmp     0x40005c6e
+
+| void core_ob_send_rest(int on): one more handler rests (on), or one fewer.
+| One instruction each, so any context may
+        .globl  core_ob_send_rest
+core_ob_send_rest:
+        tst.l   4(%sp)
+        beq.s   1f
+        addq.l  #1,core_ob_send_resting
+        rts
+1:      subq.l  #1,core_ob_send_resting
+        rts
+
+        .bss
+        .align  2
+        .globl  core_ob_send_handlers
+        .hidden core_ob_send_handlers
+core_ob_send_resting:
+        .space  4
+core_ob_send_handlers:                  | how many there are, from their first run (modpoints.c)
+        .space  4
+        .text

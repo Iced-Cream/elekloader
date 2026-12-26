@@ -132,6 +132,19 @@ class FxSkipOff(unittest.TestCase):
         img, uc = self.run_site('_start', 1)
         self.assertEqual((img.get(uc, 'stock_delay_calls'), img.get(uc, 'delay_calls')), (0, 1))
 
+    def test_delay_site_makes_the_call_itself_while_the_delay_is_busy(self):
+        img = self.img
+        uc = img.machine()
+        uc.mem_map(0x80000000, 0x10000)
+        stock_stubs(img, uc)
+        uc.mem_write(img.sym['core_fx_skip_want'], b'\x01')
+        uc.mem_write(img.sym['core_fx_delay_busy'], b'\x02')
+        img.put(uc, 'in_mac', *MAC)
+        for stock, core in ((1, 0), (2, 0), (2, 1)):
+            uc.reg_write(R.UC_M68K_REG_A7, STACK)
+            img.run(uc)
+            self.assertEqual((img.get(uc, 'stock_delay_calls'), img.get(uc, 'delay_calls')), (stock, core))
+
     def test_reverb_site_calls_cores_reverb_only_with_the_clear_on(self):
         for want, rclear, hold, core in ((0, 0, 0, 0), (1, 0, 0, 0), (0, 1, 0, 0), (1, 1, 1, 0), (1, 1, 0, 1)):
             img, uc = self.run_site('reverb_start', want, rclear, hold)

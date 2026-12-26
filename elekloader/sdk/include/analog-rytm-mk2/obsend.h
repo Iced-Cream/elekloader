@@ -19,7 +19,13 @@
  * Audio interrupt: short, nothing that blocks, little stack. A handler may use
  * the MAC unit: it starts with MACSR 0xa0 (fractional, saturating) and the
  * accumulators clear, and core puts the whole unit back as it was. A +Drive
- * mod's handler joins at its link. */
+ * mod's handler joins at its link.
+ *
+ * A handler that has nothing to do for a while, such as one behind a setting
+ * that is off, says so with core_ob_send_rest(1), and core_ob_send_rest(0)
+ * before it has work again: strictly in turn, from any context. While every
+ * handler rests, none is called and the MAC unit isn't put aside. A resting
+ * handler can still be called, so it goes on checking for itself. */
 #ifndef ELEKLOADER_AR2_OBSEND_H
 #define ELEKLOADER_AR2_OBSEND_H
 
@@ -32,5 +38,6 @@
 #define CORE_OB_IN_L 10         /* AUDIO IN */
 #define CORE_OB_IN_R 11
 typedef void core_ob_send_fn(int32_t *frames, int32_t n);
+void core_ob_send_rest(int on);
 
 #endif

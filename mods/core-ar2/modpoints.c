@@ -39,12 +39,14 @@ void core_analog_frame_tell(uint32_t *frame)
 
 typedef void (*ev_ob_send_t)(int32_t *frames, int32_t n);
 extern const ev_ob_send_t ev_ob_send[];
+extern volatile uint32_t core_ob_send_handlers;     /* modpoints.s */
 
 void core_ob_send_tell(int32_t *frames, int32_t n)
 {
     const ev_ob_send_t *f;
     for (f = ev_ob_send; *f; f++)
         (*f)(frames, n);
+    core_ob_send_handlers = (uint32_t)(f - ev_ob_send);
 }
 
 int32_t core_trig_vel_tell(int32_t track, int32_t vel)
