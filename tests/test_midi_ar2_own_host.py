@@ -33,7 +33,7 @@ def test_midi_ar2_own_host():
         r = subprocess.run([exe], capture_output=True, text=True)
         print(r.stdout, end='')
         assert r.returncode == 0, r.stdout + r.stderr
-        assert r.stdout.count('ok  ') == 17, r.stdout
+        assert r.stdout.count('ok  ') == 25, r.stdout
 
 
 if __name__ == '__main__':

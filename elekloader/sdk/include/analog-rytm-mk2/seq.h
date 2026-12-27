@@ -181,6 +181,16 @@ void core_pitch_open(void);
  * it go. The note belongs to the step the track took last (core_trig_step).
  * p->locks is a lock list in stock's layout, kept in place until the note
  * has been taken; 0 for none, which drops the step's p-locks. */
+/* (core 0.45) ev_play: void f(void), as PLAY starts, before its first step's
+ * trigs are queued; a task, or whatever called for PLAY, and no hurry. The
+ * only sure place to change those trigs: they are due one audio block after
+ * PLAY, often before ev_seq_step's CORE_SEQ_FIRST call.
+ * core_play_trig(track, &q), in ev_play: the track's first trig, 0 for none.
+ * Its rec's note, length and flags may be changed, as core_trig_queued's;
+ * due is not known yet and 0. In the CORE_SEQ_FIRST call it answers for the
+ * tracks asked for in ev_play, with due, whether the trig was taken or not
+ * (or muted); rec is then only to read. With a count-in ev_play comes too,
+ * and nothing it changes plays: the first step then comes as any other. */
 #define CORE_SEQ_PULSE 900000u          /* 1/24 of a quarter */
 #define CORE_SEQ_TICK 225000u           /* 1/96 */
 #define CORE_LEN_STEP 2700000u          /* a trig's length: a 1/16; 0 is INF. Half the queue time's rate */
@@ -225,6 +235,7 @@ struct core_play {
     const void *locks;
 };
 uint32_t core_seq_time(void);
+int core_play_trig(int track, struct core_trig_queued *out);
 int core_trig_queued(int track, struct core_trig_queued *out);
 int core_track_play(int track, const struct core_play *p);
 

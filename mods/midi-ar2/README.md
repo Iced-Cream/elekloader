@@ -1,7 +1,7 @@
 # midi-ar2
 
 Chords, pitch, glide, legato and an arp for the Analog Rytm MKII (core-ar2
-0.43, OS 1.74), over MIDI and on the tracks' own voices. Each step can hold a
+0.45, OS 1.74), over MIDI and on the tracks' own voices. Each step can hold a
 chord: a root and up to 7 more notes, each -64..+63 semitones from it, with
 LEGATO, GLIDE, ARP RESTART and PITCH SET flags. The step fields move with the
 step wherever stock moves it (core's per-step fields).
@@ -18,10 +18,16 @@ With none of it in use nothing changes, and its hooks return at once.
   notes, or LEGATO steps only). A step's GLIDE flag glides into it whatever
   MODE says, once TIME is set. With MODE ALL notes from the pads and MIDI in
   glide too.
+  The pitch moves every audio block (0.67 ms) while it moves fast, and every
+  2nd or 4th block while a step stays within 25 cents: each step makes the
+  machine work out its oscillators again, which is most of a glide's CPU cost.
 - A LEGATO step takes its pitch, p-locks and length without a retrigger, if
   the track's note still sounds as the step before it plays: with HLD AUTO
   the note is then held up to the step. A note that ended before gives a
   normal trig, as on the A4. Retrigs of a LEGATO step do trigger.
+- A LEGATO note more than 5 semitones from the one before gets there in 8 ms
+  rather than at once, with GLIDE off too: the voice plays on through the
+  change, and a wide jump inside one block can be heard as a click.
 - Every machine and the sample layer follow the track's pitch word, as far
   as each follows a trig's note.
 
@@ -76,8 +82,8 @@ points with one voice gliding, 1.3 with eight.
 
 | | |
 |---|---|
-| needs | core-ar2 0.43: `core_trig_queued`, `core_track_play`, `core_seq_time`, `ev_pitch_block`, `core_trig_flags`; menu rows and per-step storage |
-| events | `ev_tick`, `ev_settings` and `ev_kit` (order 60); `ev_seq_step`, `ev_seq_tick`, `ev_transport`, `std_seq_midi`, `std_voice_start` and `ev_pitch_block` (order 50) |
+| needs | core-ar2 0.45: `ev_play`, `core_play_trig`, `core_trig_queued`, `core_track_play`, `core_seq_time`, `ev_pitch_block`, `core_trig_flags`; menu rows and per-step storage |
+| events | `ev_play` (order 50); `ev_tick`, `ev_settings` and `ev_kit` (order 60); `ev_seq_step`, `ev_seq_tick`, `ev_transport`, `std_seq_midi`, `std_voice_start` and `ev_pitch_block` (order 50) |
 | exports | `midi_mm`, `midi_route`, `midi_send_msg`, `midi_channel`, `midi_stats` |
 | storage | `midi_ca` and `midi_cb`, 28 bits a step each (the chord's 56 bits); `midi_fl`, 4 bits a step; `midi_arp`, 22 bytes a track; `midi_glide`, 9 bits a sound |
 | tests | `tests/test_midi_ar2_arp_host.py` (the arp, on the computer), `tests/test_midi_ar2_own_host.py` (the glide) |

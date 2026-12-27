@@ -430,7 +430,7 @@ int midi_seq_midi(const uint8_t *msg, unsigned len, unsigned buffer)
     uint8_t notes[NOTES];
     unsigned short sr;
     (void)buffer;
-    m = (active | arp_on) & sendmidi;
+    m = (active | arp_on | arp_first) & sendmidi;
     if (!m || len < 3)
         return 0;
     midi_stats.seq_midi++;
@@ -542,53 +542,77 @@ static int coming(int t, uint32_t steps, struct core_trig_queued *q)
     return 1;
 }
 
+/* the step of track t whose trig q is: MIDI notes, a pitch and marks for its
+ * voice, or an arp. play: PLAY's first step, in ev_play */
+static void step(int t, struct core_trig_queued *q, int mm, int play)
+{
+    const struct arp_set *a;
+    int p = q->pattern, ds, n, has, vel, note, tps;
+    unsigned fl;
+    uint32_t len;
+    uint8_t notes[NOTES];
+    volatile unsigned char *r = track_rec(p, t);
+    ds = data_step(p, t, q->step);
+    if (ds < 0 || core_step_trig(p, t, q->step) != CORE_STEP_NOTE)
+        return;
+    a = arp_for(p, t);
+    if (mm)
+        midi_stats.mm_trigs++;
+    else if (!a) {                              /* a voice's step: most have nothing of ours */
+        fl = core_store_get_at(STORE(midi_fl), pattern_item(p), t, (unsigned)ds);
+        if (!(fl & (FL_LEGATO | FL_GLIDE | FL_PITCH)))
+            return;
+        own_step(t, q, fl, (int)(core_store_get_at(STORE(midi_ca), pattern_item(p), t, (unsigned)ds) >> 21 & 127u));
+        if ((fl & FL_LEGATO) && !play)
+            own_hold(t, q->due);
+        return;
+    }
+    note = stock_midi_note(r, ds);
+    n = chord_notes(p, t, ds, note, notes, &fl, &has);
+    if (n <= 0)
+        return;
+    tps = (unsigned)q->speed < 7 ? tps_of_speed[q->speed] : 24;
+    vel = mm ? with_accent(t, r, ds, step_vel(r, ds)) : q->rec->vel >> 8;
+    if (!a) {
+        midi_pend(t, q->due, len_time(step_len(r, ds), tps), notes, n, vel, fl);
+        return;
+    }
+    len = mm ? len_time(step_len(r, ds), tps) : q->rec->length ? q->rec->length * 2 : NONE;
+    if (play) {
+        arp_play(t, a, notes, n, fl, vel, len, q);
+        return;
+    }
+    if (fl & FL_LEGATO && !mm)
+        own_hold(t, q->due);
+    arp_step(t, a, notes, n, fl, vel, q->due, len, mm ? 0 : q);
+}
+
+/* ev_play: PLAY's first step on the sound tracks. Its trigs are due one audio
+ * block after PLAY, before ev_seq_step can be sure to change them */
+void midi_play(void)
+{
+    struct core_trig_queued q;
+    int t;
+    for (t = 0; t < TRACKS; t++)
+        if (!(midi_mm >> t & 1u) && core_play_trig(t, &q))
+            step(t, &q, 0, 1);
+}
+
 void midi_seq_step(uint32_t steps, uint32_t trigs)
 {
     int t;
     trigs &= (1u << TRACKS) - 1;
+    if (steps & CORE_SEQ_FIRST) {               /* the sound tracks' are done: midi_play */
+        arp_go();
+        trigs &= midi_mm;
+    }
     for (t = 0; trigs; t++, trigs >>= 1) {
         struct core_trig_queued q;
-        const struct arp_set *a;
-        int p, ds, n, has, vel, note, mm = midi_mm >> t & 1, queued, tps;
-        unsigned fl;
-        uint8_t notes[NOTES];
-        volatile unsigned char *r;
+        int mm = midi_mm >> t & 1;
         if (!(trigs & 1u))
             continue;
-        queued = core_trig_queued(t, &q);
-        if (!queued && (!mm || !coming(t, steps, &q)))
-            continue;                           /* a voice has it already: it plays as stock's */
-        p = q.pattern;
-        r = track_rec(p, t);
-        ds = data_step(p, t, q.step);
-        if (ds < 0 || core_step_trig(p, t, q.step) != CORE_STEP_NOTE)
-            continue;
-        a = arp_for(p, t);
-        if (mm)
-            midi_stats.mm_trigs++;
-        else if (!a) {                          /* a voice's step: most have nothing of ours */
-            fl = core_store_get_at(STORE(midi_fl), pattern_item(p), t, (unsigned)ds);
-            if (!(fl & (FL_LEGATO | FL_GLIDE | FL_PITCH)))
-                continue;
-            own_step(t, &q, fl, (int)(core_store_get_at(STORE(midi_ca), pattern_item(p), t, (unsigned)ds) >> 21 & 127u));
-            if (fl & FL_LEGATO)
-                own_hold(t, q.due);
-            continue;
-        }
-        note = stock_midi_note(r, ds);
-        n = chord_notes(p, t, ds, note, notes, &fl, &has);
-        if (n <= 0)
-            continue;
-        tps = (unsigned)q.speed < 7 ? tps_of_speed[q.speed] : 24;
-        vel = mm ? with_accent(t, r, ds, step_vel(r, ds)) : q.rec->vel >> 8;
-        if (!a) {
-            midi_pend(t, q.due, len_time(step_len(r, ds), tps), notes, n, vel, fl);
-            continue;
-        }
-        if (fl & FL_LEGATO && !mm)
-            own_hold(t, q.due);
-        arp_step(t, a, notes, n, fl, vel, q.due,
-                 mm ? len_time(step_len(r, ds), tps) : q.rec->length ? q.rec->length * 2 : NONE, mm ? 0 : &q);
+        if (core_trig_queued(t, &q) || (mm && coming(t, steps, &q)))
+            step(t, &q, mm, 0);                 /* else a voice has it already: it plays as stock's */
     }
 }
 

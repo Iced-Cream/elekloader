@@ -1071,6 +1071,15 @@ events, and its words as getters (docs/ADAPTING.md, "The sequencer
   first of that site (`core_rows_trig`), the fired site and the exit on
   that tick: while the queue holds only step 1's trigs, and before step
   2's locks.
+- **PLAY's own queueing** (0.45): PLAY (0x4009a27e, a task) copies the
+  first step's trigs into slot 0 with interrupts masked, due one audio
+  block on. The clock's interrupt starts at the end of that same block and
+  on that tick also makes step 2, so on a loaded unit the audio interrupt
+  takes step 1 before the `CORE_SEQ_FIRST` call can change it. `ev_play`
+  goes out from 0x4009a51c, before the mask, and 0x4009a640, after the
+  copy and still masked, writes the note, flags and length its handlers
+  changed into slot 0. With a count-in PLAY queues nothing and the changes
+  are dropped; the clock makes step 1 then.
 - **The pattern queue**: a pattern selected while playing, or a chain's
   next, is an entry the clock switches to at the pattern's end; with none
   queued `core_pattern_next` answers the pattern playing.

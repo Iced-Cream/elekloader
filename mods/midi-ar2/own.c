@@ -3,11 +3,19 @@
  *
  * Glide: a trig's new note is in the track's pitch word when
  * ev_voice_start runs. A gliding trig puts the pitch it comes from back,
- * and ev_pitch_block moves the word a step a block (about 0.67 ms) until it
- * is the note's. core calls that only while a track glides. A block's order
+ * and ev_pitch_block moves the word a step at a time until it is the
+ * note's. core calls that only while a track glides. Each new pitch makes
+ * the track's machine work its oscillators out again, which costs more than
+ * the step itself, so a track steps every block (about 0.67 ms) only while
+ * the pitch moves fast; else every 2nd or 4th, as long as a step stays
+ * within STEP_MAX (25 cents). Tracks that skip blocks take turns. A block's order
  * is stock taking its trigs (the note into the word), ev_pitch_block, then
  * ev_voice_start. The word has bit 0 set while a glide writes it, so a clear
  * one is a new note of stock's, from the sequencer, a pad or MIDI in.
+ *
+ * A legato note further than JUMP_MIN away glides too, over JUMP blocks at
+ * the least (8 ms), whatever GLIDE says: the tone runs on, and a jump that
+ * wide in one block can be heard as a click.
  *
  * Legato: the trig's SYN, SMP, ENV and amp flags are cleared as its voice
  * is given out, if the same track holds the voice and its amp envelope is
@@ -27,20 +35,32 @@ STORE_FIELD(midi_glide);
 #define OURS 1                                  /* in a gliding track's pitch word; stock's notes are whole semitones */
 #define RETRIG_FLAGS(t) (*(volatile uint32_t *)(0x42ac6b5cu + 0x38u * (unsigned)(t)))
 struct amp_env { volatile int32_t state, count; };
+#ifndef AMP                                             /* the host test has its own */
 #define AMP(v) ((struct amp_env *)(0x41329b54u + 0x20u * (unsigned)(v)))
 #define AMP_DEC(t) (*(const volatile uint8_t *)(0x8000f7eeu + 0x54u * (unsigned)(t)))   /* 127 INF */
+#endif
 
 static volatile uint16_t gset[TRACKS];                  /* the playing sound's midi_glide */
 static uint8_t holder[8];                               /* voice v's last track + 1 */
 static int32_t last_pitch[TRACKS];
 static uint8_t known[TRACKS];
-static uint32_t gliding;                                /* a bit a track with left: only those are read a block */
-static struct {
-    int32_t at, step, to, left;                         /* left: blocks to go, 0 none */
-    int32_t gliss;
-} glide[TRACKS];
+#define BIT(t) (0x8000u >> (t))
+struct glides {                                         /* glide.s reads it at these offsets */
+    uint16_t due[4];                                    /* 0: BIT(t): track t steps in blocks 0..3 of four */
+    uint16_t all, gliss;                                /* 8: the gliding tracks; 10: those by semitones */
+    uint32_t block;                                     /* 12: counts by 2 */
+    struct {
+        int32_t at, step, to, left;                     /* 16: left: steps to go, 0 none */
+    } t[TRACKS];                                        /* a cache line each, and one for all of the above */
+} midi_glides __attribute__((aligned(16), visibility("hidden")));
+#define turn midi_glides
+#define glide midi_glides.t
+#define STEP_MAX 16384                                  /* 25 cents: the most a step of 2 or 4 blocks moves */
+#define JUMP_MIN (5 << 16)
+#define JUMP 12
 static volatile uint8_t hold[TRACKS];                   /* a legato step waits for its trig */
 static uint32_t hold_due[TRACKS];
+static uint8_t holds;                                   /* a hold may be set (clock interrupt only) */
 
 unsigned glide_get(void *snd)
 {
@@ -68,31 +88,57 @@ void midi_kit(int32_t kit, int32_t how)
         glide_refresh(t);
 }
 
-/* ev_pitch_block (audio interrupt), while a track glides */
-int32_t midi_pitch_block(void)
+/* (audio interrupt) track t's glide is over */
+static void glide_end(unsigned t)
 {
-    uint32_t m = gliding;
-    int t;
-    for (t = 0; m; t++, m >>= 1) {
-        if (!(m & 1u))
-            continue;
-        if (!(CORE_PITCH[t] & OURS)) {                  /* a trig was taken: the word is its note, for midi_voice_start */
-            if (TRIG_STATE[t] != 1) {                   /* which never came: it got no voice */
-                last_pitch[t] = CORE_PITCH[t];
-                glide[t].left = 0;
-                gliding &= ~(1u << t);
-            }
-            continue;
+    unsigned keep = ~BIT(t);
+    turn.gliss &= (uint16_t)keep;
+    glide[t].left = 0;
+    turn.all &= (uint16_t)keep;
+    turn.due[0] &= (uint16_t)keep;
+    turn.due[1] &= (uint16_t)keep;
+    turn.due[2] &= (uint16_t)keep;
+    turn.due[3] &= (uint16_t)keep;
+}
+
+/* one step of track t. glide.s does the plain ones itself and comes here for
+ * a new note, a GLISS and the last step, whose left it has counted down to 0 */
+__attribute__((visibility("hidden")))
+void midi_glide_step(unsigned t)
+{
+    if (!(CORE_PITCH[t] & OURS)) {                      /* a trig was taken: the word is its note, for midi_voice_start */
+        if (TRIG_STATE[t] != 1) {                       /* which never came: it got no voice */
+            last_pitch[t] = CORE_PITCH[t];
+            glide_end(t);
         }
-        if (--glide[t].left) {
-            int32_t p = glide[t].at += glide[t].step;
-            CORE_PITCH[t] = (glide[t].gliss ? (p + 0x8000) & ~0xffff : p) | OURS;
-        } else {
-            CORE_PITCH[t] = glide[t].at = glide[t].to;
-            gliding &= ~(1u << t);
-        }
+    } else if (glide[t].left && --glide[t].left) {
+        int32_t p = glide[t].at += glide[t].step;
+        CORE_PITCH[t] = (turn.gliss & BIT(t) ? (p + 0x8000) & ~0xffff : p) | OURS;
+    } else {
+        CORE_PITCH[t] = glide[t].at = glide[t].to;
+        glide_end(t);
     }
-    return gliding != 0;
+}
+
+/* (audio interrupt) track t, on voice v, starts to glide over n blocks */
+static void glide_start(unsigned v, unsigned t, int32_t from, int32_t to, uint32_t n, unsigned gliss)
+{
+    uint32_t way = (uint32_t)(to < from ? from - to : to - from);
+    unsigned every = way * 4 <= STEP_MAX * n ? 4 : way * 2 <= STEP_MAX * n ? 2 : 1, b;
+    glide_end(t);
+    n = (n + every - 1) / every;
+    glide[t].at = from;
+    glide[t].to = to;
+    glide[t].step = (to - from) / (int32_t)n;
+    glide[t].left = (int32_t)n;
+    if (gliss)
+        turn.gliss |= (uint16_t)BIT(t);
+    for (b = v & (every - 1); b < 4; b += every)
+        turn.due[b] |= (uint16_t)BIT(t);
+    turn.all |= (uint16_t)BIT(t);
+    CORE_PITCH[t] = (gliss ? (from + 0x8000) & ~0xffff : from) | OURS;
+    midi_stats.glides++;
+    core_pitch_open();
 }
 
 /* ev_voice_start (audio interrupt): track t's trig takes voice v */
@@ -101,14 +147,14 @@ void midi_voice_start(unsigned v, unsigned t)
     uint32_t fl = core_trig_flags[t], g = gset[t];
     int before = (int)holder[v] - 1, legato = 0;
     int32_t to, from;
+    uint32_t n = 0;
     holder[v] = (uint8_t)(t + 1);
     if (before >= 0 && before != (int)t && glide[before].left) {    /* its partner took the voice */
-        glide[before].left = 0;
-        gliding &= ~(1u << before);
+        glide_end((unsigned)before);
         if (CORE_PITCH[before] & OURS)
             CORE_PITCH[before] = glide[before].to;
     }
-    if (arp_on >> t & 1u)
+    if ((arp_on | arp_first) >> t & 1u)
         arp_voice((int)t, fl);
     if (fl & MARK_LEGATO) {
         int32_t s = AMP(v)->state;
@@ -128,22 +174,21 @@ void midi_voice_start(unsigned v, unsigned t)
         return;                                         /* no note of its own: the pitch goes on. A pad's or a MIDI note has no CORE_TRIG_NOTE */
     from = glide[t].left ? glide[t].at : last_pitch[t];
     last_pitch[t] = to;
-    if (G_TIME(g) && known[t] && from != to && (!G_MODE(g) || legato || (fl & MARK_GLIDE))) {
-        uint32_t n = G_TIME(g);
-        n = n * n * 3 / 16 + 1;                         /* blocks: 127 about 2 s */
-        glide[t].at = from;
-        glide[t].to = to;
-        glide[t].step = (to - from) / (int32_t)n;
-        glide[t].gliss = G_TYPE(g);
-        glide[t].left = (int32_t)n;
-        gliding |= 1u << t;
-        CORE_PITCH[t] = (G_TYPE(g) ? (from + 0x8000) & ~0xffff : from) | OURS;
-        midi_stats.glides++;
-        core_pitch_open();
-    } else {
-        glide[t].left = 0;
-        gliding &= ~(1u << t);
+    if (known[t] && from != to) {
+        unsigned gliss = 0;
+        if (G_TIME(g) && (!G_MODE(g) || legato || (fl & MARK_GLIDE))) {
+            n = G_TIME(g) * G_TIME(g) * 3 / 16 + 1;     /* blocks: 127 about 2 s */
+            gliss = G_TYPE(g);
+        }
+        if (legato && n < JUMP && (to < from ? from - to : to - from) > JUMP_MIN) {
+            n = JUMP;
+            midi_stats.jumps++;
+        }
+        if (n)
+            glide_start(v, t, from, to, n, gliss);
     }
+    if (!n && glide[t].left)
+        glide_end(t);
     known[t] = 1;
 }
 
@@ -171,12 +216,16 @@ void own_hold(int t, uint32_t due)
 {
     hold_due[t] = due;
     hold[t] = 1;
+    holds = 1;
 }
 
 /* ev_seq_tick */
 void own_tick(uint32_t next)
 {
     int t;
+    if (!holds)
+        return;
+    holds = 0;
     for (t = 0; t < TRACKS; t++) {
         unsigned short sr;
         int32_t keep;
@@ -186,6 +235,7 @@ void own_tick(uint32_t next)
             hold[t] = 0;
             continue;
         }
+        holds = 1;
         keep = (int32_t)((next - seq_now) / TICK + 2) * TICK_LEN;
         sr = irq_mask();
         if (hold[t] && LEN_LEFT[t] > 0 && LEN_LEFT[t] < keep) {

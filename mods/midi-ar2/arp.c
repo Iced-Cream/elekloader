@@ -8,7 +8,7 @@
  *
  * On a MIDI-machine track the notes go to midi.c's sender. On a sound track
  * the first note is the step's own trig, given its pitch in the last tick
- * before it is due, and each later one is queued with core_track_play in
+ * before it is due (PLAY's first step, due at once, in ev_play), and each later one is queued with core_track_play in
  * the tick before it is due: one waits at a time, with the step's sound lock
  * and a copy of its p-locks. With TRK SEND MIDI stock asks for each note as
  * its trig is taken, and midi.c answers with arp_out. */
@@ -156,7 +156,8 @@ static struct {
     uint8_t idx, oct, k;                                /* in the cycle, its octave, in the offsets */
     uint8_t perm[ARP_NOTES];
 } pos[TRACKS];
-volatile uint16_t arp_on;
+volatile uint16_t arp_on, arp_first;
+static uint32_t wake;                                   /* while arp_on: no run has a note or a start before it */
 struct arp_out arp_out[TRACKS];
 static uint32_t seed = 0x2545f491u;
 
@@ -262,7 +263,8 @@ static int next_notes(int t, const struct run *r, uint8_t *out)
     return count;
 }
 
-/* plays the run's note due at due; first: the step's own trig */
+/* plays the run's note due at due; first: the step's own trig (2 PLAY's
+ * first step, whose time is not known yet) */
 static void note(int t, struct run *r, uint32_t due, int first, int tied)
 {
     uint8_t out[NOTES];
@@ -318,24 +320,19 @@ static void note(int t, struct run *r, uint32_t due, int first, int tied)
         }
         if (!ok)
             arp_out[t].set = 0;
-        else if (fl & FL_LEGATO)
+        else if ((fl & FL_LEGATO) && first != 2)
             own_hold(t, due);
     }
 }
 
-/* a trig on an arp's track, one step ahead; q its record, 0 on a
- * MIDI-machine track */
-void arp_step(int t, const struct arp_set *a, const uint8_t *notes, int n, unsigned fl, int vel,
-              uint32_t due, uint32_t len, const struct core_trig_queued *q)
+/* a run of the step whose trig q is; its times are the caller's */
+static void fill(struct run *r, const struct arp_set *a, const uint8_t *notes, int n, unsigned fl, int vel,
+                 const struct core_trig_queued *q)
 {
-    struct run *r = &nxt[t][nxt[t][0].on];
     int i, j;
     r->a = *a;
     r->fl = (uint8_t)fl;
     r->vel = (uint8_t)vel;
-    r->due = due;
-    r->inf = len == NONE;
-    r->end = due + len;
     r->rec = q ? q->rec : 0;
     if (q) {
         r->sound = q->rec->sound;
@@ -356,14 +353,77 @@ void arp_step(int t, const struct arp_set *a, const uint8_t *notes, int n, unsig
         r->up[j] = r->notes[i];
     }
     r->on = 1;
+}
+
+static void restart(int t, int n)
+{
+    pos[t].idx = pos[t].oct = pos[t].k = 0;
+    shuffle(t, n);
+}
+
+/* a trig on an arp's track, one step ahead; q its record, 0 on a
+ * MIDI-machine track */
+void arp_step(int t, const struct arp_set *a, const uint8_t *notes, int n, unsigned fl, int vel,
+              uint32_t due, uint32_t len, const struct core_trig_queued *q)
+{
+    struct run *r = &nxt[t][nxt[t][0].on];
+    r->due = due;
+    r->inf = len == NONE;
+    r->end = due + len;
+    fill(r, a, notes, n, fl, vel, q);
+    if (!arp_on || LATER(wake, due))
+        wake = due;
     arp_on |= (uint16_t)(1u << t);
+}
+
+/* PLAY's first step, on a sound track (ev_play): its trig gets the arp's
+ * first note now, and the run waits in cur, which the clock leaves alone
+ * while the track is not in arp_on */
+void arp_play(int t, const struct arp_set *a, const uint8_t *notes, int n, unsigned fl, int vel,
+              uint32_t len, const struct core_trig_queued *q)
+{
+    struct run *r = &cur[t];
+    unsigned short sr = irq_mask();
+    arp_on &= (uint16_t)~(1u << t);
+    r->on = nxt[t][0].on = nxt[t][1].on = 0;
+    irq_restore(sr);
+    r->inf = len == NONE;
+    r->end = len;                                       /* from its start */
+    fill(r, a, notes, n, fl, vel, q);
+    restart(t, r->n);
+    locked[t] = 0;
+    note(t, r, 0, 2, 0);
+    sr = irq_mask();
+    arp_first |= (uint16_t)(1u << t);
+    irq_restore(sr);
+}
+
+/* PLAY's first step, in the clock: when it started is known */
+void arp_go(void)
+{
+    int t;
+    for (t = 0; arp_first >> t; t++) {
+        struct core_trig_queued q;
+        if (!(arp_first >> t & 1u))
+            continue;
+        if (core_play_trig(t, &q)) {
+            cur[t].due = q.due;
+            cur[t].end += q.due;
+            pos[t].next = q.due + (uint32_t)cur[t].a.spd * CORE_SEQ_PULSE;
+            if (!arp_on || LATER(wake, pos[t].next))
+                wake = pos[t].next;
+            arp_on |= (uint16_t)(1u << t);
+        } else
+            cur[t].on = 0;
+    }
+    arp_first = 0;
 }
 
 /* ev_seq_tick; next: the time the next one comes at */
 void arp_tick(uint32_t next)
 {
-    int t;
-    if (!arp_on)
+    int t, any = 0;
+    if (!arp_on || LATER(wake, next))
         return;
     for (t = 0; t < TRACKS; t++) {
         struct run *r = &cur[t];
@@ -378,10 +438,8 @@ void arp_tick(uint32_t next)
                 *r = nxt[t][0];
                 nxt[t][0] = nxt[t][1];
                 nxt[t][1].on = 0;
-                if (!tied || (r->fl & FL_RESTART) || pos[t].idx >= period(r) || pos[t].oct >= r->a.rng) {
-                    pos[t].idx = pos[t].oct = pos[t].k = 0;
-                    shuffle(t, r->n);
-                }
+                if (!tied || (r->fl & FL_RESTART) || pos[t].idx >= period(r) || pos[t].oct >= r->a.rng)
+                    restart(t, r->n);
                 locked[t] = 0;
                 note(t, r, r->due, 1, tied);
                 pos[t].next = r->due + (uint32_t)r->a.spd * CORE_SEQ_PULSE;
@@ -398,6 +456,10 @@ void arp_tick(uint32_t next)
         }
         if (!r->on && !nxt[t][0].on)
             arp_on &= (uint16_t)~(1u << t);
+        if (r->on && (!any || LATER(wake, pos[t].next)))
+            wake = pos[t].next, any = 1;
+        if (nxt[t][0].on && (!any || LATER(wake, nxt[t][0].due)))
+            wake = nxt[t][0].due, any = 1;
     }
 }
 
@@ -406,5 +468,5 @@ void arp_stop(void)
     int t;
     for (t = 0; t < TRACKS; t++)
         cur[t].on = nxt[t][0].on = nxt[t][1].on = arp_out[t].set = 0;
-    arp_on = 0;
+    arp_on = arp_first = 0;
 }

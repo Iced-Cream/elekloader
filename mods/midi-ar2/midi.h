@@ -73,6 +73,9 @@ extern struct arp_out arp_out[TRACKS];
 const struct arp_set *arp_for(int p, int t);    /* any context; 0 off or not known yet */
 void arp_step(int t, const struct arp_set *a, const uint8_t *notes, int n, unsigned fl, int vel,
               uint32_t due, uint32_t len, const struct core_trig_queued *q);
+void arp_play(int t, const struct arp_set *a, const uint8_t *notes, int n, unsigned fl, int vel,
+              uint32_t len, const struct core_trig_queued *q);  /* ev_play */
+void arp_go(void);                              /* the first step's runs start (clock) */
 void arp_tick(uint32_t next);
 void arp_stop(void);
 void arp_refresh(void);                         /* ev_tick */
@@ -80,13 +83,14 @@ void arp_voice(int t, uint32_t flags);          /* a trig of t was taken (audio)
 void arp_read(int p, int t, struct arp_set *a);
 void arp_write(int p, int t, const struct arp_set *a);
 extern volatile uint16_t arp_on;                /* bit t: a run or a step's start waits */
+extern volatile uint16_t arp_first;             /* bit t: PLAY's first step has a run, not started yet */
 
 struct midi_stats {                             /* readback for checks (emulator memory read) */
     uint32_t magic;                             /* "MID2" */
     uint32_t chords, notes_on, notes_off, dropped, refused, mm_trigs, seq_midi, busy;
     uint32_t last_on[4];                        /* the last chord's first 4 note-ons: ch << 16 | note << 8 | vel */
     uint16_t active, sendmidi, chordy, mm;
-    uint32_t legatos, not_up, glides, holds, arp_notes, arp_full, arp_late, folded;
+    uint32_t legatos, not_up, glides, holds, arp_notes, arp_full, arp_late, folded, jumps;
 };
 extern volatile struct midi_stats midi_stats;
 #endif

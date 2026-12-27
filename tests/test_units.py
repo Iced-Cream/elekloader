@@ -2587,9 +2587,12 @@ def test_core_ar2_0_43_pitch_and_queue():
     doc = json.loads(read('mods', 'core-ar2', 'mod.json'))
     assert doc['collections']['ev_pitch_block'] == {'entry': 4, 'spare': 256}
     asm, src, seq = (read('mods', 'core-ar2', f) for f in ('modpoints.s', 'modpoints.c', 'seq.c'))
-    assert asm.count('tst.b   core_pitch_want') == 2 and asm.count('jmp     core_pitch_block_tell') == 2
-    tell = src[src.index('void core_pitch_block_tell'):]
-    assert 'if (!on)\n        core_pitch_want = 0;' in tell
+    assert asm.count('tst.b   core_pitch_want') == 2 and 'bra.s   core_pitch_block_tell' in asm and 'bne.s   core_pitch_block_tell' in asm
+    # (0.44) the dispatcher is assembly, right after the site: the handlers' answers ORed, the gate shut on none
+    tell = asm[asm.index('\ncore_pitch_block_tell:'):]
+    tell = tell[:tell.index('rts')]
+    assert tell.index('or.l    %d0,4(%sp)') < tell.index('bne.s   6f') < tell.index('clr.b   core_pitch_want') < tell.index('6:')
+    assert 'core_pitch_block_tell' not in src
     play = seq[seq.index('int core_track_play('):]
     assert 'if (n < 2)\n        return 0;' in play
     assert play.index('bset.b') < play.index('r->type = 1;')

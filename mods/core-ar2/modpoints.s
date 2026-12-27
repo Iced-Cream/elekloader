@@ -50,7 +50,7 @@ core_param_block_site:
 2:      move.l  4(%sp),-(%sp)
         jsr     0x4009e7fc
         addq.l  #4,%sp
-        jmp     core_pitch_block_tell
+        bra.s   core_pitch_block_tell
 1:      pea     1.w
         jsr     core_param_block_tell
         addq.l  #4,%sp
@@ -61,9 +61,29 @@ core_param_block_site:
         jsr     core_param_block_tell
         addq.l  #4,%sp
         tst.b   core_pitch_want
-        beq.s   3f
-        jmp     core_pitch_block_tell
-3:      rts
+        bne.s   core_pitch_block_tell
+        rts
+
+| (0.44; C before) ev_pitch_block's handlers, each asked once; the gate shuts
+| when none wants the next block. Here, right after the site, and short: a
+| block finds none of it in the cache. An open cannot come between: nothing
+| that opens the gate can break into the audio interrupt.
+core_pitch_block_tell:
+        clr.l   -(%sp)                  | the answers, ORed
+        pea     ev_pitch_block
+4:      movea.l (%sp),%a0
+        move.l  (%a0)+,%d0
+        beq.s   5f
+        move.l  %a0,(%sp)
+        movea.l %d0,%a0
+        jsr     (%a0)
+        or.l    %d0,4(%sp)
+        bra.s   4b
+5:      addq.l  #4,%sp
+        move.l  (%sp)+,%d0
+        bne.s   6f
+        clr.b   core_pitch_want
+6:      rts
 
 | 0x401214d0, at the audio render's end: `jsr 0x4007a5a4` (keep2), stock's
 | send of the analog voices' control frame (0x800063c0, pushed as its one

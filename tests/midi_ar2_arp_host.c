@@ -24,7 +24,12 @@ void irq_restore(unsigned short sr) { (void)sr; }
 uint32_t len_time(int i, int tps) { (void)tps; return i >= LEN_INF ? NONE : (uint32_t)(i + 2) / 8u * 3u * CORE_SEQ_PULSE; }   /* 6: 3 pulses, 14: 6 */
 int fold_note(int n) { return n; }
 void own_hold(int t, uint32_t due) { (void)t; (void)due; }
-int core_track_play(int t, const struct core_play *p) { (void)t; (void)p; return 0; }
+static struct core_trig_rec rec;                       /* PLAY's step, on a sound track */
+static uint32_t rec_due;
+int core_play_trig(int t, struct core_trig_queued *q) { q->due = rec_due; q->rec = &rec; return t == 3 && rec.type; }
+static int played[64], played_n;
+static uint32_t played_at[64];
+int core_track_play(int t, const struct core_play *p) { (void)t; if (played_n < 64) { played_at[played_n] = p->due; played[played_n++] = p->note - 24; } return 1; }
 int32_t core_pattern_now(void) { return 0; }
 int32_t core_pattern_next(void) { return -1; }
 int core_current_pattern(void) { return 0; }
@@ -101,5 +106,33 @@ int main(void)
         a.leg = 1; a.len = 14; run16(&a, 1, 4 * STEP, 0, 0);
         ok(got_n == 4 && !(fls[0] & FL_LEGATO) && fls[1] & FL_LEGATO && lens[0] > STEP, "LEGATO overlaps the notes");
     }
+    for (m = 0; m < 2; m++) {                           /* PLAY's step: its note is set before it starts, whose time the clock then tells */
+        static const uint8_t root[1] = {48};
+        struct core_trig_queued q = {.rec = &rec};
+        uint32_t base = 0xffffff00u;
+        a.leg = 0; a.len = 6; a.mode = m ? ARP_DWN : ARP_UP;
+        arp_stop();
+        played_n = 0;
+        midi_stats.arp_late = 0;
+        rec.type = 1; rec.note = 48 + 24; rec.flags = CORE_TRIG_NOTE | 1u;
+        arp_play(3, &a, root, 1, 0, 100, 4 * STEP, &q);
+        ok(rec.note == (m ? 55 : 48) + 24 && !played_n && arp_first == 1u << 3 && !(arp_on >> 3 & 1u),
+           m ? "PLAY: DWN's first note is the top one" : "PLAY: the first note is in the step before it starts");
+        arp_tick(base);                                 /* a tick before the clock's first step leaves it alone */
+        rec_due = base;
+        arp_go();
+        for (i = 0; i <= 6 * 24; i++)
+            arp_tick(base + (uint32_t)i * CORE_SEQ_TICK);
+        ok(played_n == 3 && played[0] == 51 && played[1] == (m ? 48 : 55) && played[2] == (m ? 55 : 48)
+           && played_at[0] == base + STEP && played_at[2] == base + 3 * STEP && !midi_stats.arp_late && !arp_on,
+           "and the others follow it on time to the step's end");
+    }
+    arp_play(3, &a, (const uint8_t[]){48}, 1, 0, 100, 4 * STEP, &(struct core_trig_queued){.rec = &rec});
+    rec.type = 0;
+    played_n = 0;
+    arp_go();
+    for (i = 0; i <= 6 * 24; i++)
+        arp_tick((uint32_t)i * CORE_SEQ_TICK);
+    ok(!played_n && !arp_on, "a PLAY step that never came starts no run");
     return bad;
 }

@@ -6,6 +6,7 @@
 | note, also while stopped).
         .text
         .globl  core_seq_fired_site, core_seq_exit_site, core_seq_take_site
+        .globl  core_play_site, core_play_put_site
         .align  2
 
 | 0x4009b68a in the clock's loop over the 13 tracks, after trig_fire
@@ -53,4 +54,21 @@ core_seq_take_site:
         movea.l %d5,%a3
         adda.l  %d4,%a3
         moveq   #1,%d1
+        rts
+
+| (0.45) PLAY (0x4009a27e, a task): its last part masks interrupts, copies
+| the first step's trigs, made while stopped, into the trig queue and makes
+| them due one audio block on. Site 0x4009a51c is just before that part
+| masks: ev_play, with interrupts on and no time running yet. Site
+| 0x4009a640 is after the copies, still masked: what the handlers changed
+| goes into the queue. %d0, %d1, %a0 and %a1 are free at both.
+core_play_site:
+        jsr     core_play_events
+        move.w  %sr,%d4
+        move.w  #0x2700,%sr
+        rts
+
+core_play_put_site:
+        jsr     core_play_put
+        move.l  %d3,0x42ac13e4
         rts

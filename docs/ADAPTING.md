@@ -3224,6 +3224,14 @@ note; 24 with an external MIDI clock): keep them short, never wait, and send MID
   the mod's own at a queue time; `core_seq_time()` is the queue time of the
   next `ev_seq_tick`. With an external MIDI clock `ev_seq_tick` comes 24 a
   quarter, not 96, so count time with it, not by calls.
+- `ev_play` (core 0.45), `void f(void)`: in PLAY, in its task, before the
+  first step's trigs are queued. They are due one audio block later, often
+  before `ev_seq_step`'s `CORE_SEQ_FIRST` call, so this is where to change
+  them: `core_play_trig(t, &q)` gives a copy of the record, whose note,
+  length and flags go into the queue (`q.due` is 0, not known yet). In the
+  `CORE_SEQ_FIRST` call the same function gives the due time and the record
+  as it was queued, to read only. It answers 0 for a track with no trig on
+  its first step, and after a count-in.
 - `ev_analog_frame` (core 0.37), `void f(uint32_t *frame)`: the analog
   voices' control frame, once an audio block, before stock sends it;
   `ev_voice_start` and `ev_voice_end` say which track owns each voice.

@@ -53,25 +53,11 @@ void core_param_block_tell(uint32_t pre)
         (*f)(pre);
 }
 
-typedef int32_t (*ev_pitch_block_t)(void);
-extern const ev_pitch_block_t ev_pitch_block[];
 extern volatile uint8_t core_pitch_want;
 
 void core_pitch_open(void)
 {
     core_pitch_want = 1;
-}
-
-/* the audio interrupt, which nothing that opens the gate can break into: an
- * open comes before this reads the handlers' state or after the store */
-void core_pitch_block_tell(void)
-{
-    const ev_pitch_block_t *f;
-    int32_t on = 0;
-    for (f = ev_pitch_block; *f; f++)
-        on |= (*f)();
-    if (!on)
-        core_pitch_want = 0;
 }
 
 const volatile uint16_t *core_track_words(int32_t t)

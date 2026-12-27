@@ -16,12 +16,15 @@
 #define TRIG_STATE host_state
 static volatile int32_t host_pitch[13], host_state[13];
 static volatile uint32_t host_flags[13];
+#define AMP(v) (&host_amp[v])
+#define AMP_DEC(t) ((void)(t), 0)
+static struct { volatile int32_t state, count; } host_amp[8];
 #include "../mods/midi-ar2/own.c"
 
 char midi_glide[1];
 volatile struct midi_stats midi_stats;
 volatile uint32_t seq_now;
-volatile uint16_t arp_on;
+volatile uint16_t arp_on, arp_first;
 unsigned short irq_mask(void) { return 0; }
 void irq_restore(unsigned short sr) { (void)sr; }
 void arp_voice(int t, uint32_t flags) { (void)t; (void)flags; }
@@ -31,6 +34,17 @@ void core_store_set(unsigned f, void *i, int x, unsigned v) { (void)f; (void)i; 
 void *core_track_sound(int t) { (void)t; return 0; }
 
 static int bad;
+/* glide.s's loop */
+static int32_t midi_pitch_block(void)
+{
+    unsigned t, due;
+    turn.block += 2;
+    due = turn.due[turn.block >> 1 & 3];
+    for (t = 0; t < TRACKS; t++)
+        if (due & BIT(t))
+            midi_glide_step(t);
+    return turn.all;
+}
 static void ok(int c, const char *what) { printf("%s  %s\n", c ? "ok" : "BAD", what); bad |= !c; }
 #define N(n) ((int32_t)(n) << 16)
 static int open_;
@@ -119,6 +133,7 @@ int main(void)
     open_ = midi_pitch_block();
     midi_voice_start(2, 2);
     host_state[2] = 0;
+    blocks(4);                                          /* a glide steps in at least one of four blocks */
     ok(host_pitch[2] < was && host_pitch[2] > N(60), "a trig with no note of its own lets the glide go on");
     blocks(400);
     ok(host_pitch[2] == N(60), "to its end");
@@ -130,5 +145,37 @@ int main(void)
     host_state[2] = 0;
     blocks(400);
     ok(host_pitch[2] == N(65) && !open_, "a note that gets no voice ends the glide and keeps its pitch");
+    sound(0, 0, 0);
+    trig(79, 0);
+    host_amp[2].state = 2;
+    trig(60, MARK_LEGATO);
+    ok(at(N(79)) && midi_stats.jumps == 1, "a wide legato jump with no glide starts at the note before");
+    for (i = 0, was = N(79); i < JUMP; i++) {
+        block();
+        if (was - host_pitch[2] > N(2) || host_pitch[2] > was)
+            break;
+        was = host_pitch[2];
+    }
+    ok(i == JUMP && host_pitch[2] == N(60), "gets there in JUMP blocks, by steps under 2 semitones");
+    block();
+    ok(!open_, "and the event shuts");
+    trig(65, MARK_LEGATO);
+    ok(host_pitch[2] == N(65) && !open_, "a fourth jumps at once");
+    trig(84, 0);
+    ok(host_pitch[2] == N(84) && !open_, "so does a wide jump that is no legato");
+    sound(40, 0, 0);
+    trig(60, MARK_LEGATO);
+    blocks(150);
+    ok(host_pitch[2] > N(71) && host_pitch[2] < N(73), "a longer glide keeps its own time");
+    blocks(400);
+    sound(3, 0, 0);
+    trig(80, MARK_LEGATO);
+    blocks(6);
+    ok(host_pitch[2] > N(68) && host_pitch[2] < N(72), "a shorter one takes JUMP blocks");
+    host_amp[2].state = 4;
+    sound(0, 0, 0);
+    blocks(20);
+    trig(50, MARK_LEGATO);
+    ok(host_pitch[2] == N(50) && midi_stats.jumps == 2, "with the envelope over the note starts at its pitch");
     return bad;
 }

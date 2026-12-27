@@ -82,6 +82,8 @@ typedef void (*ev_transport_t)(int32_t state);
 extern const ev_seq_step_t ev_seq_step[];
 extern const ev_seq_tick_t ev_seq_tick[];
 extern const ev_transport_t ev_transport[];
+typedef void (*ev_play_t)(void);
+extern const ev_play_t ev_play[];
 
 static uint32_t steps, trigs;                   /* this tick's, from the fired site */
 static int state;                               /* the play state the last tick saw */
@@ -305,6 +307,72 @@ int core_trig_queued(int track, struct core_trig_queued *out)
     return q ? 1 : 0;
 }
 
+/* ---- (0.45) PLAY's first step, before it is queued ----
+ *
+ * Stock makes the first step's trigs while stopped (0x4009c02a, records at
+ * 0x42ac13f8 as the queue's). PLAY copies them into slot 0 with interrupts
+ * masked, due one audio block on: most often before the clock's first call
+ * has ended, so too soon for ev_seq_step to change them. ev_play comes
+ * before the copy (seq.s). A mod changes core's copies of the records, and
+ * core_play_put writes those into the queue in the same masked stretch, so
+ * stock's own stay as it made them for the next PLAY. */
+#define PLAY_RECORD(t) ((const volatile uint32_t *)(0x42ac13f8u + 0x38u * (unsigned)(t)))
+#define COUNT_IN (*(volatile uint16_t *)0x405c8d86)     /* pulses of a count-in: PLAY queued nothing yet */
+static struct core_trig_rec play_rec[TRACKS];
+static uint32_t play_due[TRACKS];
+static volatile uint16_t play_held, play_put;           /* bit t: play_rec is made; it is in the queue */
+static uint8_t play_open;                               /* in ev_play */
+
+void core_play_events(void)
+{
+    const ev_play_t *f;
+    play_put = play_held = 0;
+    play_open = 1;
+    for (f = ev_play; *f; f++)
+        (*f)();
+    play_open = 0;
+}
+
+/* interrupts masked */
+void core_play_put(void)
+{
+    unsigned t, m = COUNT_IN ? 0 : play_held;
+    for (t = 0; t < TRACKS; t++)
+        if (m >> t & 1u) {
+            volatile struct core_trig_rec *r = RECORD(t, 0);
+            r->note = play_rec[t].note;
+            r->flags = play_rec[t].flags;
+            r->length = play_rec[t].length;
+            play_due[t] = DUE(t, 0);
+        }
+    play_put = (uint16_t)m;
+}
+
+int core_play_trig(int track, struct core_trig_queued *out)
+{
+    uint32_t q;
+    int i;
+    if ((unsigned)track >= TRACKS || !out)
+        return 0;
+    if (play_open) {
+        if (!PLAY_RECORD(track)[0])
+            return 0;
+        if (!(play_held >> track & 1u))
+            for (i = 0; i < 14; i++)
+                ((uint32_t *)&play_rec[track])[i] = PLAY_RECORD(track)[i];
+        play_held |= (uint16_t)(1u << track);
+    } else if (!(play_put >> track & 1u))
+        return 0;
+    q = play_step(track);
+    out->rec = &play_rec[track];
+    out->due = play_open ? 0 : play_due[track];
+    out->pattern = (int8_t)(q >> 16 & 0x7f);
+    out->step = (int8_t)(q >> 8 & 63);
+    out->speed = (int8_t)(q & 7);
+    out->slot = 0;
+    return q ? 1 : 0;
+}
+
 int core_track_play(int track, const struct core_play *p)
 {
     volatile struct core_trig_rec *r;
@@ -375,7 +443,8 @@ void core_seq_exit(void)
         int t;
         for (t = 0; t < TRACKS; t++) {
             step2[t] = made[t];
-            made[t] = seed_trigs >> t & 1 ? 0 : -1;
+            /* (0.45) not where the first step was taken already and step 2 has its slot */
+            made[t] = (seed_trigs >> t & 1) && !((st >> t & 1) && step2[t] == 0) ? 0 : -1;
         }
         for (s = ev_seq_step; *s; s++)
             (*s)(ALL | SEQ_FIRST, seed_trigs);

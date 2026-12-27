@@ -1,6 +1,6 @@
 {
  "id": "midi-ar2",
- "version": "0.2.0",
+ "version": "0.2.4",
  "title": "MIDI",
  "category": "Framework",
  "license": "GPL-2.0-or-later",
@@ -8,7 +8,7 @@
  "description": "Chords, pitch, glide, legato and an arp for the Analog Rytm MKII, over MIDI and on the tracks' own voices. Each step keeps a chord (a root and up to 7 more notes, -64..+63 semitones from it) and LEGATO, GLIDE, ARP RESTART and PITCH SET flags, moved with the step by core's per-step fields. A sound track with TRK SEND MIDI sends a step's whole chord on its channel to OUTPUT TO, with its own note-offs, in place of stock's single note; the voice plays the root. PITCH SET gives the voice the step's absolute note, brought within +-24 semitones by octaves. GLIDE in the sound setup menu: the pitch moves into each note over TIME (up to about 2 s), smoothly or by semitones, on every note or legato ones. A LEGATO step plays on without a retrigger while the track's voice sounds. ARP in the TRACK menu: an arp a pattern track, after the A4's, on sound tracks and MIDI-machine tracks (midimachine-ar2). With none of these on, nothing changes. SETTINGS > MIDI CHORD TEST and MIDI STEP TEST write test chords and flags on the current track.",
  "device": "analog-rytm-mk2",
  "os": "1.74",
- "sources": ["midi.c", "own.c", "arp.c", "ui.c", "label.s"],
+ "sources": ["midi.c", "own.c", "arp.c", "ui.c", "label.s", "glide.s"],
  "defsym": {"STRING_CTOR": "0x401bcff0"},
  "storage": [
   {"sym": "midi_ca", "scope": "step", "bits": 28},
@@ -24,6 +24,7 @@
  "subscribe": [
   {"event": "ev_tick", "fn": "midi_tick", "order": 60},
   {"event": "ev_settings", "fn": "midi_settings", "order": 60},
+  {"event": "ev_play", "fn": "midi_play", "order": 50},
   {"event": "ev_seq_step", "fn": "midi_seq_step", "order": 50},
   {"event": "ev_seq_tick", "fn": "midi_seq_tick", "order": 50},
   {"event": "ev_transport", "fn": "midi_transport", "order": 50},
@@ -33,6 +34,6 @@
   {"event": "ev_kit", "fn": "midi_kit", "order": 60}
  ],
  "exports": ["midi_mm", "midi_route", "midi_send_msg", "midi_channel", "midi_stats"],
- "resources": {"names": ["settings:MIDI CHORD TEST", "settings:MIDI STEP TEST"], "core": "0.43"},
+ "resources": {"names": ["settings:MIDI CHORD TEST", "settings:MIDI STEP TEST"], "core": "0.45"},
  "requires": ["core"]
 }
