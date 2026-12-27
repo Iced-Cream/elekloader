@@ -220,7 +220,6 @@ class SampleMute(unittest.TestCase):
         img = self.img
         uc, a3 = self.slot(6, False, playing=0, want=1, hold=0)
         uc.mem_write(a3 + 0x2c, bytes(48))
-        uc.mem_write(0x80005868, bytes(8))              # no trig this block or the last
         self.assertEqual(self.go(uc, 'call_h1_mac'), AFTER_RESAMPLE)
         self.assertEqual((img.get(uc, 'core_sample_skips'), img.get(uc, 'core_sample_mutes')), (1, 0))
 
@@ -228,7 +227,8 @@ class SampleMute(unittest.TestCase):
         img = self.img
         off, trig, history = 0x44001000, 1 << 6, b'\0' * 47 + b'\1'
         for data, masks, hist, skipped in ((off, 0, bytes(48), 1), (off + 0x100, 0, bytes(48), 0),
-                                           (off, trig, bytes(48), 0), (off, 0, history, 0)):
+                                           (off, trig, bytes(48), 1), (off + 0x100, trig, bytes(48), 0),
+                                           (off, 0, history, 0), (off, trig, history, 0)):
             uc, a3 = self.slot(6, False, playing=1, want=1, hold=0)
             uc.mem_write(a3, struct.pack('>I', data))
             uc.mem_write(0x41329e70, struct.pack('>I', off))
@@ -238,6 +238,30 @@ class SampleMute(unittest.TestCase):
             self.assertEqual(at, AFTER_RESAMPLE if skipped else img.sym['back'], (data, masks))
             self.assertEqual(img.get(uc, 'core_sample_skips'), skipped)
             self.assertEqual(bytes(uc.mem_read(a3 + 0x28, 1)), b'\1')      # it goes on playing
+
+    def test_a_trig_on_a_skipped_slot_leaves_stocks_gain(self):
+        """a slot that plays: 0 in its trig's block (stock ramps down to it, and a real sample that starts next ramps up
+        from it), the level's in the block after and with another slot's trig; a slot that doesn't play: the level's. A
+        fade without loop goes first"""
+        img = self.img
+        off, level, old = 0x44001000, 100 * 100 * 2, 0x11121314
+        for v in (0, 6, 7):
+            for playing, now, last, fading, gain in (
+                    (1, 1 << v, 0, 0, 0), (1, 0, 1 << v, 0, level), (1, 0xff & ~(1 << v), 0, 0, level),
+                    (0, 1 << v, 0, 0, level), (0, 0, 0, 0, level), (1, 1 << v, 1 << v, 0, 0),
+                    (1, 1 << v, 0, 1, old >> 2), (1, 0, 0, 1, old >> 2)):
+                uc, a3 = self.slot(v, False, playing=playing, want=1, hold=0)
+                uc.mem_write(a3, struct.pack('>I', off))
+                uc.mem_write(a3 + 0x29, bytes([fading]))
+                uc.mem_write(a3 + 0x2c, bytes(48))
+                uc.mem_write(0x41329e70, struct.pack('>I', off))
+                uc.mem_write(0x80005868, struct.pack('>II', last, now))
+                self.assertEqual(self.go(uc, 'call_h1_mac'), AFTER_RESAMPLE)
+                uc.reg_write(R.UC_M68K_REG_A7, STACK - 0x80)
+                self.assertEqual(self.go(uc, 'call_h2'), NEXT_SLOT)
+                self.assertEqual(struct.unpack('>i', bytes(uc.mem_read(a3 + 0x10, 4)))[0], gain,
+                                 (v, playing, now, last, fading))
+                self.assertEqual(bytes(uc.mem_read(OUT + 0x80 * v, 0x80)), bytes(0x80))
 
     def test_nothing_wanted_is_stocks_instructions_and_no_store(self):
         img = self.img

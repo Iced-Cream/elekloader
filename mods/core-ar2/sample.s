@@ -15,7 +15,10 @@
 | have: the phase words, the gain word, an output of zeros. The sound is
 | unchanged, bit for bit. The same goes for a slot that plays the OFF sample
 | (what a trig with SMP OFF starts: 248 frames of zero, for ever with LOP
-| on): its struct's first long is that sample's data pointer.
+| on): its struct's first long is that sample's data pointer. A trig needs no
+| test of its own: the start of a real sample puts its pointer in the struct
+| before the slot's first block of it gets here, and a trig that starts the
+| OFF sample leaves zeros in and zeros out; only the gain word differs (h2).
 |
 | Two sites in the slot loop. Live at both: %a3 the slot's struct, the
 | loop's frame at (%sp) (0x58: the slot); stock writes every data register
@@ -50,8 +53,7 @@
 | its output in that block is zeros (a hard cut, no fade). Not bit-exact:
 | it changes the sound, as the mod that sets it means to.
 
-        .equ    MASK_NOW, 0x8000586c    | this block's trig bits, by slot
-        .equ    MASK_LAST, 0x80005868   | last block's (the setup acts on these)
+        .equ    MASK_NOW, 0x8000586c    | this block's trig bits, by slot; the setup acts on them in the next
         .equ    OWNERS, 0x40291138      | + slot: the owner track
         .equ    SOUNDS, 0x8000f7ca      | + track x 0x54: +0x0c loop, +0x0e level
         .equ    OFF_DATA, 0x41329e70    | the sample table's entry 0, SMP OFF: its data pointer
@@ -89,11 +91,6 @@ core_sample_h1:
         cmp.l   OFF_DATA,%d1
         bne.w   9f
 4:
-        move.l  0x58+4(%sp),%d1         | the slot
-        move.l  MASK_NOW,%d2
-        or.l    MASK_LAST,%d2
-        btst    %d1,%d2                 | a trig on it this block or the last
-        bne.w   9f
         move.l  %macsr,%d2
         andi.l  #0xf0,%d2
         moveq   #0x20,%d3               | fractional, no saturation, truncating:
@@ -170,9 +167,10 @@ core_sample_h2:
         move.l  %a0,4(%sp)
         rts
 
-| skipped: the gain word as 0x4011ce5e..0x4011ceb8 writes it for a slot not
-| playing, or playing with no trig mask (h1 saw to it): level^2 x 2, or while the slot fades
-| (+0x29) without loop, the last gain asr 2
+| skipped: the gain word as 0x4011ce5e..0x4011ceb8 writes it: level^2 x 2, 0
+| for a slot that plays (the OFF sample) and has a trig this block, or while
+| the slot fades (+0x29) without loop, the last gain asr 2. A real sample
+| that starts next ramps from this word
 1:      clr.b   core_sample_skip_now    | used: h1 sets it only when it skips
         addq.l  #4,%sp
         move.l  0x58(%sp),%d0           | the slot
@@ -183,7 +181,13 @@ core_sample_h2:
         movea.l %d1,%a1
         adda.l  #SOUNDS,%a1
         mvs.w   0x0e(%a1),%d5
-        muls.l  %d5,%d5
+        tst.b   0x28(%a3)
+        beq.s   4f
+        move.l  MASK_NOW,%d1
+        btst    %d0,%d1
+        beq.s   4f
+        moveq   #0,%d5
+4:      muls.l  %d5,%d5
         add.l   %d5,%d5
         tst.b   0x29(%a3)
         beq.s   2f
