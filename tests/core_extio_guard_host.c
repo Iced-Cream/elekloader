@@ -28,25 +28,37 @@ unsigned core_store_stage_dropped;
 static int guarded;
 static unsigned st_id, st_count;            /* the stored project's stamp */
 
+/* the live items' handles: a word at the item's start (0 but in part()) */
+static int handles_in;
+static int is_handle(unsigned field)
+{
+    return handles_in && (field == (unsigned)(unsigned long)core_xh_sound || field == (unsigned)(unsigned long)core_xh_kit
+                          || field == (unsigned)(unsigned long)core_xh_pattern);
+}
+
 unsigned core_store_get(unsigned field, void *item, int index)
 {
-    (void)item, (void)index;
+    unsigned h;
+    (void)index;
+    if (is_handle(field))
+        return memcpy(&h, item, 4), h;
     return field == (unsigned)(unsigned long)core_x_id ? st_id : field == (unsigned)(unsigned long)core_x_count ? st_count : 0;
 }
 
 #ifndef CORE_A4
 void core_store_handles(unsigned field, const unsigned char *item, unsigned step, int n, unsigned *out)
 {
-    (void)field, (void)item, (void)step;
-    while (n--)
-        *out++ = 0;
+    for (; n--; item += step)
+        *out++ = is_handle(field) ? core_store_get(field, (void *)item, 0) : 0;
 }
 #endif
 
 void core_store_set(unsigned field, void *item, int index, unsigned value)
 {
-    (void)item, (void)index;
-    if (field == (unsigned)(unsigned long)core_x_id)
+    (void)index;
+    if (is_handle(field))
+        memcpy(item, &value, 4);
+    else if (field == (unsigned)(unsigned long)core_x_id)
         st_id = value;
     else if (field == (unsigned)(unsigned long)core_x_count)
         st_count = value;
@@ -249,6 +261,95 @@ static void adopted(void)
 #endif
 }
 
+#ifndef CORE_A4
+#define PAT(k) (LIVE_PATTERNS + LIVE_PATTERN_SIZE * (k))
+#define KIT(s, k) (LIVE_KITS + ((s) ? LIVE_KITS_SAVED : 0) + LIVE_KIT_SIZE * (k))
+#define KSND(s, k, t) (KIT(s, k) + LIVE_KIT_SOUNDS + LIVE_SOUND_SIZE * (t))
+#define PFIELD ((unsigned)SC_XPATTERN << 28 | 8u << 22)
+#define SFIELD ((unsigned)SC_XSOUND << 28 | 8u << 22)
+static unsigned hd(void *item) { return core_store_get((unsigned)(unsigned long)core_xh_pattern, item, 0); }
+static void copy_item(unsigned char *to, unsigned char *from) { memcpy(to, from, 4); }
+
+/* core_ext_part, core_ext_shared and core_ext_handle's make 2: an item keeps
+ * its handle, and what else names it gets another */
+static void part(void)
+{
+    unsigned h, n, m, used;
+    core_ext_layout[0] = 4u << 16 | 4, core_ext_layout[3] = 1u << 16 | 4;
+    core_ext_layout[5] = 0x01010000u | 64;
+    core_ext_relayout();
+    handles_in = 1;
+    load(0, 20);
+    check("part-none", !core_ext_part(5, PAT(3)) && !core_ext_shared(5, PAT(3)), "an item with no handle has nothing to part");
+    h = core_ext_handle(5, PAT(3), 2);
+    check("make2-gives", h && h == hd(PAT(3)), "make 2 gives a handle to an item with none");
+    core_ext_set(PFIELD, PAT(3), 0, 0x21);
+    copy_item(LIVE_PATTERN0, PAT(3));          /* the playing copy, and a paste */
+    copy_item(PAT(9), PAT(3));
+    scan_all();
+    check("shared", core_ext_shared(5, PAT(3)) && core_ext_shared(5, LIVE_PATTERN0) && !core_ext_shared(5, PAT(4)),
+          "the scan finds the handle named by three");
+    check("make2-keeps", core_ext_handle(5, PAT(3), 2) == h, "make 2 leaves a shared handle as it is");
+    n = core_ext_part(5, PAT(3));
+    check("part-pattern", n && n != h && hd(PAT(3)) == h && hd(LIVE_PATTERN0) == n && hd(PAT(9)) == n,
+          "the item keeps its handle, the others get one between them");
+    check("part-marks", !core_ext_shared(5, PAT(3)) && core_ext_shared(5, PAT(9)), "the marks follow at once");
+    core_ext_set(PFIELD, PAT(3), 0, 0x22);
+    check("part-values", hd(PAT(3)) == h && core_ext_get(PFIELD, PAT(3), 0) == 0x22 && core_ext_get(PFIELD, PAT(9), 0) == 0x21
+          && core_ext_get(PFIELD, LIVE_PATTERN0, 0) == 0x21, "a write to the item goes in place, the others keep the old value");
+    scan_all();
+    check("part-scan", !core_ext_shared(5, PAT(3)) && core_ext_shared(5, PAT(9)), "the next scan says the same");
+    check("part-again", !core_ext_part(5, PAT(3)) && hd(PAT(9)) == n, "nothing left to part");
+
+    /* a scan under way has counted the old handles */
+    copy_item(LIVE_PATTERN0, PAT(3));
+    ext_mark_shared(&X, XS_PATTERN, h);
+    phase = 0;
+    for (m = 0; m < 8; m++)
+        core_ext_tick(0);
+    m = core_ext_part(5, PAT(3));
+    core_ext_tick(0);
+    check("part-mid-scan", m && !core_ext_shared(5, PAT(3)) && X.scanning, "the scan starts again");
+    for (used = 0; used < 8; used++)
+        core_ext_tick(0);
+    check("part-mid-scan-end", !core_ext_shared(5, PAT(3)) && hd(LIVE_PATTERN0) == m, "and finds them apart");
+
+    /* a job has the records: nothing is done, and the item is still shared */
+    copy_item(LIVE_PATTERN0, PAT(3));
+    ext_mark_shared(&X, XS_PATTERN, h);
+    mutex[0] = CURRENT_TASK + 1;
+    check("part-busy", !core_ext_part(5, PAT(3)) && hd(LIVE_PATTERN0) == h && core_ext_shared(5, PAT(3)),
+          "while a job holds the mutex the call does nothing");
+    mutex[0] = 0;
+
+    /* the clipboard's copy of a pattern */
+    {
+        static unsigned board[8], rec[8];
+        rec[0] = VT_PATTERN, rec[1] = h;
+        board[1] = (unsigned)(unsigned long)rec;
+        CLIPBOARD = (unsigned char *)board;
+        n = core_ext_part(5, PAT(3));
+        check("part-clipboard", n && rec[1] == n && hd(LIVE_PATTERN0) == n && hd(PAT(3)) == h, "the clipboard's copy too");
+        CLIPBOARD = 0;
+    }
+
+    /* a kit and its saved copy; a sound in both, the pool and another kit */
+    h = core_ext_handle(2, KIT(0, 5), 1);
+    copy_item(KIT(1, 5), KIT(0, 5));
+    n = core_ext_part(2, KIT(0, 5));
+    check("part-kit", n && hd(KIT(0, 5)) == h && hd(KIT(1, 5)) == n, "the saved kit gets the other handle");
+    h = core_ext_handle(1, KSND(0, 5, 11), 1);
+    core_ext_set(SFIELD, KSND(0, 5, 11), 0, 7);
+    copy_item(KSND(1, 5, 11), KSND(0, 5, 11));
+    copy_item(KSND(0, 127, 0), KSND(0, 5, 11));
+    copy_item(LIVE_POOL + LIVE_SOUND_SIZE * 127, KSND(0, 5, 11));
+    n = core_ext_part(1, KSND(0, 5, 11));
+    check("part-sound", n && hd(KSND(0, 5, 11)) == h && hd(KSND(1, 5, 11)) == n && hd(KSND(0, 127, 0)) == n
+          && hd(LIVE_POOL + LIVE_SOUND_SIZE * 127) == n && core_ext_get(SFIELD, KSND(1, 5, 11), 0) == 7, "a sound's copies alike");
+    handles_in = 0;
+}
+#endif
+
 int main(void)
 {
     unsigned id;
@@ -296,6 +397,9 @@ int main(void)
     check("recall-keeps", core_ext_get(FIELD, 0, 0) == 0x77, "a load from elsewhere under the same stamp keeps the records");
 
     adopted();
+#ifndef CORE_A4
+    part();
+#endif
     check("lock-balanced", !bad_lock && !depth, "the mutex taken twice or released unheld");
     return fails ? 1 : 0;
 }

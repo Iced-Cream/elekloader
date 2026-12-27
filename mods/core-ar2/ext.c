@@ -424,6 +424,13 @@ void ext_mark_shared(struct ext *x, unsigned scope, unsigned h)
         set(x->sshared, b);
 }
 
+/* handle h of scope is named once again (the caller moved the others off it) */
+void ext_mark_own(struct ext *x, unsigned scope, unsigned h)
+{
+    if (scope < XS_N && h && h <= handles_of(&x->g, scope))
+        clr(x->shared, hbase[scope] + h);
+}
+
 int ext_shared(const struct ext *x, unsigned scope, unsigned h)
 {
     if (scope >= XS_N || !h || h > handles_of(&x->g, scope))

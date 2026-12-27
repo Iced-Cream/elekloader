@@ -3553,7 +3553,15 @@ The scope is `STORE_SOUND`, `STORE_KIT` or `STORE_PATTERN`. Splits and gives
 can come from the audio interrupt (a field's set); the queue is filled with
 interrupts masked. **`core_ext_handle(scope, item, make)`** is an item's
 handle, 0 for none; with `make` the item first gets a record of its own as a
-field's set does, so an item with no fields set yet has a key too.
+field's set does, so an item with no fields set yet has a key too. A mod
+that names items all the time should not split them all the time: stock copies
+a pattern at each pattern change (what RELOAD PATTERN takes back) and a kit at
+SAVE KIT, and `make` 1 splits each such copy. With `make` 2 an item gets a
+handle only if it has none, **`core_ext_shared(scope, item)`** says whether
+another item names it too, and **`core_ext_part(scope, item)`**, called when
+the mod changes what it keeps under the handle, leaves item its handle and
+gives the others one of their own, told as a `SPLIT` (UI task; 0 with
+`core_ext_shared` still 1: ask again at a later tick).
 
 Subscribing to `ev_ext` is enough: a build with a handler, flashed or a
 +Drive mod's, keeps the stamp and gives every sound, kit and pattern a
