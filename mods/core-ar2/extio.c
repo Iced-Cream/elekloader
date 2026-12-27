@@ -1185,7 +1185,8 @@ void core_ext_paste(int from, int to, int file)
 
 /* the record a field of scope reaches for item (and index); with make, one
  * the item may write: given if it has none, copied if another item shares
- * it. Interrupts masked (core_store_set's). */
+ * it (make 2: given alone, a shared one left shared). Interrupts masked
+ * (core_store_set's). */
 static unsigned char *record(unsigned scope, unsigned char *item, int index, int make)
 {
     unsigned hf, xs, h, n;
@@ -1217,7 +1218,7 @@ static unsigned char *record(unsigned scope, unsigned char *item, int index, int
     h = core_store_get(hf, item, 0);
     if (h > ext_handles(&X, xs))         /* past this build's records (an older 0.28 build's handle): none */
         h = 0;
-    if (make && (!h || ext_shared(&X, xs, h))) {
+    if (make && (!h || (make != 2 && ext_shared(&X, xs, h)))) {
         n = h ? ext_clone(&X, xs, h) : ext_alloc(&X, xs);
         if (!n)
             return 0;                    /* none left: the write is dropped (X.dropped) */
@@ -1233,37 +1234,151 @@ static unsigned char *record(unsigned scope, unsigned char *item, int index, int
 /* (0.37) item's handle in scope (STORE_SOUND, STORE_KIT, STORE_PATTERN), 0
  * for none; with make, the item first gets a record of its own as a
  * field's set does (a copy of a shared one, or one at defaults, told by
- * ev_ext), so a mod can key something of its own on the handle. 0 also
- * when the scope has none left. Any task, the audio interrupt too. */
+ * ev_ext), so a mod can key something of its own on the handle; with make
+ * 2 it gets one only if it has none, and may share it (core_ext_shared). 0
+ * also when the scope has none left. Any task, the audio interrupt too. */
+static unsigned xscope(unsigned scope, unsigned *xs, unsigned *hf)
+{
+    switch (scope) {
+    case 1:
+        *xs = XS_SOUND, *hf = (unsigned)core_xh_sound;
+        return SC_XSOUND;
+    case 2:
+        *xs = XS_KIT, *hf = (unsigned)core_xh_kit;
+        return SC_XKIT;
+    case 5:
+        *xs = XS_PATTERN, *hf = (unsigned)core_xh_pattern;
+        return SC_XPATTERN;
+    }
+    return 0;
+}
+
 unsigned core_ext_handle(unsigned scope, void *item, int make)
 {
     unsigned sc, xs, hf, h = 0;
     unsigned short sr;
-    switch (scope) {
-    case 1:
-        sc = SC_XSOUND, xs = XS_SOUND, hf = (unsigned)core_xh_sound;
-        break;
-    case 2:
-        sc = SC_XKIT, xs = XS_KIT, hf = (unsigned)core_xh_kit;
-        break;
-    case 5:
-        sc = SC_XPATTERN, xs = XS_PATTERN, hf = (unsigned)core_xh_pattern;
-        break;
-    default:
-        return 0;
-    }
-    if (!item || !hf)
+    if (!(sc = xscope(scope, &xs, &hf)) || !item || !hf)
         return 0;
     sr = irq_mask();
     if (ready && live) {
         if (make)
-            record(sc, item, 0, 1);
+            record(sc, item, 0, make);
         h = core_store_get(hf, item, 0);
         if (h > ext_handles(&X, xs))
             h = 0;
     }
     irq_restore(sr);
     return h;
+}
+
+/* does another item, a saved copy or the clipboard name item's handle too,
+ * as far as the last scan and the copies since say? */
+int core_ext_shared(unsigned scope, void *item)
+{
+    unsigned xs, hf, h;
+    unsigned short sr;
+    int r = 0;
+    if (!xscope(scope, &xs, &hf) || !item || !hf)
+        return 0;
+    sr = irq_mask();
+    if (ready && live) {
+        h = core_store_get(hf, item, 0);
+        r = ext_shared(&X, xs, h);
+    }
+    irq_restore(sr);
+    return r;
+}
+
+/* the others of core_ext_part: the scope and handle, the item that keeps
+ * it, and the record they get, given at the first one found */
+struct part {
+    unsigned xs, hf, h, n, found;
+    unsigned char *keep;
+};
+
+static void part_one(struct part *p, unsigned char *it)
+{
+    unsigned short sr;
+    if (it == p->keep || core_store_get(p->hf, it, 0) != p->h)
+        return;
+    sr = irq_mask();
+    if (core_store_get(p->hf, it, 0) == p->h) {
+        if (!p->n && (p->n = ext_clone(&X, p->xs, p->h)) != 0)
+            ev_handle(EXT_EV_SPLIT, p->xs, p->h, p->n);
+        if (p->n)
+            core_store_set(p->hf, it, 0, p->n);
+        p->found++;
+    }
+    irq_restore(sr);
+}
+
+/* the reverse of a set's split: item keeps its handle, and every other item
+ * that names it (the playing copy, a saved kit, the clipboard's, a paste's)
+ * gets one record more, a copy, told as a SPLIT. For a mod that keeps an
+ * item's data elsewhere and is about to change it there. -> their handle,
+ * 0 for none; also 0, with nothing done and core_ext_shared still 1, while
+ * a save or load has the records or when none is left: ask again later. UI
+ * task: it walks every item of the scope (the sounds are the most, 3,200),
+ * interrupts masked for one item at a time. */
+unsigned core_ext_part(unsigned scope, void *item)
+{
+    struct part p;
+    struct clip_item it[13];
+    unsigned h[12];
+    unsigned char *kit;
+    unsigned short sr;
+    int s, k, t, n;
+    if (!xscope(scope, &p.xs, &p.hf) || !item || !p.hf || !ready || !live || loading)
+        return 0;
+    sr = irq_mask();                     /* as core_ext_tick: a job's scan is not disturbed, the UI does not wait */
+    if (mutex[0] && mutex[0] != CURRENT_TASK) {
+        irq_restore(sr);
+        return 0;
+    }
+    lock();
+    irq_restore(sr);
+    p.keep = item;
+    p.h = core_store_get(p.hf, item, 0);
+    p.n = p.found = 0;
+    if (!p.h || p.h > ext_handles(&X, p.xs)) {
+        unlock();
+        return 0;
+    }
+    if (p.xs == XS_PATTERN) {
+        part_one(&p, LIVE_PATTERN0);
+        for (k = 0; k < 128; k++)
+            part_one(&p, LIVE_PATTERNS + LIVE_PATTERN_SIZE * k);
+    } else
+        for (s = 0; s < 2; s++)
+            for (k = 0; k < 128; k++) {
+                kit = LIVE_KITS + (s ? LIVE_KITS_SAVED : 0) + LIVE_KIT_SIZE * k;
+                if (p.xs == XS_KIT) {
+                    part_one(&p, kit);
+                    continue;
+                }
+                core_store_handles(p.hf, kit + LIVE_KIT_SOUNDS, LIVE_SOUND_SIZE, 12, h);
+                for (t = 0; t < 12; t++)
+                    if (h[t] == p.h)
+                        part_one(&p, kit + LIVE_KIT_SOUNDS + LIVE_SOUND_SIZE * t);
+            }
+    if (p.xs == XS_SOUND)
+        for (k = 0; k < 128; k++)
+            part_one(&p, LIVE_POOL + LIVE_SOUND_SIZE * k);
+    for (s = 0; s < 2; s++)
+        for (k = 0, n = clip_items(clip_record(s), it); k < n; k++)
+            if (it[k].xs == p.xs)
+                part_one(&p, it[k].item);
+    sr = irq_mask();
+    if (!p.found || p.n) {               /* none left to give: they go on sharing */
+        ext_mark_own(&X, p.xs, p.h);
+        X.scanning = 0;                  /* a scan under way has counted the old handles: again from the start */
+        phase = 0;
+        if (p.found > 1)
+            ext_mark_shared(&X, p.xs, p.n);
+    }
+    irq_restore(sr);
+    unlock();
+    return p.n;
 }
 
 /* per-step fields (stepxio.c): track t's record of the live pattern object
