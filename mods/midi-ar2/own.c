@@ -41,16 +41,18 @@ struct amp_env { volatile int32_t state, count; };
 #endif
 
 static volatile uint16_t gset[TRACKS];                  /* the playing sound's midi_glide */
-static uint8_t holder[8];                               /* voice v's last track + 1 */
-static int32_t last_pitch[TRACKS];
-static uint8_t known[TRACKS];
 #define BIT(t) (0x8000u >> (t))
+static struct {                                         /* a cache line, which every voice start reads */
+    uint8_t holder[8];                                  /* voice v's last track + 1 */
+    uint16_t known;                                     /* BIT(t): glide[t].to holds a note */
+} voices __attribute__((aligned(16)));
 struct glides {                                         /* glide.s reads it at these offsets */
     uint16_t due[4];                                    /* 0: BIT(t): track t steps in blocks 0..3 of four */
     uint16_t all, gliss;                                /* 8: the gliding tracks; 10: those by semitones */
     uint32_t block;                                     /* 12: counts by 2 */
     struct {
-        int32_t at, step, to, left;                     /* 16: left: steps to go, 0 none */
+        int32_t at, step, to, left;                     /* 16: left: steps to go, 0 none (and no BIT(t) in all);
+                                                         * to: the track's last note, gliding or not */
     } t[TRACKS];                                        /* a cache line each, and one for all of the above */
 } midi_glides __attribute__((aligned(16), visibility("hidden")));
 #define turn midi_glides
@@ -108,7 +110,7 @@ void midi_glide_step(unsigned t)
 {
     if (!(CORE_PITCH[t] & OURS)) {                      /* a trig was taken: the word is its note, for midi_voice_start */
         if (TRIG_STATE[t] != 1) {                       /* which never came: it got no voice */
-            last_pitch[t] = CORE_PITCH[t];
+            glide[t].to = CORE_PITCH[t];
             glide_end(t);
         }
     } else if (glide[t].left && --glide[t].left) {
@@ -120,15 +122,16 @@ void midi_glide_step(unsigned t)
     }
 }
 
-/* (audio interrupt) track t, on voice v, starts to glide over n blocks */
-static void glide_start(unsigned v, unsigned t, int32_t from, int32_t to, uint32_t n, unsigned gliss)
+/* (audio interrupt) track t, on voice v, starts to glide to glide[t].to over n blocks */
+static __attribute__((noinline)) void glide_start(unsigned v, unsigned t, int32_t from, uint32_t n, unsigned gliss)
 {
+    int32_t to = glide[t].to;
     uint32_t way = (uint32_t)(to < from ? from - to : to - from);
     unsigned every = way * 4 <= STEP_MAX * n ? 4 : way * 2 <= STEP_MAX * n ? 2 : 1, b;
-    glide_end(t);
+    if (turn.all & BIT(t))
+        glide_end(t);
     n = (n + every - 1) / every;
     glide[t].at = from;
-    glide[t].to = to;
     glide[t].step = (to - from) / (int32_t)n;
     glide[t].left = (int32_t)n;
     if (gliss)
@@ -141,21 +144,33 @@ static void glide_start(unsigned v, unsigned t, int32_t from, int32_t to, uint32
     core_pitch_open();
 }
 
-/* ev_voice_start (audio interrupt): track t's trig takes voice v */
+/* (audio interrupt) track t's partner took its voice in mid glide */
+static __attribute__((noinline)) void glide_cut(unsigned t)
+{
+    glide_end(t);
+    if (CORE_PITCH[t] & OURS)
+        CORE_PITCH[t] = glide[t].to;
+}
+
+/* ev_voice_start (audio interrupt): track t's trig takes voice v.
+ *
+ * All the tracks that trig in a block come here in that block, the longest
+ * there is, and none of this is in the caches then: every 16 bytes of code
+ * run or data read cost about 43 cycles the first time, more than the work.
+ * So it is laid out for a legato arp's wide jump, the case that comes on
+ * many tracks at once, and the rest is out of line. */
 void midi_voice_start(unsigned v, unsigned t)
 {
-    uint32_t fl = core_trig_flags[t], g = gset[t];
-    int before = (int)holder[v] - 1, legato = 0;
+    uint32_t fl = core_trig_flags[t], g;
+    unsigned bit = BIT(t), on;
+    int before = (int)voices.holder[v] - 1, legato = 0;
     int32_t to, from;
-    uint32_t n = 0;
-    holder[v] = (uint8_t)(t + 1);
-    if (before >= 0 && before != (int)t && glide[before].left) {    /* its partner took the voice */
-        glide_end((unsigned)before);
-        if (CORE_PITCH[before] & OURS)
-            CORE_PITCH[before] = glide[before].to;
-    }
-    if ((arp_on | arp_first) >> t & 1u)
-        arp_voice((int)t, fl);
+    uint32_t n = 0, way;
+    voices.holder[v] = (uint8_t)(t + 1);
+    if (before != (int)t && before >= 0 && (turn.all & BIT(before)))
+        glide_cut((unsigned)before);
+    if (!(fl & MARK_ARP) && (arp_on | arp_first) >> t & 1u)
+        arp_voice((int)t);                              /* a step's trig: its p-locks are the arp's too */
     if (fl & MARK_LEGATO) {
         int32_t s = AMP(v)->state;
         if (before == (int)t && ((uint32_t)s <= 2 || (s == 3 && AMP_DEC(t) == 127))) {
@@ -166,31 +181,55 @@ void midi_voice_start(unsigned v, unsigned t)
             midi_stats.legatos++;
         } else
             midi_stats.not_up++;
-        if (fl & CORE_TRIG_RETRIG)                      /* its repeats start as repeats do */
+        if (__builtin_expect(fl & CORE_TRIG_RETRIG, 0)) /* its repeats start as repeats do */
             RETRIG_FLAGS(t) &= ~MARK_LEGATO;
     }
     to = CORE_PITCH[t];
-    if (glide[t].left ? to & OURS : !(fl & CORE_TRIG_NOTE) && to == last_pitch[t])
-        return;                                         /* no note of its own: the pitch goes on. A pad's or a MIDI note has no CORE_TRIG_NOTE */
-    from = glide[t].left ? glide[t].at : last_pitch[t];
-    last_pitch[t] = to;
-    if (known[t] && from != to) {
-        unsigned gliss = 0;
-        if (G_TIME(g) && (!G_MODE(g) || legato || (fl & MARK_GLIDE))) {
+    on = turn.all & bit;
+    from = glide[t].to;
+    if (__builtin_expect(on != 0, 0)) {
+        if (to & OURS)
+            return;                                     /* no note of its own: the pitch goes on */
+        from = glide[t].at;
+    } else if (!(fl & CORE_TRIG_NOTE) && to == from)
+        return;                                         /* the same. A pad's or a MIDI note has no CORE_TRIG_NOTE */
+    glide[t].to = to;
+    if (__builtin_expect(!(voices.known & bit), 0)) {
+        voices.known |= (uint16_t)bit;
+    } else if (from != to) {
+        g = gset[t];
+        if (__builtin_expect(G_TIME(g) != 0, 0) && (!G_MODE(g) || legato || (fl & MARK_GLIDE)))
             n = G_TIME(g) * G_TIME(g) * 3 / 16 + 1;     /* blocks: 127 about 2 s */
-            gliss = G_TYPE(g);
-        }
-        if (legato && n < JUMP && (to < from ? from - to : to - from) > JUMP_MIN) {
-            n = JUMP;
+        way = (uint32_t)(to < from ? from - to : to - from);
+        if (legato && n < JUMP && way > JUMP_MIN) {
             midi_stats.jumps++;
+            if (!n && !on) {                            /* glide_start, for JUMP blocks: a step in each */
+                glide[t].at = from;
+                glide[t].step = (to - from) / JUMP;
+                glide[t].left = JUMP;
+                turn.due[0] |= (uint16_t)bit;
+                turn.due[1] |= (uint16_t)bit;
+                turn.due[2] |= (uint16_t)bit;
+                turn.due[3] |= (uint16_t)bit;
+                turn.all |= (uint16_t)bit;
+                CORE_PITCH[t] = from | OURS;
+                midi_stats.glides++;
+                core_pitch_open();
+                return;
+            }
+            n = JUMP;
         }
-        if (n)
-            glide_start(v, t, from, to, n, gliss);
+        if (n) {
+            glide_start(v, t, from, n, G_TIME(g) && G_TYPE(g));
+            return;
+        }
     }
-    if (!n && glide[t].left)
+    if (on)
         glide_end(t);
-    known[t] = 1;
 }
+
+/* JUMP blocks for more than JUMP_MIN never move STEP_MAX or less in two */
+_Static_assert(2 * (int64_t)JUMP_MIN > (int64_t)STEP_MAX * JUMP, "a jump steps in every block");
 
 /* a sound track's step as it is queued (clock interrupt): its pitch and marks */
 void own_step(int t, struct core_trig_queued *q, unsigned fl, int root)

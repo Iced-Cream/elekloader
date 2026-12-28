@@ -169,12 +169,10 @@ static uint32_t seed = 0x2545f491u;
 static uint32_t locks[TRACKS][4 * LIST_LINES + 3];
 static volatile uint8_t locked[TRACKS];
 
-void arp_voice(int t, uint32_t flags)
+void arp_voice(int t)
 {
     const volatile uint32_t *s = APPLIED(t);
     uint32_t n = s[0], i;
-    if (flags & MARK_ARP)
-        return;
     locked[t] = 0;
     if (n - 1u >= LIST_LINES)
         return;

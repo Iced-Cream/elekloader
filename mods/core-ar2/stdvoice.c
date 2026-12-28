@@ -55,8 +55,10 @@ void core_std_voice_start(unsigned v, unsigned track)
     const fn_start *f;
     if (v >= VOICES || track >= TRACKS)
         return;
-    core_std_voice_end(v);                      /* a retrig, or a steal */
-    started |= 1u << v;
+    if (std_voice_end[0]) {                     /* (0.46) else nobody asks which are started */
+        core_std_voice_end(v);                  /* a retrig, or a steal */
+        started |= 1u << v;
+    }
     for (f = std_voice_start; *f; f++)
         (*f)(v, track);
 }

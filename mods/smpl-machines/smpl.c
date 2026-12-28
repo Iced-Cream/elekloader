@@ -484,10 +484,13 @@ void smpl_tick(void *ctrl)
 /* gate.s, at the entry of the audio side's routine that puts a sound on a
  * track (0x4011f60a: a kit's sound, or a sound lock's pool sound) */
 static void enow_drop(int32_t track);
+static int enow_stock(unsigned t, const unsigned char *s);
 
 void smpl_apply(const unsigned char *sound, int32_t track)
 {
     if ((uint32_t)track < 12) {
+        if (enow_stock((unsigned)track, sound))
+            return;                     /* (0.9) again, and the gate knows it has nothing to do */
         applied[track] = sound;
         enow_drop(track);
         gate_tracks |= 1u << track;
@@ -555,6 +558,16 @@ static inline __attribute__((always_inline)) int entry_now_block(unsigned t)
     enow[t].sp = e > 0 && e <= n_machines && (smpl_machines[e - 1]->flags & SMPL_STOCK_PLAY) != 0;
     enow[t].gen = enow_gen;
     return e;
+}
+
+/* (0.9) sound s, put on track t again, is still one of a stock machine: the
+ * kept entry says it was, and its choice, looked up here, says it is. Every
+ * trig puts its sound on its track again, and without this each one had the
+ * gate look at all eight voices in the block that starts them */
+static int enow_stock(unsigned t, const unsigned char *s)
+{
+    return applied[t] == s && enow[t].s == s && enow[t].gen == enow_gen && !enow[t].entry &&
+           (int8_t)s[SOUND_MACHINE] == enow[t].src && !machine_of(s, (int)t);
 }
 
 static void enow_drop(int32_t track)

@@ -79,7 +79,7 @@ void arp_go(void);                              /* the first step's runs start (
 void arp_tick(uint32_t next);
 void arp_stop(void);
 void arp_refresh(void);                         /* ev_tick */
-void arp_voice(int t, uint32_t flags);          /* a trig of t was taken (audio) */
+void arp_voice(int t);                          /* a step's trig of t was taken (audio) */
 void arp_read(int p, int t, struct arp_set *a);
 void arp_write(int p, int t, const struct arp_set *a);
 extern volatile uint16_t arp_on;                /* bit t: a run or a step's start waits */

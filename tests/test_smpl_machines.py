@@ -31,6 +31,20 @@ class Groups(unittest.TestCase):
             self.assertEqual((r.returncode, r.stdout.strip()), (0, 'ok'), r.stdout)
 
 
+class Apply(unittest.TestCase):
+    """smpl-machines 0.9: which sounds put on a track the gate looks at (tests/smpl_apply_host.c)."""
+
+    @unittest.skipUnless(shutil.which('cc'), 'needs a host C compiler')
+    def test_apply(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = os.path.join(tmp, 'smpl_apply_host')
+            subprocess.run(['cc', '-w', '-I', os.path.join(ROOT, 'elekloader', 'sdk', 'include'),
+                            os.path.join(HERE, 'smpl_apply_host.c'), '-Wl,--unresolved-symbols=ignore-all',
+                            '-o', exe], check=True, capture_output=True)
+            r = subprocess.run([exe], capture_output=True, text=True)
+            self.assertEqual((r.returncode, r.stdout.strip()), (0, 'ok'), r.stdout)
+
+
 class Tempo(unittest.TestCase):
     """smpl-machines 0.8: the slot tempo table (tests/smpl_tempo_host.c), placed and not placed."""
 

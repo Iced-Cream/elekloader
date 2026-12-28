@@ -27,7 +27,7 @@ volatile uint32_t seq_now;
 volatile uint16_t arp_on, arp_first;
 unsigned short irq_mask(void) { return 0; }
 void irq_restore(unsigned short sr) { (void)sr; }
-void arp_voice(int t, uint32_t flags) { (void)t; (void)flags; }
+void arp_voice(int t) { (void)t; }
 int fold_note(int n) { return n; }
 unsigned core_store_get(unsigned f, void *i, int x) { (void)f; (void)i; (void)x; return 0; }
 void core_store_set(unsigned f, void *i, int x, unsigned v) { (void)f; (void)i; (void)x; (void)v; }
