@@ -1,7 +1,7 @@
 # midi-ar2
 
 Chords, pitch, glide, legato and an arp for the Analog Rytm MKII (core-ar2
-0.45, OS 1.74), over MIDI and on the tracks' own voices. Each step can hold a
+0.46, OS 1.74), over MIDI and on the tracks' own voices. Each step can hold a
 chord: a root and up to 7 more notes, each -64..+63 semitones from it, with
 LEGATO, GLIDE, ARP RESTART and PITCH SET flags. The step fields move with the
 step wherever stock moves it (core's per-step fields).
@@ -67,7 +67,9 @@ PLY it plays the root, and MIDI gets the whole chord.
 - A sound track's notes leave from stock's note-out task, as stock's own SEND
   MIDI notes do (0.2.5; before, from the audio interrupt, where one send took
   12 to 24 % of an audio block and could make it late). The audio interrupt
-  only notes that a note is due, about 0.5 % of a block.
+  only notes that a note is due, about 0.5 % of a block. When another task
+  is sending over USB at that moment the notes wait in core's ring, up to one
+  sequencer tick (0.2.6; 0.2.5 lost them).
 
 A track whose channel another SEND MIDI track shares is left to stock (the
 note record does not say which track it came from).
@@ -86,7 +88,7 @@ points with one voice gliding, 1.3 with eight.
 
 | | |
 |---|---|
-| needs | core-ar2 0.45: `ev_play`, `core_play_trig`, `core_trig_queued`, `core_track_play`, `core_seq_time`, `ev_pitch_block`, `core_trig_flags`; menu rows and per-step storage |
+| needs | core-ar2 0.46: `core_midi_try_send` that queues from a task, `ev_play`, `core_play_trig`, `core_trig_queued`, `core_track_play`, `core_seq_time`, `ev_pitch_block`, `core_trig_flags`; menu rows and per-step storage |
 | events | `ev_play` (order 50); `ev_tick`, `ev_settings` and `ev_kit` (order 60); `ev_seq_step`, `ev_seq_tick`, `ev_transport`, `std_seq_midi`, `std_voice_start` and `ev_pitch_block` (order 50) |
 | exports | `midi_mm`, `midi_route`, `midi_send_msg`, `midi_channel`, `midi_stats` |
 | storage | `midi_ca` and `midi_cb`, 28 bits a step each (the chord's 56 bits); `midi_fl`, 4 bits a step; `midi_arp`, 22 bytes a track; `midi_glide`, 9 bits a sound |

@@ -9,11 +9,11 @@
  *     nonzero takes it, and nothing after it (other handlers, core's own
  *     pattern dump in, stock) sees it.
  *   - core_midi_try_send: a whole MIDI message out of USB, now or never: 1
- *     sent, 0 not now. From a task it goes through stock's sender
+ *     sent or queued, 0 not now. From a task it goes through stock's sender
  *     (0x400029e0) under its mutex's try-lock; from an interrupt it calls
  *     the sender at once at level 5 when no task holds the mutex and the
- *     same checks pass, else it goes into core's ring, which the next
- *     sequencer tick or ev_tick sends.
+ *     same checks pass. When it can't go at once it waits in core's ring
+ *     (from a task: 0.46), which the next sequencer tick or ev_tick sends.
  *   - the UI's current kit, track and pattern, with their items for
  *     core_store_get and core_store_set, and the live project's name;
  *   - ev_kit: a kit select (0x400a65f6) and a whole kit pushed to the
@@ -357,21 +357,22 @@ void core_midi_irq_drain(void)
 }
 
 /* from a task: under the try-lock, the ring first, then msg if the ring
- * emptied and there is room; a message that would overtake a queued one
- * is queued instead */
+ * emptied and there is room. (0.46) Else, with the port up, it waits in the
+ * ring as an interrupt's does: another task in the sender, a stock SysEx
+ * under way or a full buffer no longer loses it */
 static int task_send(int len, const unsigned char *msg)
 {
     int r = 0;
-    if (!TRY_LOCK(TX_MUTEX))
-        return ring_out != ring_in ? queue(len, msg) : 0;
-    if (!drain_ring())
-        r = queue(len, msg);
-    else if (room(len)) {
-        SEND(len, msg);
-        r = 1;
+    if (!core_usb_midi_up())
+        return 0;
+    if (TRY_LOCK(TX_MUTEX)) {
+        if (drain_ring() && room(len)) {
+            SEND(len, msg);
+            r = 1;
+        }
+        GIVE(TX_MUTEX);
     }
-    GIVE(TX_MUTEX);
-    return r;
+    return r ? r : queue(len, msg);
 }
 
 static void drain(void)

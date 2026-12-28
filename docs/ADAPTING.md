@@ -3095,10 +3095,10 @@ sites, with `analog-rytm-mk2/moments.h`:
   universal F0 7E ones), in the MIDI task, before stock. Return nonzero to
   take it; nothing after you sees it.
 - `core_midi_try_send(len, msg)`: one whole MIDI message out of USB, 1 sent
-  or 0 not now; it never waits. From the sequencer's or the audio
-  interrupt it goes out at once when the sender has room and no task is in
-  it, else it is queued (1,024 bytes, at most 128 a message) and sent at
-  the next sequencer tick or `ev_tick`, in order. `core_usb_midi_up()`
+  or queued, 0 not now; it never waits. It goes out at once when the sender
+  has room and no other task is in it, else it is queued (1,024 bytes, at
+  most 128 a message; from a task since core 0.46, before which it answered
+  0) and sent at the next sequencer tick or `ev_tick`, in order. `core_usb_midi_up()`
   says whether USB is on and the host has configured the MIDI port.
 - `core_midi_din_try_send(len, msg)` (core 0.15): the same for the DIN MIDI OUT port,
   a whole message of up to 256 bytes into stock's DIN sender, 1 sent or 0

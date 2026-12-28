@@ -1,6 +1,6 @@
 {
  "id": "midi-ar2",
- "version": "0.2.5",
+ "version": "0.2.6",
  "title": "MIDI",
  "category": "Framework",
  "license": "GPL-2.0-or-later",
@@ -35,6 +35,6 @@
   {"event": "ev_kit", "fn": "midi_kit", "order": 60}
  ],
  "exports": ["midi_mm", "midi_route", "midi_send_msg", "midi_channel", "midi_stats"],
- "resources": {"names": ["settings:MIDI CHORD TEST", "settings:MIDI STEP TEST"], "core": "0.45"},
+ "resources": {"names": ["settings:MIDI CHORD TEST", "settings:MIDI STEP TEST"], "core": "0.46"},
  "requires": ["core"]
 }

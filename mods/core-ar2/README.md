@@ -985,15 +985,16 @@ Analog Rytm MKII)"; `elekloader/sdk/include/analog-rytm-mk2/moments.h`).
   message byte fit, no stock SysEx is open (0x413db244 = 0xF0), the port
   is configured (0x413db254 = 1), USB is on (0xfc0b01c4) and the requests
   it needs (two when the message wraps the buffer) are free and the first
-  is not busy; otherwise it answers 0. The try-lock and the give are a
+  is not busy. The try-lock and the give are a
   task's (the owner is the current task, the give can switch tasks), so
   from an interrupt (the status register's level not 0) core uses neither:
   it sends at once, at level 5 for the sender's call, when
   no task holds the mutex (its owner word 0), no other interrupt is
   sending and the same checks pass. Otherwise the message goes into core's
   ring (1,024 bytes, at most 128 a message), which the next sequencer tick
-  (before `ev_seq_tick`) or `ev_tick` sends first; a call from a task
-  while the ring holds messages queues behind them. Messages leave in the
+  (before `ev_seq_tick`) or `ev_tick` sends first. (0.46) A task's message
+  goes there too while another task holds the mutex, the sender has no room
+  or the ring holds messages; with the port down it answers 0. Messages leave in the
   order of the calls, except that one from an interrupt cutting into
   another interrupt's send may go first. `core_midi_irq` (magic `MIRQ`)
   counts the interrupt path's sends at once, queued, drained and refused,

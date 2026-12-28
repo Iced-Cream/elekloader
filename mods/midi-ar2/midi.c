@@ -136,10 +136,10 @@ static int data_step(int p, int t, int step)
 static int send_now(unsigned port, const unsigned char *usb, int ulen, const unsigned char *din, int dlen)
 {
     int ok = 1;
-    if (port & 2u)
-        ok &= core_midi_try_send(ulen, usb);
+    if (port & 2u)                              /* a port that is off loses nothing */
+        ok &= core_midi_try_send(ulen, usb) || !core_usb_midi_up();
     if ((port & 1u) && dlen)
-        ok &= core_midi_din_try_send(dlen, din);
+        ok &= core_midi_din_try_send(dlen, din) || !core_midi_din_up();
     if (!ok)
         midi_stats.refused++;
     return ok;
