@@ -64,6 +64,10 @@ PLY it plays the root, and MIDI gets the whole chord.
 - MIDI-machine tracks (midimachine-ar2) send their notes, arps and CCs
   through the same sender.
 - USB gets whole 3-byte messages; DIN uses running status.
+- A sound track's notes leave from stock's note-out task, as stock's own SEND
+  MIDI notes do (0.2.5; before, from the audio interrupt, where one send took
+  12 to 24 % of an audio block and could make it late). The audio interrupt
+  only notes that a note is due, about 0.5 % of a block.
 
 A track whose channel another SEND MIDI track shares is left to stock (the
 note record does not say which track it came from).

@@ -1,6 +1,6 @@
 {
  "id": "midi-ar2",
- "version": "0.2.4",
+ "version": "0.2.5",
  "title": "MIDI",
  "category": "Framework",
  "license": "GPL-2.0-or-later",
@@ -29,6 +29,7 @@
   {"event": "ev_seq_tick", "fn": "midi_seq_tick", "order": 50},
   {"event": "ev_transport", "fn": "midi_transport", "order": 50},
   {"event": "std_seq_midi", "fn": "midi_seq_midi", "order": 50},
+  {"event": "std_midi_out", "fn": "midi_note_out", "order": 10},
   {"event": "std_voice_start", "fn": "midi_voice_start", "order": 50},
   {"event": "ev_pitch_block", "fn": "midi_pitch_block", "order": 50},
   {"event": "ev_kit", "fn": "midi_kit", "order": 60}

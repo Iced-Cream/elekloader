@@ -13,9 +13,12 @@
  *   - a sound track: at ev_seq_step its queued trig gets the step's pitch and
  *     marks, or starts an arp. With TRK SEND MIDI stock then queues a MIDI
  *     note as the trig is taken (std_seq_midi, audio interrupt): where the
- *     step has chord data, or an arp gave the note, this drops stock's and
- *     sends its own on the track's channel to OUTPUT TO, with its own offs
- *     (T-OFF: stock's offs never pass the event, so stock's whole note goes);
+ *     step may have chord data, or an arp gave the note, this only notes it
+ *     down and lets stock's record go to its note-out task. As that task
+ *     sends the note-on (std_midi_out), this sends the track's own notes in
+ *     its place, on the track's channel to OUTPUT TO, with their own offs,
+ *     and later swallows stock's off. The audio interrupt never sends: one
+ *     send there took a render past its time (T801);
  *   - a MIDI-machine track (midi_mm, set by midimachine-ar2): at ev_seq_step
  *     the next step's notes are kept with the time stock gave its trig, then
  *     sent from ev_seq_tick.
@@ -82,6 +85,7 @@ struct note {
 #define ON 2
 #define INF 3                                   /* on, ended by the track's next trig */
 static struct note pool[POOL];
+static int pool_top;                            /* no note is on from here up */
 volatile uint32_t seq_now;                      /* the time of the clock's last call */
 static uint32_t seq_next;                       /* and of the one after it */
 static volatile uint8_t any_due;                /* a note is on or waits: next_due holds */
@@ -129,7 +133,7 @@ static int data_step(int p, int t, int step)
 
 /* ---- the sender: one call per port per message group ---- */
 
-static int send(unsigned port, const unsigned char *usb, int ulen, const unsigned char *din, int dlen)
+static int send_now(unsigned port, const unsigned char *usb, int ulen, const unsigned char *din, int dlen)
 {
     int ok = 1;
     if (port & 2u)
@@ -139,6 +143,38 @@ static int send(unsigned port, const unsigned char *usb, int ulen, const unsigne
     if (!ok)
         midi_stats.refused++;
     return ok;
+}
+
+/* what play() sends for the note-out task, gathered with interrupts masked
+ * and sent after: at most a core message a port (core's ring takes 128) */
+struct batch {
+    unsigned port;
+    int ul, dl;
+    unsigned char u[126], d[126];
+};
+static struct batch *batch;                     /* set only while interrupts are masked */
+
+static void batch_send(struct batch *b)
+{
+    if (b->ul)
+        send_now(b->port, b->u, b->ul, b->d, b->dl);
+    b->ul = b->dl = 0;
+}
+
+static int send(unsigned port, const unsigned char *usb, int ulen, const unsigned char *din, int dlen)
+{
+    struct batch *b = batch;
+    int i;
+    if (!b)
+        return send_now(port, usb, ulen, din, dlen);
+    if (b->ul && (b->port != port || b->ul + ulen > (int)sizeof b->u || b->dl + dlen > (int)sizeof b->d))
+        batch_send(b);
+    b->port = port;
+    for (i = 0; i < ulen; i++)
+        b->u[b->ul++] = usb[i];
+    for (i = 0; i < dlen; i++)
+        b->d[b->dl++] = din[i];
+    return 1;
 }
 
 /* exported: one message to a track's ports (midimachine-ar2's CCs); 1 sent */
@@ -203,6 +239,7 @@ struct pend {
 };
 #define PENDS 3
 static struct pend pend[TRACKS][PENDS];
+static int pends;                               /* how many are used */
 
 static void wait_for(uint32_t d)
 {
@@ -215,10 +252,12 @@ static void recompute_due(void)
 {
     int i, j;
     any_due = 0;
-    for (i = 0; i < POOL; i++)
+    while (pool_top && pool[pool_top - 1].state == FREE)
+        pool_top--;
+    for (i = 0; i < pool_top; i++)
         if (pool[i].state == ON)
             wait_for(pool[i].due);
-    for (i = 0; i < TRACKS; i++)
+    for (i = 0; pends && i < TRACKS; i++)
         for (j = 0; j < PENDS; j++)
             if (pend[i][j].used)
                 wait_for(pend[i][j].due - TICK);    /* a chord goes in the last tick before its time */
@@ -230,7 +269,7 @@ static void end_track(int t, int which)
     uint8_t notes[NOTES], zero[NOTES] = {0};
     int i, n = 0, ch = -1;
     unsigned port = 0;
-    for (i = 0; i < POOL; i++) {
+    for (i = 0; i < pool_top; i++) {
         struct note *x = &pool[i];
         if (x->state == FREE || x->track != t || (which >= 0 && x->note != which))
             continue;
@@ -254,8 +293,11 @@ static struct note *take_slot(void)
 {
     int i;
     for (i = 0; i < POOL; i++)
-        if (pool[i].state == FREE)
+        if (pool[i].state == FREE) {
+            if (i >= pool_top)
+                pool_top = i + 1;
             return &pool[i];
+        }
     midi_stats.dropped++;
     return 0;
 }
@@ -372,12 +414,12 @@ static void play(int t, int ch, unsigned port, const uint8_t *notes, int n, int 
             end_track(t, notes[i]);             /* a note still on: its off first, as stock does */
     }
     /* INF notes end at the track's next trig */
-    for (i = 0; i < POOL; i++)
-        if (!overlap && pool[i].state == INF && pool[i].track == t)
+    for (i = 0; !overlap && i < pool_top; i++)
+        if (pool[i].state == INF && pool[i].track == t)
             end_track(t, pool[i].note);
     send_notes(port, ch, notes, vels, n);
     if (overlap)                                /* the previous notes end after the new ones start */
-        for (i = 0; i < POOL; i++)
+        for (i = 0; i < pool_top; i++)
             if (pool[i].state != FREE && pool[i].track == t) {
                 int j, keep = 0;
                 for (j = 0; j < n; j++)
@@ -392,7 +434,7 @@ static void play(int t, int ch, unsigned port, const uint8_t *notes, int n, int 
     for (i = 0; i < n; i++) {
         struct note *x;
         int j;
-        for (j = 0; j < POOL; j++)              /* a kept (legato) note takes the new length */
+        for (j = 0; j < pool_top; j++)              /* a kept (legato) note takes the new length */
             if (pool[j].state != FREE && pool[j].track == t && pool[j].note == notes[i])
                 pool[j].state = FREE;
         x = take_slot();
@@ -419,71 +461,166 @@ int fold_note(int n)
     return n;
 }
 
-/* ---- std_seq_midi: stock queues a sound track's note (audio interrupt) ---- */
+/* ---- std_seq_midi: stock queues a sound track's note (audio interrupt) ----
+ *
+ * This runs in the render that takes the trigs, the longest there is, so it
+ * only notes down when, and which tracks may have sent it. The rest is
+ * midi_note_out's, in the note-out task, within a block or so. */
+
+struct ask {
+    uint32_t at;
+    uint16_t m, stop;                           /* the tracks, and stops, as it was asked */
+    uint8_t ch, key;                            /* stock's note */
+};
+#define ASKS 16
+static struct ask asks[ASKS];
+static volatile unsigned asks_in, asks_out;     /* free-running */
+static volatile uint16_t stops;                 /* counts STOPs */
+static uint32_t ours[16][4];                    /* a channel's notes whose stock off is to go */
 
 int midi_seq_midi(const uint8_t *msg, unsigned len, unsigned buffer)
 {
-    unsigned ch, m, fl = 0;
-    int t, found = -1, arp = 0, ds = 0, n, has, vel;
-    struct core_trig_step ts;
-    volatile unsigned char *r;
-    uint8_t notes[NOTES];
-    unsigned short sr;
+    unsigned m = (active | arp_on | arp_first) & sendmidi;
+    struct ask *q;
     (void)buffer;
-    m = (active | arp_on | arp_first) & sendmidi;
-    if (!m || len < 3)
+    if (!m || len < 3 || !out_ports)            /* OUTPUT TO off: the task sends nothing */
         return 0;
+    if (asks_in - asks_out >= ASKS) {           /* the task never sent them */
+        midi_stats.dropped++;
+        asks_out = asks_in;
+    }
+    q = &asks[asks_in % ASKS];
+    q->at = seq_now;
+    q->m = (uint16_t)m;
+    q->stop = stops;
+    q->ch = msg[0] & 15u;
+    q->key = msg[1];
+    asks_in++;
     midi_stats.seq_midi++;
-    ch = msg[0] & 15u;
-    for (t = 0; t < TRACKS; t++) {
-        int stock, a = 0, s;
-        if (!(m >> t & 1u) || TRACK_CH[t] != ch || !core_trig_step(t, &ts))
+    return 0;
+}
+
+/* ---- std_midi_out: stock sends a message (its note-out task, for these) ---- */
+
+/* the track of q's that gave the note, *arp set for an arp's; -1 for none,
+ * or for two that fit: those are left to stock */
+static int asked_by(const struct ask *q, int *arp, struct core_trig_step *ts, int *step)
+{
+    int t, found = -1;
+    for (t = 0; q->m >> t; t++) {
+        volatile unsigned char *r;
+        struct core_trig_step x;
+        int a = 0, s;
+        if (!(q->m >> t & 1u) || TRACK_CH[t] != q->ch || !core_trig_step(t, &x))
             continue;
-        r = track_rec(ts.pattern, t);
+        r = track_rec(x.pattern, t);
         if (!r[TR_SENDMIDI])
             continue;
-        s = data_step(ts.pattern, t, ts.step);
+        s = data_step(x.pattern, t, x.step);
         if (s < 0)
             continue;
-        if (arp_out[t].set && arp_out[t].folded == msg[1])
+        if (arp_out[t].set && arp_out[t].folded == q->key)
             a = 1;
         else {
-            void *item = pattern_item(ts.pattern);
-            stock = stock_midi_note(r, s);
+            void *item = pattern_item(x.pattern);
+            int stock = stock_midi_note(r, s);
             if (core_store_get_at(STORE(midi_fl), item, t, (unsigned)s) & FL_PITCH)
                 stock = fold_note((int)(core_store_get_at(STORE(midi_ca), item, t, (unsigned)s) >> 21 & 127u));
-            if (stock != msg[1])
+            if (stock != q->key)
                 continue;
         }
         if (found >= 0)
-            return 0;                           /* two tracks fit: leave it to stock */
+            return -1;
         found = t;
-        arp = a;
-        ds = s;
+        *arp = a;
+        *ts = x;
+        *step = s;
     }
-    if (found < 0)
+    return found;
+}
+
+int midi_note_out(const uint8_t *msg, unsigned len, unsigned port)
+{
+    struct batch b;
+    struct ask q;
+    struct arp_out o;
+    struct core_trig_step ts;
+    volatile unsigned char *r;
+    unsigned ch, key, i, fl;
+    uint32_t bit, *w;
+    unsigned short sr;
+    int n, t, s, has, vel, arp;
+    (void)port;
+    if (len != 3 || (msg[0] & 0xf0u) != 0x90u)
         return 0;
-    t = found;
-    if (midi_mm >> t & 1u)
-        return 1;                               /* a MIDI-machine track sends its own */
-    core_trig_step(t, &ts);
-    r = track_rec(ts.pattern, t);
-    vel = with_accent(t, r, ds, msg[2]);
-    if (arp) {
+    ch = msg[0] & 15u;
+    key = msg[1] & 127u;
+    w = &ours[ch][key >> 5];
+    bit = 1u << (key & 31u);
+    if (!msg[2]) {                              /* an off: stock's for a note of ours goes */
+        if (!(*w & bit))
+            return 0;
         sr = irq_mask();
-        arp_out[t].set = 0;
-        play(t, (int)ch, out_ports, arp_out[t].notes, arp_out[t].n, vel, arp_out[t].len, arp_out[t].fl, seq_now);
+        *w &= ~bit;
         irq_restore(sr);
         return 1;
     }
-    n = chord_notes(ts.pattern, t, ds, msg[1], notes, &fl, &has);
-    if (!has || n <= 0)
-        return 0;                               /* no chord data: stock's note */
     sr = irq_mask();
-    play(t, (int)ch, out_ports, notes, n, vel,
-         len_time(step_len(r, ds), ts.speed < 7 ? tps_of_speed[ts.speed] : 24), fl, seq_now);
+    *w &= ~bit;
+    for (i = asks_out; i != asks_in; i++)
+        if (asks[i % ASKS].ch == ch && asks[i % ASKS].key == key)
+            break;
+    if (i == asks_in) {
+        irq_restore(sr);
+        return 0;                               /* a pad's, or no track of ours plays */
+    }
+    q = asks[i % ASKS];
+    asks_out = i + 1;                           /* those before it were never sent */
     irq_restore(sr);
-    return 1;                                   /* stock's note-on and its off go */
+    t = asked_by(&q, &arp, &ts, &s);
+    if (t < 0)
+        return 0;
+    if (midi_mm >> t & 1u) {                    /* a MIDI-machine track sends its own */
+        sr = irq_mask();
+        *w |= bit;
+        irq_restore(sr);
+        return 1;
+    }
+    r = track_rec(ts.pattern, t);
+    vel = with_accent(t, r, s, msg[2]);
+    if (!arp) {
+        n = chord_notes(ts.pattern, t, s, (int)key, o.notes, &fl, &has);
+        if (!has || n <= 0)
+            return 0;                           /* no chord data: stock's note */
+        o.n = (uint8_t)n;
+        o.fl = (uint8_t)fl;
+        o.len = len_time(step_len(r, s), ts.speed < 7 ? tps_of_speed[ts.speed] : 24);
+    }
+    b.ul = b.dl = 0;
+    sr = irq_mask();
+    if (stops != q.stop) {
+        irq_restore(sr);
+        return 0;                               /* STOP came first: stock's note, which stock ends */
+    }
+    if (arp) {
+        o = arp_out[t];
+        if (!o.set || o.folded != key) {        /* the clock has given the next one since */
+            irq_restore(sr);
+            return 0;
+        }
+        arp_out[t].set = 0;
+    }
+    batch = &b;
+    play(t, (int)ch, out_ports, o.notes, o.n, vel, o.len, o.fl, q.at);
+    batch = 0;
+    *w |= bit;
+    irq_restore(sr);
+    batch_send(&b);
+    if (stops != q.stop) {                      /* its offs may have gone before the notes */
+        uint8_t zero[NOTES] = {0};
+        send_notes(out_ports, (int)ch, o.notes, zero, o.n);
+    }
+    return 1;
 }
 
 /* ---- ev_seq_step: the tracks' next steps (clock interrupt) ---- */
@@ -512,6 +649,7 @@ void midi_pend(int t, uint32_t due, uint32_t len, const uint8_t *notes, int n, i
         q->port = (uint8_t)ports_of(t);
         q->fl = (uint8_t)fl;
         q->used = 1;
+        pends++;
         wait_for(due - TICK);
     }
     irq_restore(sr);
@@ -616,6 +754,15 @@ void midi_seq_step(uint32_t steps, uint32_t trigs)
     }
 }
 
+/* a note whose track's next one, an arp's, is to start before it ends, and
+ * waits for the note-out task still: its off comes after that, if it is not
+ * more than two pulses late (its trig was not taken) */
+static int overlaps(const struct note *x)
+{
+    const struct arp_out *o = &arp_out[x->track];
+    return o->set && (o->fl & (FL_GLIDE | FL_LEGATO)) && LATER(x->due + 2 * CORE_SEQ_PULSE, seq_now);
+}
+
 /* ---- ev_seq_tick: due chords and offs, the arps, the held notes (clock interrupt) ---- */
 
 void midi_seq_tick(void)
@@ -637,13 +784,14 @@ void midi_seq_tick(void)
             struct pend *q = &pend[i][j];
             if (q->used && !LATER(q->due - TICK, seq_now)) {
                 q->used = 0;
+                pends--;
                 if (!NOTES_OFF)
                     play(i, q->ch, q->port, q->notes, q->n, q->vel, q->len, q->fl, seq_now);
             }
         }
-    for (i = 0; i < POOL; i++) {
+    for (i = 0; i < pool_top; i++) {
         struct note *x = &pool[i];
-        if (x->state == ON && !LATER(x->due, seq_now)) {
+        if (x->state == ON && !LATER(x->due, seq_now) && !overlaps(x)) {
             uint8_t z = 0;
             x->state = FREE;
             send_notes(x->port, x->ch, &x->note, &z, 1);
@@ -676,6 +824,9 @@ void midi_transport(int32_t state)
         }
     }
     glide_mask = 0;
+    pends = 0;
+    asks_out = asks_in;                         /* a note not played yet goes out as stock's, and ends as it */
+    stops++;
     recompute_due();
     irq_restore(sr);
 }
