@@ -3,7 +3,7 @@
 tests/core_ar2_knoborder_host.c: an entry whose A..G show indices 10..16 in a hidden machine's
 order (as 40, 41 and 42 do), or in a TEST machine's, is written as 10..16 on A..G and LEV on H;
 a slot with fewer records, or an entry with an index twice, gets the entry's empty value where
-an index has no record.
+an index has no record. A slot short of records borrows them from TEST machines no mod fills.
 
     python tests/test_core_ar2_knoborder.py
 
