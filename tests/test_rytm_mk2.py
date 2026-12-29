@@ -238,8 +238,11 @@ def test_core_ar2_sites():
     # menurows.s) and the slice and sample machines' eight (0.34: the sample rate set's call, page 2's
     # playhead, the SAMPLE view's knob draw, the knob name popup, FREEZE TRACK's bake, a faced
     # knob's label, the trig's step and the knob key), and the USB return level's (0.35, usbmix.s),
-    # the SAMPLE view's turn and key handlers and the records of a machine (0.NN, smplist.s, lock.s)
-    assert len(mod['sites']) == 265
+    # and the machine list's four (0.40, moments.s, machcat.c: the list's end, its category lines and the track
+    # groups' two comparators), and (0.NN) the SAMPLE view's turn and key handlers (smplist.s), a
+    # sound's sample reference (smplref.s: made, found), the records of a machine (lock.s), the
+    # Overbridge writer's two calls (modpoints.s) and a live play's trig intake (seq.s)
+    assert len(mod['sites']) == 269
     # (0.17) the UI, MIDI and voice events' sites give "len" and "stock_sha256", no stock bytes,
     # the knob flags' and the sender's entry's too, and 0.30's libkeep.s and 0.31's routehold.s,
     # and every 0.34 site (with page 2's draw pointer, now hashed too), 0.35's usbmix.s, 0.NN's smplist.s, smplref.s and lock.s, and drive.s's last two
