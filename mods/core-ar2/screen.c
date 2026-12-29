@@ -410,6 +410,24 @@ void *core_top_view(void)
     return top;
 }
 
+/* the topmost view of a class on that list, by its vtable; 0 without one */
+void *core_view_of(uint32_t vt)
+{
+    const uint8_t *c = ctrl_seen;
+    const uint32_t *n;
+    void *top = 0;
+    int k;
+    if (!c)
+        return 0;
+    n = *(const uint32_t *const *)(c + CTRL_FIRST);
+    for (k = 0; k < 32 && n && (const uint8_t *)n != c + CTRL_END; k++) {
+        if (n[2] && *(const uint32_t *)n[2] == vt)
+            top = (void *)n[2];
+        n = (const uint32_t *)n[0];
+    }
+    return top;
+}
+
 /* ============================ LEVEL readout =============================== */
 
 /* ev_enc, after every other handler: only a turn no mod took reaches here,
