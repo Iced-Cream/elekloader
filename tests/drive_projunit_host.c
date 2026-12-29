@@ -8,6 +8,7 @@
  *   put NAME HEX            a file below DL_DIR
  *   boot                    pj_boot -> "BOOT mode known migrated"
  *   core SLOT IMG           what core_project_slot and core_project_layout_id give next
+ *   foreign                 core guards the next load as another build's (core_store_foreign)
  *   load | new              ev_project (LOADED, NEW), then 12 ticks (the window's settle) -> "ASK up guarded=g"
  *   overlay N               what core_stock_overlay gives next (2: a stock window is up)
  *   key yes|no              the confirm window's answer -> the tick after it: "ASK ...", or "RESTART kept"
@@ -63,7 +64,7 @@ int dl_write_active(const struct dl_choice *ch, int n)
     return 0;
 }
 
-static int c_slot = -1, c_guard;
+static int c_slot = -1, c_guard, c_foreign;
 static unsigned c_img;
 int core_project_slot(void) { return c_slot; }
 unsigned core_project_layout_id(void) { return c_img; }
@@ -80,7 +81,13 @@ void core_store_set(unsigned field, void *item, int index, unsigned value)
             b[o >> 3] &= ~(0x80 >> (o & 7));
 }
 void dl_store_adopt(unsigned scope, void *live, const unsigned char *src, unsigned id);
-void core_store_guard(int on) { c_guard = on; }
+void core_store_guard(int on)
+{
+    c_guard = on;
+    if (!on)
+        c_foreign = 0;                   /* store.c: a lift ends the protection */
+}
+int core_project_foreign(void) { return c_foreign; }
 int core_store_guarded(void) { return c_guard; }
 void core_store_guard_auto(int on) { (void)on; }
 void core_project_keep(void) { kept = 1; }
@@ -222,6 +229,8 @@ int main(void)
         } else if (!strcmp(w, "core")) {
             c_slot = atoi(next());
             c_img = (unsigned)strtoul(next(), 0, 0);
+        } else if (!strcmp(w, "foreign")) {
+            c_guard = c_foreign = 1;
         } else if (!strcmp(w, "load") || !strcmp(w, "new")) {
             int i;
             dl_project(!strcmp(w, "load"), 0);

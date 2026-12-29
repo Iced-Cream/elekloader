@@ -25,7 +25,7 @@ INFO, ENTRY, BEGIN/DATA/END, SET, DELETE, FORMAT, RESTART and READ, which gives 
 build descriptor), `.status` (the loader's status text), `.store`, `.units`, `active` and any
 listed mod. Folders and moves are the MODS page's.
 
-`route.c` and `route.s` keep the staging buffer, the commit TELOS's END uses (`dl_commit_file`),
+`route.c` and `route.s` keep the staging buffer,
 `.status`'s text (`dl_status_now`) and the readers' bookkeeping; the Data router handler's code
 there has no caller and is not registered (no site at 0x400a005e).
 
@@ -67,7 +67,10 @@ tables the link rewrites.
 
 - **Skip.** No link when the eMMC or ekFS is down, [NO] is held (`skip_key`) or `/mods/.armed`
   is there (deleted, [NO] or not). A skip with `.store` or `.units` there turns
-  `core_store_guard_auto` on: a save on that boot keeps the mod data.
+  `core_store_guard_auto` on: a save on that boot keeps the mod data. Any boot that loads no
+  mod calls `core_store_foreign`: a project Sidecar 0.5.3 or another build without core
+  storage saved stays whole (its hidden machines, mod p-locks and spare bytes) for the mods to
+  convert once they load.
 - **The link** (`dlink.c`, with the JSON reader `json.c`) reads one file at a time into the
   +Drive area (STAGE.md) and works from `core_desc` only: pass 1, the checks in id order, the layout,
   pass 2 and the tables' merge. A pass-2 refusal starts the checks again without that mod. It
@@ -128,7 +131,8 @@ background checks and firmware calls are in [PAGE.md](PAGE.md).
 - `flush.s`, `boot.c`, `dlink.c`, `json.c`, `sha256.c`: the boot link. Tests: `tests/drive_link_host.c`,
   `tests/test_drive_link.py`, `tests/test_drive_top_stage.py`, `test_drive_boot_skip.py`.
 - `skip.c`, `payload.c`: payloads. Tests: `tests/test_drive_payload_skip.py`, `tests/test_drive_payload.py`.
-- `telos.c`: TELOS. Tests: `tests/drive_telos_host.c`, `tests/test_drive_telos.py`.
+- `telos.c`: TELOS. Tests: `tests/drive_telos_host.c`, `tests/test_drive_telos.py` (over the store on a
+  card in RAM).
 - `proj.c`, `projunit.c`, `proj.h`, `win.c`: [PROJECTS.md](PROJECTS.md).
 - `page.c`, `page.s`, `clip.inc` (the build list's label clip), `park.c` (parked data, the build list's saved data `*`): the
   MODS page. Tests: `tests/drive_page_clip_host.c`, `tests/drive_build_rows_host.c` (the build

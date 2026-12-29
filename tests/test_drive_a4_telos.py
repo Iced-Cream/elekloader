@@ -70,6 +70,9 @@ def mod(text):
     return text.replace(' ', '_')
 
 
+LONG_NAME = 'm' * 50 + '.elemod'
+
+
 class TelosTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -168,6 +171,41 @@ class TelosTest(unittest.TestCase):
         self.assertEqual((st, total, data), (OK, 1300, big[21:21 + 384].encode()))
         st, total, data = self.read('big.elemod', 1000, big)              # not on a sector
         self.assertEqual((st, total, data), (OK, 1300, big[21 + 1000:].encode()))
+
+    def test_reads_of_the_same_name_dont_wait_for_a_tick(self):
+        """the UI task looks the name up; the MIDI task answers the rest of the file at once"""
+        text = ''.join(chr(65 + i % 26) for i in range(1300))
+        big = 'file .lib/big.elemod ' + text
+
+        def rd(seq, nm, off=0):
+            return req(READ, seq, struct.pack('>I', off) + name(nm))
+        first = [*self.TREE, big, rd(1, 'big.elemod'), 'tick 30']
+        rest = [rd(2 + i, 'big.elemod', off) for i, off in enumerate((384, 768, 1152, 1300))]
+        out = self.replies(*first, *rest)
+        self.assertEqual([(s, st) for _c, s, st, _b in out], [(i, OK) for i in range(1, 6)])
+        self.assertEqual(b''.join(b[8:] for _c, _s, _st, b in out), text.encode())
+        self.assertEqual({struct.unpack_from('>I', b)[0] for _c, _s, _st, b in out}, {1300})
+        # .build too; .status is built for each read, and another name is looked up: a tick each
+        out = self.replies(*self.TREE, rd(1, '.build'), 'tick 30', rd(2, '.build', 8))
+        self.assertEqual((out[1][1:3], out[1][3][8:]), ((2, OK), b'\0\0\0\x10\x01\x02\x03\x04'))
+        self.assertEqual(len(self.replies(*self.TREE, rd(1, '.status'), 'tick 30', rd(2, '.status'))), 1)
+        self.assertEqual(len(self.replies(*first, rd(2, 'b.elemod'))), 1)
+        # a name refused isn't kept, and a reply the sender can't take goes at a tick
+        self.assertEqual(len(self.replies(*self.TREE, rd(1, 'no.elemod'), 'tick 30', rd(2, 'no.elemod'))), 1)
+        self.assertEqual(len(self.replies(*first, 'sendfail 1', rest[0])), 1)
+        self.assertEqual(len(self.replies(*first, 'sendfail 1', rest[0], 'tick 1')), 2)
+
+    def test_a_change_has_the_name_looked_up_again(self):
+        def rd(seq):
+            return req(READ, seq, struct.pack('>I', 0) + name('c.elemod'))
+        start = [*self.TREE, rd(1), 'tick 30']
+        lines = start + self.upload('c.elemod', b'NEW!', seq=10)
+        n = len(self.replies(*lines))
+        self.assertEqual(len(self.replies(*lines, rd(2))), n)                 # not at once
+        out = self.replies(*lines, rd(2), 'tick 30', rd(3))                   # looked up, then at once
+        self.assertEqual([(s, st, b[8:]) for _c, s, st, b in out[-2:]], [(2, OK, b'NEW!'), (3, OK, b'NEW!')])
+        out = self.replies(*start, req(DELETE, 2, name('c.elemod')), 'tick 30', rd(3), 'tick 30')
+        self.assertEqual([(s, st) for _c, s, st, _b in out], [(1, OK), (2, OK), (3, NOT_FOUND)])
 
     def test_entry_past_the_end_and_a_bad_command(self):
         out = self.replies(*self.TREE, req(ENTRY, 5, b'\x09'), 'tick 30', req(0x22, 6))
@@ -276,6 +314,24 @@ class TelosTest(unittest.TestCase):
     def test_set_waits_for_the_pages_save(self):
         out = self.replies(*self.TREE, 'pagebusy 1', req(SET, 1, b'\x01' + name('c.elemod')), 'tick 60')
         self.assertEqual(out[0][2], BUSY)
+
+    def test_an_end_whose_set_meets_a_busy_page_is_asked_again(self):
+        """the file is saved by the first END, so the next ones are for its SET, not S_NO_UPLOAD"""
+        lines = [*self.TREE, 'pagebusy 1', *self.upload('new.elemod', b'NEW', on=1)]
+        n = len(self.replies(*lines))
+        self.assertEqual(self.replies(*lines)[-1][:3], (END, 110, BUSY))
+        out = self.run_(*lines, req(END, 1), 'tick 60', 'pagebusy 0', req(END, 2), 'tick 60', req(END, 3), 'tick 60',
+                        'cat active')
+        self.assertEqual([parse(o)[1:3] for o in out if o.startswith('OUT')][n:], [(1, BUSY), (2, OK), (3, NO_UPLOAD)])
+        self.assertEqual(out[-1], 'CAT # chosen over TELOS|.lib/a.elemod %08x|.lib/new.elemod %08x|'
+                         % (zlib.crc32(b'AAAA'), zlib.crc32(b'NEW')))
+        # a file already in /mods/active: its line takes the new CRC
+        out = self.run_(*self.TREE, 'pagebusy 1', *self.upload('a.elemod', b'NEW'), 'pagebusy 0', req(END, 1),
+                        'tick 60', 'cat active')
+        self.assertEqual(out[-1], 'CAT # chosen over TELOS|.lib/a.elemod %08x|' % zlib.crc32(b'NEW'))
+        # another request in between: that END is over
+        out = self.replies(*lines, 'pagebusy 0', req(INFO, 1), 'tick 30', req(END, 2), 'tick 60')
+        self.assertEqual(out[-1][:3], (END, 2, NO_UPLOAD))
 
     def test_end_with_on_sets_it_and_answers_for_both(self):
         out = self.run_(*self.TREE, *self.upload('new.elemod', b'NEW', on=1), 'cat active')
@@ -472,6 +528,31 @@ class TelosTest(unittest.TestCase):
         out = self.replies(*self.TREE, *self.store_upload('.build', b'DLST'))
         self.assertEqual(out[0][2], BAD)                              # only .store and .units
 
+    def test_the_tree_and_a_long_name_read_on_without_a_tick(self):
+        """protocol 3's .tree and 64-byte names in the MIDI task too, and never from a tree given back"""
+        dirs = ['dir %s%02d' % ('d' * 30, i) for i in range(20)]
+
+        def rd(seq, nm, off=0):
+            return req(READ, seq, struct.pack('>I', off) + name(nm, 64))
+        want = self.read_all('.tree', *self.TREE, *dirs)[1]
+        self.assertGreater(len(want), 2 * 384)
+        first = [*self.TREE, *dirs, rd(1, '.tree'), 'tick 60']
+        out = self.replies(*first, rd(2, '.tree', 384), rd(3, '.tree', 768))
+        self.assertEqual([(s, st) for _c, s, st, _b in out], [(1, OK), (2, OK), (3, OK)])
+        self.assertEqual(b''.join(b[8:] for _c, _s, _st, b in out), want[:3 * 384])
+        self.assertEqual(len(self.replies(*first, 'tick 700', rd(2, '.tree', 384))), 1)     # given back: built again
+        out = self.replies(*first, 'tick 700', rd(2, '.tree', 384), 'tick 60')
+        self.assertEqual((out[1][2], out[1][3][8:]), (OK, want[384:768]))
+        out = self.replies(*self.TREE, 'file .lib/%s LONGNAME' % LONG_NAME, rd(1, LONG_NAME), 'tick 60', rd(2, LONG_NAME, 4))
+        self.assertEqual((out[1][1:3], out[1][3][8:]), ((2, OK), b'NAME'))
+
+    def test_a_refused_store_gives_its_run_back(self):
+        out = self.run_(*self.TREE, 'room', *self.store_upload('.store', b'JUNK' * 300), 'room')
+        rooms = [o for o in out if o.startswith('ROOM')]
+        self.assertEqual(rooms[0], rooms[1])
+        out = self.replies(*self.TREE, req(BEGIN, 1, struct.pack('>IIB', 0x10001, 0, 0) + name('.store') + name('s', 16)),
+                           'tick 30')
+        self.assertEqual(out[0][2], BAD)                              # over 64 KB: no .store is
 
 
 if __name__ == '__main__':

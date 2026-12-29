@@ -15,15 +15,18 @@
  * another entry's there), and one already there is replaced with its pointers kept (decision 23).
  *
  *   01 INFO     -> u8 protocol 1, u8 store 1, u16 entries, u16 most (256), u32 sectors, u32 free,
- *                  u32 largest (each the live stage in 512-byte sectors: the largest upload the
- *                  unit takes, fs.h dl_stage_len), 8 bytes the TELOS version (DL_TELOS_VERSION)
+ *                  u32 largest (the store's data sectors, its free ones, and its largest free run,
+ *                  in 512-byte sectors: the largest upload the unit takes), 8 bytes the TELOS
+ *                  version (DL_TELOS_VERSION)
  *   02 ENTRY    u8 index -> u8 flags (1: in /mods/active), u8 boot state, u8 boot code, u8 0,
  *                  u32 size, u32 CRC (/mods/active's for a file in it, else 0), name, title
- *   03 BEGIN    u32 size, u32 CRC, u8 on, name, title: the stage is the upload's until END or ABORT
- *   04 DATA     u32 offset, up to 512 bytes, in order
- *   05 END      CRC checked, then committed as the route commits (<name>.tmp, then over <name>, or
- *               over <name>.new when <name> is in use: skip.h dl_payload_held); with `on`, or for a
- *               file in /mods/active, SET on follows and END answers for both
+ *   03 BEGIN    u32 size, u32 CRC, u8 on, name, title: a run of sectors is reserved for the upload
+ *               (ds_reserve_in, DS_RES_TELOS) until END or ABORT
+ *   04 DATA     u32 offset, up to 512 bytes, in order: written straight to the run's sector
+ *   05 END      CRC checked, then the run made the file (ds_commit_in), or <name>.new when <name>
+ *               is in use (skip.h dl_payload_held); with `on`, or for a file in /mods/active, SET
+ *               on follows and END answers for both; S_BUSY, the upload kept, when it replaces a
+ *               file while the page reads one
  *   06 SET      u8 on, name: the MODS page's check (dl_check) on /mods/active with the file added
  *               (its CRC now) or left out; written only when every mod in it would load, else
  *               S_NO_FIT with the first refusal (decision 8)
@@ -62,7 +65,8 @@
  * codes"), the first refusal of the check.
  *
  * Tasks: ev_sysex_in runs in the MIDI task. DATA, END and ABORT are carried out there, as the
- * route's commit is (it runs in the SysEx tasks); everything else is handed to the UI task's
+ * route's writes are (they run in the SysEx tasks), and so is a READ of the name the last READ
+ * gave, while no file has changed since (read_again); everything else is handed to the UI task's
  * tick (dl_telos_tick, from dl_tick), which reads the folders and files a stretch a tick, as
  * the MODS page does, and answers when done. One request at a time: one that comes while another
  * is being carried out is answered S_BUSY, and the host asks again. While SET's check runs the
@@ -103,9 +107,10 @@ int core_midi_din_try_send(int len, const unsigned char *msg);
 #define TL_LONG 64                       /* protocol 3's long name field: DL_SEG_MAX + 1 */
 #define TL_PATH (DL_NAME_MAX + 1)        /* LINK, UNLINK, MKDIR's path field */
 #define TREE_MAX 16384                   /* READ .tree's text at most */
+#define TL_STORE_MAX 0x10000             /* a .store or .units sent back at most (dstore.h DS_MAX_FILE) */
 #define REQ_MAX (CHUNK + 64)
 #define REPLY_TICKS 40                   /* a reply not sent in 2 s is dropped */
-#define UPLOAD_IDLE 200                  /* an upload with no DATA for 10 s gives the stage back */
+#define UPLOAD_IDLE 200                  /* an upload with no DATA for 10 s gives its run back */
 #define INDEX_IDLE 600                   /* the list's memory goes 30 s after the last request */
 #define RESTART_TICKS 10                 /* RESTART: the reply out first */
 #define READ_STALL 600                   /* page.c's: a read standing still that long doesn't count */
@@ -129,7 +134,8 @@ unsigned dl_page_now(void);              /* page.c */
 int dl_page_busy(void);                  /* page.c: a save or FORGET DATA runs */
 void dl_page_yield(void);                /* page.c: a background read gives the stage back */
 void dl_guard_off(void);                 /* boot.c */
-int dl_commit_file(const char *rel, const u8 *src, u32 n, int *pending);   /* route.c */
+extern volatile int dl_staging_owner;    /* store.c: a loader part reads a file into the stage */
+void dl_note_file(const char *what, const char *rel);   /* route.c: .status's last: line, under dl_lock */
 const char *dl_status_now(void);         /* route.c: .status's text, under dl_lock; 0 for no memory */
 extern int dl_payload_held(const char *path, int dir) __attribute__((weak));
 struct ds_state;
@@ -435,8 +441,24 @@ static unsigned tree_gen;
 static char (*ttodo)[DL_NAME_MAX + 1];
 static int nttodo;
 
+/* READ: the last name the UI task answered for, kept so that the MIDI task answers the reads that
+ * follow at once (read_again), not one a tick. Written while a request is pending, and read while
+ * none is, but for ok, which tree_free clears at any time: that one under dl_lock. .status isn't
+ * kept: its text is built for each read. */
+static struct {
+    u8 ok;
+    char name[TL_LONG], path[DL_PATH_MAX];
+    const u8 *src;                       /* .build's or .tree's bytes, when there is no path */
+    u32 total;                           /* ... and their length */
+    unsigned gen;                        /* dl_fs_gen the name was looked up at */
+} kept;
+
 static void tree_free(void)
 {
+    dl_lock();                           /* the MIDI task may be reading it (read_again) */
+    if (tree && kept.src == (const u8 *)tree)
+        kept.ok = 0;
+    dl_unlock();
     dl_free(tree);
     dl_free(ttodo);
     tree = 0;
@@ -551,9 +573,11 @@ static struct {
     u8 store;                            /* protocol 3: a .store or .units, to <name>.new */
     char rel[DL_NAME_MAX + 1];           /* the library entry it goes to, below DL_DIR */
     char link[DL_NAME_MAX + 1];          /* a new entry's pointer in TL_TRANSFERS, or "" */
-    u32 size, crc, next;
+    u32 size, crc, next, run;            /* run: the CRC register over the bytes so far */
+    unsigned token;                      /* its reservation (DS_RES_TELOS) */
     volatile unsigned idle;              /* ticks since the last DATA */
 } up;
+static u8 sec[CHUNK] __attribute__((aligned(4)));   /* DATA's last, partial sector, zero-padded */
 
 /* a new entry's pointer: TL_TRANSFERS "/" name, or name-2 .. name-99 when that name is taken
  * there (by another entry's pointer). -> 0, -1 */
@@ -588,16 +612,15 @@ static int transfer_link(const char *name, char *out)
     return -1;
 }
 
-/* an upload given up: the stage back */
+/* an upload given up: its run back */
 static void up_drop(void)
 {
-    int was;
     dl_lock();
-    was = up.active;
+    if (up.active)
+        ds_unreserve(DS_RES_TELOS, up.token);
     up.active = 0;
+    up.token = 0;
     dl_unlock();
-    if (was)
-        dl_staging_give();
 }
 
 /* ---- the UI task's request ---- */
@@ -986,13 +1009,19 @@ static void copy_name(char *d, const u8 *s, int n)
 static u8 restarting;
 static unsigned restart_tick;
 
-/* a request's name field from byte `at`, `after` bytes following it: 64 bytes when the body has
- * them (protocol 3), else 32. -> its length, or 0 for a body too short */
+/* the name field from byte `at` of a body of len bytes, `after` bytes following it: 64 bytes when
+ * the body has them (protocol 3), else 32. -> its length, or 0 for a body too short */
+static int name_len(int len, int at, int after)
+{
+    if (len >= at + TL_LONG + after)
+        return TL_LONG;
+    return len >= at + TL_NAME + after ? TL_NAME : 0;
+}
+
+/* the same in the UI task's request */
 static int name_field(int at, int after)
 {
-    if (pend.len >= at + TL_LONG + after)
-        return TL_LONG;
-    return pend.len >= at + TL_NAME + after ? TL_NAME : 0;
+    return name_len(pend.len, at, after);
 }
 
 /* .store or .units: protocol 3 sends them back, to <name>.new */
@@ -1080,71 +1109,105 @@ static int folder_op(u8 cmd)
     return r ? S_WRITE : S_OK;
 }
 
-/* READ (0.21): a name's bytes from an offset, under dl_lock. The list is ready (a listed entry's
- * name reads its library file). */
-static void read_named(void)
+static u8 read_body[BODY_MAX];           /* used by one task at a time, as kept is */
+
+/* READ's reply from off into read_body, *n its length, under dl_lock: the file at path, or with no
+ * path the total bytes at src. -> a status */
+static int read_from(const char *path, const u8 *src, u32 total, u32 off, int *n)
 {
-    static u8 body[BODY_MAX];
-    char name[TL_LONG], path[DL_PATH_MAX];
-    const u8 *src = 0;
-    u32 off, total = 0, k = 0;
-    int r, st = S_OK, nf = name_field(4, 0);
-    if (!nf) {
-        answer(S_BAD, 0, 0);
-        return;
-    }
-    off = rd32(pend.req);
-    copy_name(name, pend.req + 4, nf);
-    path[0] = 0;
-    dl_lock();
-    if (!dl_strcmp(name, ".tree")) {     /* protocol 3: carry_out built it */
-        src = (const u8 *)tree;
-        total = tree_n;
-        if (!tree || tree_over)
-            st = S_NO_ROOM;
-    } else if (!dl_strcmp(name, ".build")) {
-        src = core_desc;
-        total = rd32(core_desc + 8);
-    } else if (!dl_strcmp(name, ".status")) {
-        src = (const u8 *)dl_status_now();
-        if (!src)
-            st = S_NO_ROOM;
-        else
-            total = dl_strlen((const char *)src);
-    } else if (store_name(name) || pending_name(name) || !dl_strcmp(name, "active")) {
-        path_of(path, name);
-    } else if (name[0] != '.' && (r = ix_find(name)) >= 0) {
-        path_of(path, ix[r].rel);
-    } else {
-        st = S_NOT_FOUND;
-    }
-    if (!st && path[0]) {
+    u32 k = 0;
+    int st = S_OK;
+    if (path[0]) {
         dl_file f;
-        r = dl_fs_open(&f, path, 0);
-        if (r < 0)
+        if (dl_fs_open(&f, path, 0) < 0)
             st = S_NOT_FOUND;
         else {
             total = (u32)dl_fs_size(&f);
             if (off < total) {
                 k = total - off > READ_MAX ? READ_MAX : total - off;
                 dl_fs_seek(&f, off);
-                if (dl_fs_read(&f, body + 8, k) != (int)k)
+                if (dl_fs_read(&f, read_body + 8, k) != (int)k)
                     st = S_WRITE;
             }
         }
         dl_fs_close(&f);
-    } else if (!st && off < total) {
+    } else if (off < total) {
         k = total - off > READ_MAX ? READ_MAX : total - off;
-        dl_memcpy(body + 8, src + off, k);
+        dl_memcpy(read_body + 8, src + off, k);
     }
-    dl_unlock();
-    if (st) {
-        answer((u8)st, 0, 0);
+    dl_wr32(read_body, total);
+    dl_wr32(read_body + 4, off);
+    *n = st ? 0 : (int)(8 + k);
+    return st;
+}
+
+/* READ in the UI task: the name looked up, then its bytes. The list is ready (a listed entry's name
+ * reads its library file). */
+static void read_named(void)
+{
+    const u8 *src = 0;
+    u32 total = 0;
+    int r, st = S_OK, n = 0, keep = 1, nf = name_field(4, 0);
+    if (!nf) {
+        answer(S_BAD, 0, 0);
         return;
     }
-    dl_wr32(body, total);
-    dl_wr32(body + 4, off);
-    answer(S_OK, body, (int)(8 + k));
+    kept.ok = 0;
+    copy_name(kept.name, pend.req + 4, nf);
+    kept.path[0] = 0;
+    dl_lock();
+    if (!dl_strcmp(kept.name, ".tree")) {   /* protocol 3: carry_out built it */
+        src = (const u8 *)tree;
+        total = tree_n;
+        if (!tree || tree_over)
+            st = S_NO_ROOM;
+    } else if (!dl_strcmp(kept.name, ".build")) {
+        src = core_desc;
+        total = rd32(core_desc + 8);
+    } else if (!dl_strcmp(kept.name, ".status")) {
+        keep = 0;
+        src = (const u8 *)dl_status_now();
+        if (!src)
+            st = S_NO_ROOM;
+        else
+            total = dl_strlen((const char *)src);
+    } else if (store_name(kept.name) || pending_name(kept.name) || !dl_strcmp(kept.name, "active")) {
+        path_of(kept.path, kept.name);
+    } else if (kept.name[0] != '.' && (r = ix_find(kept.name)) >= 0) {
+        path_of(kept.path, ix[r].rel);
+    } else {
+        st = S_NOT_FOUND;
+    }
+    if (!st)
+        st = read_from(kept.path, src, total, rd32(pend.req), &n);
+    dl_unlock();
+    kept.src = src;
+    kept.total = total;
+    kept.gen = ix_gen;                   /* the list's: a change since then has the name looked up again */
+    kept.ok = !st && keep;
+    answer((u8)st, read_body, n);
+}
+
+/* READ in the MIDI task, of the name read last, while nothing under DL_DIR has changed since it was
+ * looked up. -> 1 answered, 0 for the UI task (no request is pending) */
+static int read_again(const u8 *req, int len, u8 cmd, u8 seq, int port)
+{
+    char name[TL_LONG];
+    int st, n, nf = name_len(len, 4, 0);
+    if (!kept.ok || !nf)
+        return 0;
+    copy_name(name, req + 4, nf);
+    if (dl_strcmp(name, kept.name))
+        return 0;
+    dl_lock();
+    if (!kept.ok || kept.gen != dl_fs_gen) {
+        dl_unlock();
+        return 0;
+    }
+    st = read_from(kept.path, kept.src, kept.total, rd32(req), &n);
+    dl_unlock();
+    reply(cmd, seq, (u8)st, read_body, n, port);
+    return 1;
 }
 
 /* a request the list must be ready for: INFO, ENTRY, BEGIN, SET, DELETE, READ */
@@ -1174,7 +1237,8 @@ static void carry_out(void)
     }
     switch (pend.cmd) {
     case C_INFO: {
-        u32 secs = dl_stage_len / 512;
+        unsigned largest, total;
+        ds_room(&largest, &total);
         dl_memset(body, 0, 28);
         body[0] = PROTO;
         body[1] = 1;                     /* a store, always (decision 7: no auto-format) */
@@ -1182,9 +1246,9 @@ static void carry_out(void)
         body[3] = (u8)nshort;
         body[4] = (u8)(TL_MAX >> 8);
         body[5] = (u8)TL_MAX;
-        dl_wr32(body + 6, secs);
-        dl_wr32(body + 10, secs);
-        dl_wr32(body + 14, secs);
+        dl_wr32(body + 6, DS_END - DS_DATA);
+        dl_wr32(body + 10, total / 512);
+        dl_wr32(body + 14, largest / 512);
         cat((char *)body + 18, (char *)body + 26, DL_TELOS_VERSION);
         body[26] = (u8)(nix >> 8);       /* protocol 3: every entry, ENTRY2's */
         body[27] = (u8)nix;
@@ -1233,6 +1297,7 @@ static void carry_out(void)
     case C_BEGIN: {
         u32 size;
         int st;
+        unsigned token;
         nf = name_field(9, TL_TITLE);
         if (!nf) {
             answer(S_BAD, 0, 0);
@@ -1241,58 +1306,44 @@ static void carry_out(void)
         size = rd32(pend.req);
         copy_name(name, pend.req + 9, nf);
         st = store_name(name);
-        if (!size || (!st && (!ends_elemod(name) || name[0] == '.' || name[0] == ' ' || base_of(name) != name))) {
+        if (!size || (!st && (!ends_elemod(name) || name[0] == '.' || name[0] == ' ' || base_of(name) != name))
+            || (st && size > TL_STORE_MAX)) {
             answer(S_BAD, 0, 0);
-            return;
-        }
-        if (size > dl_stage_len) {
-            answer(S_NO_ROOM, 0, 0);
             return;
         }
         if (up.active)
             up_drop();
-        if (st) {                        /* protocol 3: .store or .units back, to <name>.new */
-            if (!dl_staging_take_idle(dl_page_now(), READ_STALL)) {
-                answer(S_BUSY, 0, 0);
-                return;
-            }
-            dl_memset(up.rel, 0, sizeof up.rel);
-            dl_memset(up.link, 0, sizeof up.link);
-            cat(cat(up.rel, up.rel + sizeof up.rel, name), up.rel + sizeof up.rel, ".new");
-            up.store = 1;
-            up.size = size;
-            up.crc = rd32(pend.req + 4);
-            up.on = 0;
-            up.next = 0;
-            up.idle = 0;
-            up.active = 1;
-            answer(S_OK, 0, 0);
-            return;
-        }
-        up.store = 0;
-        k = ix_find(name);
-        if (k < 0 && nix >= TL_MAX) {
-            answer(S_DIR_FULL, 0, 0);
-            return;
-        }
-        if (!dl_staging_take_idle(dl_page_now(), READ_STALL)) {
-            answer(S_BUSY, 0, 0);
-            return;
-        }
         dl_memset(up.rel, 0, sizeof up.rel);
         dl_memset(up.link, 0, sizeof up.link);
-        cat(cat(up.rel, up.rel + sizeof up.rel, DL_LIB "/"), up.rel + sizeof up.rel, name);
-        if (k < 0 && transfer_link(name, up.link)) {   /* a new entry: its pointer in transfers */
-            dl_staging_give();
-            answer(S_DIR_FULL, 0, 0);
+        if (st) {                        /* protocol 3: .store or .units back, to <name>.new */
+            cat(cat(up.rel, up.rel + sizeof up.rel, name), up.rel + sizeof up.rel, ".new");
+        } else {
+            k = ix_find(name);
+            if (k < 0 && nix >= TL_MAX) {
+                answer(S_DIR_FULL, 0, 0);
+                return;
+            }
+            cat(cat(up.rel, up.rel + sizeof up.rel, DL_LIB "/"), up.rel + sizeof up.rel, name);
+            if (k < 0 && transfer_link(name, up.link)) {   /* a new entry: its pointer in transfers */
+                answer(S_DIR_FULL, 0, 0);
+                return;
+            }                            /* a same-name entry is replaced, its links kept (decision 23) */
+        }
+        if (!ds_reserve_in(DS_RES_TELOS, size, &token)) {
+            answer(S_NO_ROOM, 0, 0);     /* no free run that long (INFO's largest) */
             return;
-        }                                /* a same-name entry is replaced, its links kept (decision 23) */
+        }
+        dl_lock();
+        up.token = token;
         up.size = size;
         up.crc = rd32(pend.req + 4);
-        up.on = pend.req[8] != 0;
+        up.run = ~0u;
+        up.on = !st && pend.req[8] != 0;
+        up.store = (u8)st;
         up.next = 0;
         up.idle = 0;
         up.active = 1;
+        dl_unlock();
         answer(S_OK, 0, 0);
         return;
     }
@@ -1349,6 +1400,8 @@ static void carry_out(void)
 /* an END the UI task finishes: SET on follows when the upload asked for it or the file is in
  * /mods/active (its line takes the new CRC) */
 static u8 end_set, end_on;
+static volatile u8 end_again;            /* that SET met a busy page, so END answered S_BUSY with the file saved:
+                                          * the next END, if no other request comes first, is for the SET alone */
 static char end_rel[DL_NAME_MAX + 1];
 
 void dl_telos_tick(void)
@@ -1357,7 +1410,7 @@ void dl_telos_tick(void)
     if (out_waiting && !send_now() && ++out_ticks > REPLY_TICKS)
         out_waiting = 0;
     if (up.active && ++up.idle > UPLOAD_IDLE)
-        up_drop();                       /* a host that went away: the stage back */
+        up_drop();                       /* a host that went away: its run back */
     if (restarting) {
         if (!out_waiting && now - restart_tick >= RESTART_TICKS) {
             core_project_keep();
@@ -1396,6 +1449,7 @@ void dl_telos_tick(void)
         }
         pend.state = P_RUNNING;
         r = set_start(k, 1);
+        end_again = r == S_BUSY;
         if (r > 0)
             answer((u8)r, 0, 0);
         return;
@@ -1437,9 +1491,6 @@ void dl_telos_tick(void)
 
 static u8 req[REQ_MAX];
 
-/* END: the stage's bytes checked and committed, as the route's upload. -> a status, or -1 when the
- * UI task finishes it (SET on, when asked for or the file is in /mods/active). An upload over a
- * file in use waits as <name>.new, and the next boot gives its line the new CRC (skip.h). */
 /* the folders above DL_DIR "/" rel, made when missing: the raw store (0.21) keeps no file without
  * its folder, and a store a flash from stock started has no .lib or transfers yet (emulator,
  * 2026-12-17: the first PUT answered WRITE, "open failed: .lib/..."); as the A4 loader's. Under
@@ -1457,46 +1508,72 @@ static void make_parents(const char *rel)
         }
 }
 
+/* END: the CRC of the bytes written checked, and the run made the file: <name>, or <name>.new when
+ * <name> is in use, which the next boot puts over it, giving its line the new CRC (skip.h). -> a
+ * status, or -1 when the UI task finishes it (SET on, when asked for or the file is in
+ * /mods/active). */
 static int end_upload(void)
 {
-    u32 c;
-    int pending = 0, r;
+    char path[DL_PATH_MAX], nw[DL_PATH_MAX];
+    struct ds_state *ds;
+    u8 *raw = 0;
+    int pending, r;
     dl_lock();
     if (!up.active) {
         dl_unlock();
-        return S_NO_UPLOAD;
+        return end_again ? -1 : S_NO_UPLOAD;   /* saved by the END before: its SET is still to do */
     }
     if (up.next != up.size) {
         dl_unlock();
         return S_ORDER;
     }
-    c = dl_crc32(dl_stage_at, up.size);
-    if (up.store) {                      /* protocol 3: a .store or .units the boot can read, else none */
-        struct ds_state *ds = c == up.crc ? ds_decode(dl_stage_at, up.size) : 0;
-        r = c != up.crc ? S_CRC : !ds ? S_BAD : dl_commit_file(up.rel, dl_stage_at, up.size, &pending) ? S_WRITE : S_OK;
-        ds_state_free(ds);
-        if (r == S_OK)
-            dl_fs_gen++;
+    if (!up.store && !up.link[0] && dl_staging_owner) {
+        up.idle = 0;                     /* the page or SET reads a file, maybe this one, whose run the */
+        dl_unlock();                     /* commit would free under it: the host asks again */
+        return S_BUSY;
+    }
+    if (~up.run != up.crc) {
+        ds_unreserve(DS_RES_TELOS, up.token);
         up.active = 0;
-        up.store = 0;
         dl_unlock();
-        dl_staging_give();
-        return r;
+        return S_CRC;
     }
-    if (c == up.crc) {
-        make_parents(up.rel);
-        if (up.link[0])
-            make_parents(up.link);
+    if (up.store && !(raw = dl_alloc(up.size))) {   /* its check's memory, before anything is replaced */
+        ds_unreserve(DS_RES_TELOS, up.token);
+        up.active = 0;
+        dl_unlock();
+        return S_NO_ROOM;
     }
-    r = c != up.crc ? -1 : dl_commit_file(up.rel, dl_stage_at, up.size, &pending);
-    if (!r && up.link[0] && dl_lib_put(up.link, up.rel))
-        r = 4;                           /* saved, but no pointer: the next boot's sweep removes it */
-    up.active = 0;
-    dl_unlock();
-    dl_staging_give();
+    make_parents(up.rel);
+    if (up.link[0])
+        make_parents(up.link);
+    path_of(path, up.rel);
+    cat(cat(nw, nw + sizeof nw, path), nw + sizeof nw, DL_NEW);
+    pending = held(up.rel);
+    r = ds_commit_in(DS_RES_TELOS, pending ? nw : path, up.token, up.size);
+    if (!r && !pending)
+        dl_fs_delete(nw);                /* an update left from before is not the file now */
     if (r)
-        return r < 0 ? S_CRC : S_WRITE;
-    if (pending)
+        ds_unreserve(DS_RES_TELOS, up.token);
+    else if (up.link[0] && dl_lib_put(up.link, up.rel))
+        r = -1;                          /* saved, but no pointer: the next boot's sweep removes it */
+    if (!r && up.store) {                /* protocol 3: a .store or .units the boot can read, else none */
+        ds = dl_read_file(up.rel, raw, up.size) == (s32)up.size ? ds_decode(raw, up.size) : 0;
+        if (!ds) {
+            dl_fs_delete(path);
+            r = -2;
+        }
+        ds_state_free(ds);
+    }
+    dl_free(raw);
+    dl_note_file(r == -2 ? "not a store file:" : r ? "commit failed:" : pending ? "pending restart:" : "saved", up.rel);
+    up.active = 0;
+    up.token = 0;
+    dl_fs_gen++;
+    dl_unlock();
+    if (r)
+        return r == -2 ? S_BAD : S_WRITE;
+    if (pending || up.store)
         return S_OK;
     dl_memcpy(end_rel, up.rel, sizeof end_rel);
     end_on = up.on;
@@ -1522,6 +1599,8 @@ static s32 telos_in(const unsigned char *msg, s32 len, s32 iface)
         reply(cmd, seq, S_BAD, 0, 0, port);
         return 1;
     }
+    if (cmd != C_END)
+        end_again = 0;
     switch (cmd) {
     case C_DATA: {
         u32 off, k;
@@ -1538,9 +1617,19 @@ static s32 telos_in(const unsigned char *msg, s32 len, s32 iface)
                  || (k < CHUNK && off + k != up.size))
             st = S_ORDER;
         else {
-            dl_memcpy(dl_stage_at + off, req + 4, k);
-            up.next = off + k;
-            up.idle = 0;
+            const u8 *src = req + 4;
+            if (k < CHUNK) {             /* the last sector: zero-padded, whole */
+                dl_memset(sec, 0, sizeof sec);
+                dl_memcpy(sec, src, k);
+                src = sec;
+            }
+            if (ds_put(DS_RES_TELOS, up.token, off / CHUNK, src))
+                st = S_WRITE;
+            else {
+                up.run = dl_crc32_add(up.run, req + 4, k);
+                up.next = off + k;
+                up.idle = 0;
+            }
         }
         dl_unlock();
         if (st)
@@ -1567,8 +1656,12 @@ static s32 telos_in(const unsigned char *msg, s32 len, s32 iface)
     case C_ABORT:
         up_drop();
         break;
+    case C_READ:
+        if (read_again(req, n, cmd, seq, port))
+            return 1;
+        /* fall through */
     case C_INFO: case C_ENTRY: case C_BEGIN: case C_SET: case C_DELETE: case C_RESTART: case C_FORMAT:
-    case C_READ: case C_LINK: case C_UNLINK: case C_MKDIR: case C_ENTRY2:
+    case C_LINK: case C_UNLINK: case C_MKDIR: case C_ENTRY2:
         if (n > (int)sizeof pend.req)
             n = sizeof pend.req;
         dl_memcpy(pend.req, req, (u32)n);

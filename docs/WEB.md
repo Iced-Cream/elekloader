@@ -482,7 +482,7 @@ TELOS's own requests (`js/src/telos.ts`, a port of `tools/telos.py`'s
   (`mods/drive-loader-ar2/TELOS.md`, `mods/drive-loader-a4mk2/TELOS.md`;
   `telos.DEVICES`' `drive`, as `tools/telos.py`'s `DRIVE`). The list is
   every `.elemod` file below `/mods` by file name, and INFO gives the
-  largest upload, not a store's room. Sending (`telos.sendDrive`) formats
+  largest upload. Sending (`telos.sendDrive`) formats
   nothing and removes nothing first: a file over the largest upload is
   refused before anything is sent, and a same-name upload replaces the file
   where it is. A file sent on that the build would not load with is saved
@@ -495,7 +495,7 @@ TELOS's own requests (`js/src/telos.ts`, a port of `tools/telos.py`'s
 - **On the Analog Four MKII** the Drive Loader keeps its own store on the
   +Drive (`telos.DEVICES`' `driveStore`, as `tools/telos.py`'s
   `DRIVE_STORE`), so INFO gives that store's free room and its largest free
-  run, the largest upload. A same-name upload is written next to the old
+  run, the largest upload (the Rytm's too). A same-name upload is written next to the old
   file, which is freed only once the new one is in, so it needs a free run
   that long too: when the unit has none (`S_NO_ROOM`, 6) the send stops
   there, names the files sent before it, and removes nothing to make room

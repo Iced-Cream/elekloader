@@ -3044,6 +3044,15 @@ def test_core_ar2_0_38_moves_a_patterns_locks():
     assert test_core_ar2_patadopt.main() == 0
 
 
+def test_drive_loader_ar2_leaves_another_builds_project_whole():
+    """drive-loader-ar2: a boot that loads no mod asks core to keep another build's project whole, with its own
+    ev_store_adopt handler named (it must not count as a mod's), and the per-project half doesn't lift that guard."""
+    boot = open(os.path.join(HERE, '..', 'mods', 'drive-loader-ar2', 'boot.c')).read()
+    assert 'core_store_foreign((const void *)dl_store_adopt)' in boot
+    unit = open(os.path.join(HERE, '..', 'mods', 'drive-loader-ar2', 'projunit.c')).read()
+    assert unit.count('PJ_GUARD(0)') == 1 and '!(PJ_HAS_FOREIGN && PJ_FOREIGN())' in unit
+
+
 def test_core_ar2_0_38_adopts_patterns_at_the_boots_load():
     """core-ar2 0.38: proj_finish hands patterns over by the layout ID taken before stored_clear (at the
     boot's load from is S, and the clear writes this build's ID into it; emulator gate 2026-12-20), 0

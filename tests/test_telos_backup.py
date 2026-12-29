@@ -83,9 +83,9 @@ class BackupTest(unittest.TestCase):
     def setUpClass(cls):
         cls.work = tempfile.TemporaryDirectory()
         cls.exe = os.path.join(cls.work.name, 'drive_telos_host')
-        subprocess.run(['cc', '-O1', '-Wall', '-Wno-unused-function', '-DDL_HOST', '-DDL_PAYLOAD_SKIP',
-                        '-o', cls.exe, os.path.join(HERE, 'drive_telos_host.c'), os.path.join(AR2, 'telos.c'),
-                        os.path.join(AR2, 'lib.c')], check=True)
+        subprocess.run(['cc', '-O1', '-Wall', '-Wno-unused-function', '-Wno-format-truncation', '-DDL_HOST', '-DDL_PAYLOAD_SKIP',
+                        '-I', AR2, '-o', cls.exe, os.path.join(HERE, 'drive_telos_host.c'), os.path.join(AR2, 'telos.c'),
+                        os.path.join(AR2, 'store.c'), os.path.join(AR2, 'lib.c')], check=True)
 
     @classmethod
     def tearDownClass(cls):
