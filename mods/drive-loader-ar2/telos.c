@@ -65,7 +65,8 @@
  * codes"), the first refusal of the check.
  *
  * Tasks: ev_sysex_in runs in the MIDI task. DATA, END and ABORT are carried out there, as the
- * route's commit is (it runs in the SysEx tasks); everything else is handed to the UI task's
+ * route's writes are (they run in the SysEx tasks), and so is a READ of the name the last READ
+ * gave, while no file has changed since (read_again); everything else is handed to the UI task's
  * tick (dl_telos_tick, from dl_tick), which reads the folders and files a stretch a tick, as
  * the MODS page does, and answers when done. One request at a time: one that comes while another
  * is being carried out is answered S_BUSY, and the host asks again. While SET's check runs the
@@ -440,8 +441,24 @@ static unsigned tree_gen;
 static char (*ttodo)[DL_NAME_MAX + 1];
 static int nttodo;
 
+/* READ: the last name the UI task answered for, kept so that the MIDI task answers the reads that
+ * follow at once (read_again), not one a tick. Written while a request is pending, and read while
+ * none is, but for ok, which tree_free clears at any time: that one under dl_lock. .status isn't
+ * kept: its text is built for each read. */
+static struct {
+    u8 ok;
+    char name[TL_LONG], path[DL_PATH_MAX];
+    const u8 *src;                       /* .build's or .tree's bytes, when there is no path */
+    u32 total;                           /* ... and their length */
+    unsigned gen;                        /* dl_fs_gen the name was looked up at */
+} kept;
+
 static void tree_free(void)
 {
+    dl_lock();                           /* the MIDI task may be reading it (read_again) */
+    if (tree && kept.src == (const u8 *)tree)
+        kept.ok = 0;
+    dl_unlock();
     dl_free(tree);
     dl_free(ttodo);
     tree = 0;
@@ -992,13 +1009,19 @@ static void copy_name(char *d, const u8 *s, int n)
 static u8 restarting;
 static unsigned restart_tick;
 
-/* a request's name field from byte `at`, `after` bytes following it: 64 bytes when the body has
- * them (protocol 3), else 32. -> its length, or 0 for a body too short */
+/* the name field from byte `at` of a body of len bytes, `after` bytes following it: 64 bytes when
+ * the body has them (protocol 3), else 32. -> its length, or 0 for a body too short */
+static int name_len(int len, int at, int after)
+{
+    if (len >= at + TL_LONG + after)
+        return TL_LONG;
+    return len >= at + TL_NAME + after ? TL_NAME : 0;
+}
+
+/* the same in the UI task's request */
 static int name_field(int at, int after)
 {
-    if (pend.len >= at + TL_LONG + after)
-        return TL_LONG;
-    return pend.len >= at + TL_NAME + after ? TL_NAME : 0;
+    return name_len(pend.len, at, after);
 }
 
 /* .store or .units: protocol 3 sends them back, to <name>.new */
@@ -1086,71 +1109,105 @@ static int folder_op(u8 cmd)
     return r ? S_WRITE : S_OK;
 }
 
-/* READ (0.21): a name's bytes from an offset, under dl_lock. The list is ready (a listed entry's
- * name reads its library file). */
-static void read_named(void)
+static u8 read_body[BODY_MAX];           /* used by one task at a time, as kept is */
+
+/* READ's reply from off into read_body, *n its length, under dl_lock: the file at path, or with no
+ * path the total bytes at src. -> a status */
+static int read_from(const char *path, const u8 *src, u32 total, u32 off, int *n)
 {
-    static u8 body[BODY_MAX];
-    char name[TL_LONG], path[DL_PATH_MAX];
-    const u8 *src = 0;
-    u32 off, total = 0, k = 0;
-    int r, st = S_OK, nf = name_field(4, 0);
-    if (!nf) {
-        answer(S_BAD, 0, 0);
-        return;
-    }
-    off = rd32(pend.req);
-    copy_name(name, pend.req + 4, nf);
-    path[0] = 0;
-    dl_lock();
-    if (!dl_strcmp(name, ".tree")) {     /* protocol 3: carry_out built it */
-        src = (const u8 *)tree;
-        total = tree_n;
-        if (!tree || tree_over)
-            st = S_NO_ROOM;
-    } else if (!dl_strcmp(name, ".build")) {
-        src = core_desc;
-        total = rd32(core_desc + 8);
-    } else if (!dl_strcmp(name, ".status")) {
-        src = (const u8 *)dl_status_now();
-        if (!src)
-            st = S_NO_ROOM;
-        else
-            total = dl_strlen((const char *)src);
-    } else if (store_name(name) || pending_name(name) || !dl_strcmp(name, "active")) {
-        path_of(path, name);
-    } else if (name[0] != '.' && (r = ix_find(name)) >= 0) {
-        path_of(path, ix[r].rel);
-    } else {
-        st = S_NOT_FOUND;
-    }
-    if (!st && path[0]) {
+    u32 k = 0;
+    int st = S_OK;
+    if (path[0]) {
         dl_file f;
-        r = dl_fs_open(&f, path, 0);
-        if (r < 0)
+        if (dl_fs_open(&f, path, 0) < 0)
             st = S_NOT_FOUND;
         else {
             total = (u32)dl_fs_size(&f);
             if (off < total) {
                 k = total - off > READ_MAX ? READ_MAX : total - off;
                 dl_fs_seek(&f, off);
-                if (dl_fs_read(&f, body + 8, k) != (int)k)
+                if (dl_fs_read(&f, read_body + 8, k) != (int)k)
                     st = S_WRITE;
             }
         }
         dl_fs_close(&f);
-    } else if (!st && off < total) {
+    } else if (off < total) {
         k = total - off > READ_MAX ? READ_MAX : total - off;
-        dl_memcpy(body + 8, src + off, k);
+        dl_memcpy(read_body + 8, src + off, k);
     }
-    dl_unlock();
-    if (st) {
-        answer((u8)st, 0, 0);
+    dl_wr32(read_body, total);
+    dl_wr32(read_body + 4, off);
+    *n = st ? 0 : (int)(8 + k);
+    return st;
+}
+
+/* READ in the UI task: the name looked up, then its bytes. The list is ready (a listed entry's name
+ * reads its library file). */
+static void read_named(void)
+{
+    const u8 *src = 0;
+    u32 total = 0;
+    int r, st = S_OK, n = 0, keep = 1, nf = name_field(4, 0);
+    if (!nf) {
+        answer(S_BAD, 0, 0);
         return;
     }
-    dl_wr32(body, total);
-    dl_wr32(body + 4, off);
-    answer(S_OK, body, (int)(8 + k));
+    kept.ok = 0;
+    copy_name(kept.name, pend.req + 4, nf);
+    kept.path[0] = 0;
+    dl_lock();
+    if (!dl_strcmp(kept.name, ".tree")) {   /* protocol 3: carry_out built it */
+        src = (const u8 *)tree;
+        total = tree_n;
+        if (!tree || tree_over)
+            st = S_NO_ROOM;
+    } else if (!dl_strcmp(kept.name, ".build")) {
+        src = core_desc;
+        total = rd32(core_desc + 8);
+    } else if (!dl_strcmp(kept.name, ".status")) {
+        keep = 0;
+        src = (const u8 *)dl_status_now();
+        if (!src)
+            st = S_NO_ROOM;
+        else
+            total = dl_strlen((const char *)src);
+    } else if (store_name(kept.name) || pending_name(kept.name) || !dl_strcmp(kept.name, "active")) {
+        path_of(kept.path, kept.name);
+    } else if (kept.name[0] != '.' && (r = ix_find(kept.name)) >= 0) {
+        path_of(kept.path, ix[r].rel);
+    } else {
+        st = S_NOT_FOUND;
+    }
+    if (!st)
+        st = read_from(kept.path, src, total, rd32(pend.req), &n);
+    dl_unlock();
+    kept.src = src;
+    kept.total = total;
+    kept.gen = ix_gen;                   /* the list's: a change since then has the name looked up again */
+    kept.ok = !st && keep;
+    answer((u8)st, read_body, n);
+}
+
+/* READ in the MIDI task, of the name read last, while nothing under DL_DIR has changed since it was
+ * looked up. -> 1 answered, 0 for the UI task (no request is pending) */
+static int read_again(const u8 *req, int len, u8 cmd, u8 seq, int port)
+{
+    char name[TL_LONG];
+    int st, n, nf = name_len(len, 4, 0);
+    if (!kept.ok || !nf)
+        return 0;
+    copy_name(name, req + 4, nf);
+    if (dl_strcmp(name, kept.name))
+        return 0;
+    dl_lock();
+    if (!kept.ok || kept.gen != dl_fs_gen) {
+        dl_unlock();
+        return 0;
+    }
+    st = read_from(kept.path, kept.src, kept.total, rd32(req), &n);
+    dl_unlock();
+    reply(cmd, seq, (u8)st, read_body, n, port);
+    return 1;
 }
 
 /* a request the list must be ready for: INFO, ENTRY, BEGIN, SET, DELETE, READ */
@@ -1594,8 +1651,12 @@ static s32 telos_in(const unsigned char *msg, s32 len, s32 iface)
     case C_ABORT:
         up_drop();
         break;
+    case C_READ:
+        if (read_again(req, n, cmd, seq, port))
+            return 1;
+        /* fall through */
     case C_INFO: case C_ENTRY: case C_BEGIN: case C_SET: case C_DELETE: case C_RESTART: case C_FORMAT:
-    case C_READ: case C_LINK: case C_UNLINK: case C_MKDIR: case C_ENTRY2:
+    case C_LINK: case C_UNLINK: case C_MKDIR: case C_ENTRY2:
         if (n > (int)sizeof pend.req)
             n = sizeof pend.req;
         dl_memcpy(pend.req, req, (u32)n);

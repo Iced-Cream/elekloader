@@ -30,7 +30,8 @@ pointer there), and one already there is replaced with its pointers kept, adding
 | protocol 3 (0.11) | as the Rytm's 0.25 ([drive-loader-ar2's TELOS.md](../drive-loader-ar2/TELOS.md)): READ `.tree`, LINK 0C, UNLINK 0D, MKDIR 0E, ENTRY2 0F, 64-byte name fields, and `.store` or `.units` sent back to wait as `<name>.new` for the next boot. Here the upload is written straight to its reserved run, then read back whole (64 KB at most) for the boot's reader (`ds_decode`) to check; one it refuses is deleted (`S_BAD`) |
 
 As on the Rytm, DATA, END and ABORT run in the MIDI task under `dl_lock`, and the rest a step a tick
-in the UI task (`dl_telos_tick`, from `dl_tick`), so a listing takes a tick an entry. One request
+in the UI task (`dl_telos_tick`, from `dl_tick`), so a listing takes a tick an entry, and
+further READs of the name read last are answered in the MIDI task until a file changes. One request
 runs at a time (another gets `S_BUSY`). SET's check holds the page's checks off (`dl_telos_busy`);
 a page save makes SET, DELETE, FORMAT and RESTART answer `S_BUSY`; a SET that writes `/mods/active`
 bumps `dl_active_gen`, and the page reads it again.
