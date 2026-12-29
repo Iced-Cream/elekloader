@@ -27,7 +27,7 @@ try:
     import unicorn
     from unicorn import m68k_const as R
 except ImportError:          # pragma: no cover
-    unicorn = None
+    unicorn = R = None
 
 
 def _tools():
