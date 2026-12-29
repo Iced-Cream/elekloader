@@ -28,7 +28,9 @@ export const CHUNK = 512                 // bytes a DATA carries (upload.c takes
 export const MAX = 63                    // the store's entries
 export const DATA = 32                   // the first file sector: the store's KB are (sectors - DATA) / 2
 export const ON = 1
-export const S_BUSY = 1, S_DIR_FULL = 5, S_NO_ROOM = 6, S_NO_FIT = 12, S_IN_USE = 13, S_RUNNING = 14
+export const S_BUSY = 1, S_DIR_FULL = 5, S_NO_ROOM = 6, S_NO_UPLOAD = 11, S_NO_FIT = 12, S_IN_USE = 13, S_RUNNING = 14
+/** An upload with no DATA for this long is dropped by a Drive Loader (telos_unit.UPLOAD_KEPT). */
+export const UPLOAD_KEPT_MS = 10000
 export const STATUS: Record<number, string> = {
   1: 'busy', 2: 'a message it could not read', 3: 'no store yet (format it first)',
   4: 'a file of that name is in the store', 5: `the store holds ${MAX} mods at most`,
@@ -82,10 +84,11 @@ export class UnitRefused extends ModError {
 /** The devices whose TELOS takes the store over USB (telos.py's STORE), with the part of their MIDI port's name its
  * README gives `--port`. A file store (on the +Drive) waits longer for a reply: its block write. `drive`: the Drive
  * Loader answers TELOS on the +Drive's /mods (telos.py's DRIVE; elekloader's mods/drive-loader-ar2/TELOS.md): no store
- * of TELOS's own, INFO's sectors are the largest upload, a same-name upload replaces the file where it is, and SET,
+ * of TELOS's own, INFO's largest is the largest upload (the Rytm's: its store's largest free run, or an older loader's
+ * stage), a same-name upload replaces the file where it is, and SET,
  * DELETE and FORMAT can be refused (S_NO_FIT, S_IN_USE, S_RUNNING). `driveStore`: the same over the loader's own store
- * (telos.py's DRIVE_STORE: the A4 MKII, mods/drive-loader-a4mk2/TELOS.md), so INFO's sectors, free and largest are
- * that store's, and an upload needs a free run that long even when it replaces a file (S_NO_ROOM). The Octatrack's
+ * (telos.py's DRIVE_STORE: the A4 MKII, mods/drive-loader-a4mk2/TELOS.md), so the messages name
+ * that store, and an upload needs a free run that long even when it replaces a file (S_NO_ROOM). The Octatrack's
  * store is files on its CF card. */
 export type TelosDevice = { key: string; name: string; port: string; fileStore: boolean; drive?: boolean; driveStore?: boolean }
 export const DEVICES: TelosDevice[] = [
@@ -220,6 +223,7 @@ export class Unit {
   timeoutMs: number
   seq = 0
   most = MAX                            // INFO's: the names the unit lists at most (S_DIR_FULL's message on a drive)
+  wasBusy = false                       // the last call() was answered BUSY at least once
   busyWaitMs = 50                       // between a BUSY reply and asking again
   protocol = 0                          // INFO's, once asked: from 3 names go in 64-byte fields
 
@@ -231,6 +235,7 @@ export class Unit {
 
   async call(cmd: number, body: Uint8Array = new Uint8Array(0)): Promise<Uint8Array> {
     let r: Reply | null = null
+    this.wasBusy = false
     for (let k = 0; k < 100; k++) {      // BUSY: the last request is still being carried out
       this.seq = (this.seq + 1) & 0x7f
       await this.port.send(request(cmd, this.seq, body))
@@ -243,6 +248,7 @@ export class Unit {
         if (r && r[0] === cmd && r[1] === this.seq) break
       }
       if (r[2] !== S_BUSY) break
+      this.wasBusy = true
       await sleep(this.busyWaitMs)
     }
     const [, , status, out] = r as Reply
@@ -352,13 +358,37 @@ export class Unit {
         await this.call(C_DATA, cat(be32(off), data.subarray(off, off + CHUNK)))
         progress?.(Math.min(off + CHUNK, data.length), data.length)
       }
-      await this.call(C_END)
+      await this.end(e.name)
     } catch (err) {
       // S_NO_FIT: only END answers it, the file saved and its SET on refused: nothing to abort
       if (err instanceof ModError && !(err instanceof UnitRefused && err.status === S_NO_FIT)) {
         try { await this.call(C_ABORT) } catch (e2) { if (!(e2 instanceof ModError)) throw e2 }
       }
       throw err
+    }
+  }
+
+  /** END. A Drive Loader saves the file and then runs SET on (asked for, or the file is in /mods/active); when the MODS
+   * page is busy then, it answers BUSY with the file saved, and an older loader answers the next END NO_UPLOAD: SET is
+   * asked for by itself (telos_unit.Unit._end). */
+  private async end(name: string): Promise<void> {
+    const t = Date.now()
+    try {
+      await this.call(C_END)
+    } catch (err) {
+      if (this.dev.drive && err instanceof UnitRefused && err.status === S_BUSY) {   // before the save or after it, END doesn't say
+        throw new UnitRefused(`the unit stayed busy: ${name} may be saved but not switched on; send it again`, err.status, err.body)
+      }
+      if (!(this.dev.drive && err instanceof UnitRefused && err.status === S_NO_UPLOAD && this.wasBusy
+            && Date.now() - t < UPLOAD_KEPT_MS)) throw err     // no upload, or one dropped as idle
+      try {
+        await this.set(name, true)
+      } catch (e2) {
+        if (e2 instanceof UnitRefused && e2.status === S_BUSY) {
+          throw new UnitRefused(`${name} is saved, but the unit was too busy to switch it on: try again there`, e2.status, e2.body)
+        }
+        throw e2
+      }
     }
   }
 
