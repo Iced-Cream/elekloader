@@ -345,7 +345,9 @@ rebuild_body:
         jmp     0x4000921e
 
 | 0x4009a954, a trig's locks (track, out, the step's locks, fine bytes):
-| `clr.w %d0; lea -32(%sp),%sp`. Then core notes the trig's mod locks.
+| `clr.w %d0; lea -32(%sp),%sp`. Then core notes where the trig's locks are
+| (seq.c): its mod locks count from when the trig is taken to play. out says
+| which trig it is.
 core_trig_locks:
         move.l  16(%sp),-(%sp)
         move.l  16(%sp),-(%sp)
@@ -355,9 +357,10 @@ core_trig_locks:
         lea     16(%sp),%sp
         move.l  %d0,-(%sp)
         move.l  16(%sp),-(%sp)            | the step's locks
-        move.l  12(%sp),-(%sp)            | track
-        jsr     core_rows_trig
-        addq.l  #8,%sp
+        move.l  16(%sp),-(%sp)            | out
+        move.l  16(%sp),-(%sp)            | track
+        jsr     core_seq_made
+        lea     12(%sp),%sp
         move.l  (%sp)+,%d0
         rts
 trig_locks_body:

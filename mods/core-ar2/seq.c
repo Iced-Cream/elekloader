@@ -23,10 +23,10 @@
  * The first step after PLAY: its trig record was made before PLAY, so the
  * clock doesn't call trig_fire for it and core's trig-locks site
  * (0x4009a954) doesn't see it on the first loop. At the tick the play state
- * becomes 1, core seeds it: each track with a trig waiting in the trig
- * queue (stock made it, its condition evaluated) takes step 1's mod locks
- * in the playing pattern (core_lock_value), and ev_seq_step(0x1fff |
- * CORE_SEQ_FIRST, trigs) comes first, trigs being those tracks.
+ * becomes 1, core seeds it: ev_seq_step(0x1fff | CORE_SEQ_FIRST, trigs)
+ * comes first, trigs being the tracks with a trig waiting in the trig queue
+ * (stock made it, its condition evaluated). Its mod locks (core_lock_value)
+ * are step 1's in the playing pattern, from when that trig is taken to play.
  */
 
 #include <stdint.h>
@@ -73,7 +73,7 @@ struct core_euclid {
 #define ALL ((1u << TRACKS) - 1)
 #define SEQ_FIRST 0x80000000u                  /* in steps: the first step after PLAY */
 
-void core_rows_trig(int track, unsigned step);
+void core_rows_trig(int track, unsigned step, int keep);
 void core_midi_irq_drain(void);
 
 typedef void (*ev_seq_step_t)(uint32_t steps, uint32_t trigs);
@@ -88,6 +88,23 @@ static int state;                               /* the play state the last tick 
 static int seeded;                              /* the first step after PLAY was seeded */
 static uint32_t seed_trigs;
 
+/* where the trigs' locks are, for their mod locks (rows.c), which switch when
+ * the audio interrupt takes the trig to play, as stock's own do: due, by
+ * queue slot; first, the step stock makes before PLAY. The trig-locks site
+ * tells them by where stock puts the locks it reads. 0: none noted */
+#define QUEUE_LOCKS(t, s) (0x42ac2aa0u + 0x414u * (unsigned)(t) + 0x15cu * (unsigned)(s))
+#define QUEUE_SLOTS 3
+#define FIRST_LOCKS(t) (0x42ac18f0u + 0x15cu * (unsigned)(t))
+static volatile uint32_t due[TRACKS][4], first_due[TRACKS];
+
+/* a play that isn't the sequencer's (a pad, a MIDI note, the pattern grid's
+ * own): stock asks for a held step's locks, or for a list of the caller's,
+ * just before it, so locks this fresh are the play's. A play stock then
+ * leaves silent or refuses never uses them. */
+extern volatile uint32_t core_block;            /* load.s: audio blocks, 1500 a second */
+#define LIVE_BLOCKS 75                          /* 50 ms */
+static volatile uint32_t live_locks[TRACKS], live_block[TRACKS];
+
 #ifdef CORE_SEQ_MEASURE
 /* a measuring build only (-DCORE_SEQ_MEASURE): DMA timer 0 ticks core's
  * parts took on the ticks with a step, the subscribers included */
@@ -100,35 +117,71 @@ struct { char magic[4]; uint32_t n, sum, max, fired, idle_n, idle_sum; } core_se
 #define FIRED_DONE() do {} while (0)
 #endif
 
-/* the first step after PLAY: its mod locks and its trigs. The clock's
- * PLAY tick also makes step 2's trigs, and the trig-locks site sets their
- * locks at once, so the seed runs before the first of them: at the first
- * of the trig-locks site (rows.c), the fired site and the exit on that
- * tick, while the trig queue holds only step 1's trigs. */
+/* the first step after PLAY: its trigs. The clock's PLAY tick also makes
+ * step 2's, so the seed runs before the first of them: at the first of the
+ * trig-locks site (rows.s), the fired site and the exit on that tick, while
+ * the trig queue holds only step 1's trigs. */
 void core_seq_edge(void)
 {
-    int p, t;
-    unsigned obj;
+    int t;
     uint32_t m = 0;
     if (seeded || state == 1 || PLAY_STATE != 1)
         return;
     seeded = 1;
-    p = PATTERN_NOW;
-    if ((unsigned)p < 128) {
-        obj = PATTERNS + PATTERN_SIZE * (unsigned)p;
+    if ((unsigned)PATTERN_NOW < 128)
         for (t = 0; t < TRACKS; t++)
-            if (QUEUED[t]) {
+            if (QUEUED[t])
                 m |= 1u << t;
-                core_rows_trig(t, obj + LOCKS + TRACK_LOCKS * t);
-            }
-    }
     seed_trigs = m;
+}
+
+/* 0x4009a954 (rows.s): stock read a trig's locks for track into out. A trig
+ * for the queue (the clock's) or for PLAY waits for its take; any other is
+ * a live play's, which waits for its own (core_seq_live) */
+void core_seq_made(int track, unsigned out, unsigned locks)
+{
+    unsigned short sr;
+    int s;
+    core_seq_edge();
+    if ((unsigned)track >= TRACKS)
+        return;
+    for (s = 0; s < QUEUE_SLOTS; s++)
+        if (out == QUEUE_LOCKS(track, s)) {
+            due[track][s] = locks;
+            return;
+        }
+    if (out == FIRST_LOCKS(track)) {
+        first_due[track] = locks;
+        return;
+    }
+    __asm__ volatile("move.w %%sr,%0\n\tmove.w #0x2700,%%sr" : "=d"(sr) : : "memory");
+    live_locks[track] = locks;
+    live_block[track] = core_block;
+    __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory");
+}
+
+/* 0x4012052c (seq.s, the audio interrupt): track's live play is taken to
+ * sound, before stock puts the kit's values back in place of the last trig's
+ * locks. Its own mod locks, or none, become the track's; taken has the
+ * track's bit when a trig of the track was taken in this block, and stock
+ * then keeps that trig's locks under the play's. */
+void core_seq_live(int track, uint32_t taken)
+{
+    uint32_t l;
+    if ((unsigned)track >= TRACKS)
+        return;
+    l = live_locks[track];
+    live_locks[track] = 0;
+    if (l && core_block - live_block[track] > LIVE_BLOCKS)
+        l = 0;
+    core_rows_trig(track, l, taken >> track & 1);
 }
 
 /* (0.34) the trig queue's steps (core_trig_step): the step each
  * queued trig plays, by track and queue slot, noted when the clock queues
  * it, and the one the audio interrupt took last */
 #define SLOTS 4
+#define NOTE_TRIG 0x180u                        /* a queued trig's flags, as stock tests them (0x40120042) */
 #define PATTERN_FLAGGED (*(volatile signed char *)0x405c8d06) /* the clock's pattern for a flagged track */
 #define CLOCK_STEP (-0xa7)                      /* from the clock's %a3: the step it makes */
 #define CLOCK_FLAG (-0xd)                       /* from the clock's %a3: > 0 the flagged pattern */
@@ -190,22 +243,33 @@ void core_seq_fired(int track, int slot, const volatile unsigned char *clock)
 }
 
 /* 0x40120028 (seq.s, the audio interrupt): track's trig in queue slot is
- * taken to play. A slot the clock didn't fill is PLAY's first step, which
- * stock made before PLAY (0x4009a27e keeps its step and pattern), or, past
- * slot 0, a pad's or a trig key's play, which has no step */
-void core_seq_take(int track, int slot)
+ * taken to play. Slot 0 not filled by the clock is PLAY's first step, which
+ * stock made before PLAY (0x4009a27e keeps its step and pattern). A muted
+ * track's trig is dropped before the site; a pad's or a trig key's play has
+ * a slot of its own and doesn't come here. flags are its record's: a lock
+ * trig, without a note, leaves the locks it doesn't set itself */
+void core_seq_take(int track, int slot, uint32_t flags)
 {
-    uint32_t q;
+    uint32_t q, l;
     int p;
     if ((unsigned)track >= TRACKS || (unsigned)slot >= SLOTS)
         return;
     q = queued[track][slot];
+    l = due[track][slot];
     queued[track][slot] = 0;
+    due[track][slot] = 0;
     if (!q && slot == 0 && (unsigned)(p = PLAY_PATTERN[track]) < 128) {
         unsigned obj = PATTERNS + PATTERN_SIZE * (unsigned)p;
         q = PACK(p, landing(obj, track, PLAY_STEP[track]) & 63, speed_in(obj, track) & 7);
+        if (!l) {                               /* its locks, or the pattern's first step's */
+            obj += LOCKS + TRACK_LOCKS * (unsigned)track;
+            l = first_due[track];
+            l = l - obj < TRACK_LOCKS ? l : obj;
+        }
     }
     taken[track] = q;
+    if (l)
+        core_rows_trig(track, l, !(flags & NOTE_TRIG));
 }
 
 int core_trig_step(int track, struct core_trig_step *out)
@@ -243,7 +307,7 @@ void core_seq_exit(void)
             int t, k;
             for (t = 0; t < TRACKS; t++)
                 for (k = 0; k < SLOTS; k++)
-                    queued[t][k] = 0;
+                    queued[t][k] = due[t][k] = 0;
         }
         state = now;
         for (x = ev_transport; *x; x++)
