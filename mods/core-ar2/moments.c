@@ -52,7 +52,7 @@
 #define SEND ((void (*)(int, const unsigned char *))0x400029e0)
 #define PORT_STATE (*(volatile int *)0x413db254)        /* 1: configured */
 #define USB_ON (*(volatile unsigned *)0xfc0b01c4)
-#define TX_SYSEX (*(volatile unsigned char *)0x413db244) /* 0xF0 while a SysEx is under way */
+#define TX_SYSEX (*(volatile unsigned *)0x413db244) /* 0xF0 while a SysEx is under way (a long) */
 #define TX_LEVEL (*(volatile int *)0x413db258)   /* bytes submitted, not yet done */
 #define TX_AT (*(volatile int *)0x413db25c)      /* the next byte of the 4 KB buffer */
 #define TX_ROOM 0xffb                            /* the sender waits above this */
