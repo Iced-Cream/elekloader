@@ -103,16 +103,17 @@
  * same bytes, so a handler should give the same result each time. */
 typedef void (*ev_store_adopt_fn)(unsigned scope, void *live, const unsigned char *src, unsigned id);
 
-/* core-ar2 0.38: patterns through ev_store_adopt. After a project load
- * whose image carries a layout ID this build does not read (id 0: stock,
- * or a build from before the mod used core storage), once the whole
- * project is in (its kits load after its patterns), each of its 129
- * patterns comes with scope STORE_PATTERN: live the live pattern (the
+/* core-ar2 0.38: patterns through ev_store_adopt. After a project load,
+ * once the whole project is in (its kits load after its patterns), each
+ * of its 129 patterns not in this layout comes with scope STORE_PATTERN
+ * (all of them when the image's layout ID is one this build does not
+ * read, id 0 for stock or a build from before the mod used core storage): live the live pattern (the
  * working pattern first, then core_pattern_item(0..127)), src its stored
  * pattern (13,101 B) in the loaded image, read only, id the layout ID its
- * kit carried at that kit's load (the image's for a pattern with no kit:
- * a project no core with storage saved may hold anything in its store
- * bytes). Only from a whole project's load (the boot's too, after the +Drive
+ * kit's sounds carried at that kit's load (the kit's own when they differ,
+ * the image's for a pattern with no kit: a project no core with storage
+ * saved may hold anything in its store bytes). Under a header this build
+ * reads, only a pattern whose kit's ID it doesn't read comes. Only from a whole project's load (the boot's too, after the +Drive
  * mods are linked), before ev_project: a single pattern's SysEx dump is
  * not handed over, since one without mod rows carries no layout ID.
  * Pattern and track fields set here reach storage with the next save, as
