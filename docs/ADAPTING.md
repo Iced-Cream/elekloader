@@ -2420,6 +2420,13 @@ right knobs (`analog-rytm-mk2/store.h`):
   at once (unless the guard keeps it as saved), so the pattern is adopted
   once; later loads read this build's header. 1 moved, 0 nothing to move,
   -1 a bad argument.
+- **`core_pattern_old_locks(pattern, track, code, out)`** and
+  **`core_pattern_locks_put(pattern, track, field, v)`**, inside the
+  handler's call only: a mod whose older build kept its p-locks as lock rows
+  of its own reads such a row by the code that build gave it (42..127) and
+  sets it as its lockable field's locks, 64 steps at a time, -1 for none.
+  Only a project whose image carries an ID the build does not read has old
+  rows to read; the ones no handler took are dropped, as all were before.
 
 **When a project changes.** A mod that keeps its own copy of a field, or
 sets things up per project, subscribes to `ev_project`:
