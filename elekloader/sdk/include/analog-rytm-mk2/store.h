@@ -291,7 +291,20 @@ void core_project_edited(void);
  * STORE_PATTERN), 0 for none; with make, the item first gets a record of
  * its own as a field's set does (a GIVEN or SPLIT told), so it has a handle
  * to key on. 0 also when the scope has none left. Any context. With no
- * ev_ext handler in the build, a scope without a field has no handles. */
+ * ev_ext handler in the build, a scope without a field has no handles.
+ * make 2 gives one only to an item with none and leaves a shared one shared. */
 unsigned core_ext_handle(unsigned scope, void *item, int make);
+
+/* does another item name item's handle too: the playing copy of a pattern
+ * (what RELOAD PATTERN takes back), a kit's saved copy, a paste's or the
+ * clipboard's, as far as the last scan and the copies since say. Any context. */
+int core_ext_shared(unsigned scope, void *item);
+
+/* item keeps its handle, and every other item that names it gets one record
+ * more, a copy, told as a SPLIT: a set's split the other way round, for a
+ * mod that keeps an item's data elsewhere and changes it there. -> their
+ * handle, or 0: nothing else named it, or (core_ext_shared still 1) a save
+ * or load has the records or none is left, so ask again later. UI task. */
+unsigned core_ext_part(unsigned scope, void *item);
 
 #endif
