@@ -6,7 +6,7 @@
 | _stock body re-emits before jumping back in; a pointer is answered in
 | %d0 and %a0, as either may be read.
         .text
-        .globl  core_drive_readdir_site, core_drive_readdir_stock
+        .globl  core_drive_readdir_stock, core_drive_samples_site, core_drive_none_site
         .globl  core_drive_resolve_site, core_drive_resolve_stock
         .globl  core_drive_exists_stock, core_drive_size_stock, core_drive_count_stock
         .globl  core_drive_load_stock, core_drive_check_stock, core_drive_mkdir_stock
@@ -14,14 +14,7 @@
         .globl  core_drive_ref_site, core_drive_mkdir_site
         .align  2
 
-| 0x4007c0b4 readdir(handle, record): drive.c with the caller's address
-core_drive_readdir_site:
-        move.l  (%sp),-(%sp)
-        move.l  12(%sp),-(%sp)
-        move.l  12(%sp),-(%sp)
-        jsr     core_drive_readdir
-        lea     12(%sp),%sp
-        rts
+| 0x4007c0b4 readdir(handle, record)
 core_drive_readdir_stock:
         lea     -24(%sp),%sp
         movem.l %d2-%d5/%a2-%a3,(%sp)
@@ -107,20 +100,53 @@ core_drive_link_site:
         jmp     0x4007b424
 
 | 0x400ea820, LOAD TO PROJ's job: jsr 0x4007e698 (model, index), the
-| 16-byte reference returned through %a0
+| 16-byte reference returned through %a0. The job has its entry after this
+| one in %a4, and (%a2) points to where its list of them begins
 core_drive_ref_site:
         move.l  %a0,-(%sp)
-        move.l  12(%sp),-(%sp)
-        move.l  12(%sp),-(%sp)
-        move.l  8(%sp),-(%sp)
+        move.l  (%a2),%a1
+        move.l  %a4,-(%sp)
+        move.l  (%a1),-(%sp)
+        move.l  20(%sp),-(%sp)
+        move.l  20(%sp),-(%sp)
+        move.l  16(%sp),-(%sp)
         jsr     core_drive_ref
-        lea     12(%sp),%sp
+        lea     20(%sp),%sp
         move.l  (%sp)+,%a0
         tst.l   %d0
         beq.s   1f
         move.l  %a0,%d0
         rts
 1:      jmp     0x4007e698
+
+| 0x400e7dd6, the job's end with nothing loaded: pea of stock's SAMPLE MEMORY
+| FULL (0x40258017), the format of a sprintf whose address is in %a0. %d0 is
+| where the job's list began: a mod's text (drive.c, refused) if it is that
+| job's. %a0 stays
+core_drive_none_site:
+        move.l  (%sp)+,%a1
+        tst.l   %d0
+        beq.s   1f
+        cmp.l   core_drive_job,%d0
+        bne.s   1f
+        clr.l   core_drive_job
+        pea     core_drive_text
+        jmp     (%a1)
+1:      pea     0x40258017
+        jmp     (%a1)
+
+| 0x400dba6c, the main screen makes SAMPLES: jsr 0x400e90c0 (view, ...), four
+| arguments; the constructor makes the view's model and reads the root
+core_drive_samples_site:
+        move.l  16(%sp),-(%sp)
+        move.l  16(%sp),-(%sp)
+        move.l  16(%sp),-(%sp)
+        move.l  16(%sp),-(%sp)
+        jsr     0x400e90c0
+        move.l  20(%sp),-(%sp)
+        jsr     core_drive_samples
+        lea     20(%sp),%sp
+        rts
 
 | 0x400ea6b2, CREATE DIR: jsr 0x4007c1dc (path). %a4 is the browser's
 | invoker, its +4 the folder's path: "" (a mod folder's, which has none)
