@@ -19,6 +19,7 @@ int32_t core_share_take(uint8_t *pages, uint8_t *records, uint32_t share, uint32
 void core_share_row(int32_t *table, int32_t from, int32_t to);
 void core_share_page(uint8_t *pages, int32_t from, int32_t to);
 void core_share_open(uint8_t *records, const int32_t ids[8]);
+void core_share_list(int32_t **out, const int32_t ids[8]);
 void core_share_show(uint8_t *records, const int32_t ids[8], const struct core_machine *m, const int32_t lists[8]);
 
 static int32_t records[RECORD_SIZE / 4 * RECORD_COUNT];
@@ -118,6 +119,16 @@ int main(void)
     core_share_open((uint8_t *)records, ids);
     for (int k = 0; k < 8; k++)
         CHECK(W(ids[k], 0) == 54, "the set is every machine's");
+
+    {
+        int32_t got[8] = { 0 }, some[8], *out[3] = { got, got + 8, got + 8 };
+        core_share_list(out, ids);
+        CHECK(!memcmp(got, ids, 32) && out[0] == got && out[1] == got + 8 && out[2] == got + 8, "the set, listed");
+        memcpy(some, ids, 32);
+        some[2] = 0;
+        core_share_list(out, some);
+        CHECK(out[1] == got + 7 && got[2] == ids[3] && got[6] == ids[7], "a knob with no record is left out");
+    }
 
     core_share_show((uint8_t *)records, ids, &a, lists);
     CHECK(W(ids[0], 0x10) == 100 << 8 && W(ids[1], 0x10) == 10 << 8 && W(ids[1], 0x14) == 1, "A's defaults and fine");
