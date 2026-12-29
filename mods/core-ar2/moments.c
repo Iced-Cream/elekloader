@@ -57,10 +57,11 @@
 #define TX_AT (*(volatile int *)0x413db25c)      /* the next byte of the 4 KB buffer */
 #define TX_ROOM 0xffb                            /* the sender waits above this */
 /* the sender's transfer requests (0x40003a64): a free list whose head is
- * here, linked at +0x34; with none free, or the head still busy (+4's top
- * bit), the sender waits for one to complete */
+ * here, linked at +0x34; with none free, or the head still busy (bit 7 of
+ * the long at +4, in its last byte), the sender waits for one to complete */
 #define REQ_FREE (*(unsigned char *volatile *)0x413db390)
 #define REQ_NEXT 0x34
+#define REQ_BUSY 7
 
 void core_rows_now_reset(void);
 int core_step_pattern_now(void);
@@ -195,7 +196,7 @@ static int whole(int len, const unsigned char *msg)
 static int requests_free(int need)
 {
     unsigned char *r = REQ_FREE;
-    if (!r || (signed char)r[4] < 0)
+    if (!r || (signed char)r[REQ_BUSY] < 0)
         return 0;
     for (; r; r = *(unsigned char **)(r + REQ_NEXT))
         if (--need == 0)
