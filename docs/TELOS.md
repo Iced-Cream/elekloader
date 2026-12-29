@@ -173,7 +173,7 @@ list for you. See the
 **Analog Four MKII, Analog Rytm MKII:** the store is the loader's `/mods`,
 in raw eMMC sectors beside the +Drive. Sending formats nothing and removes nothing first: a file of the
 same name is replaced where it is, and a file the build would not load with
-is sent but left off. On the A4, a file needs a free run of its size in the
+is sent but left off. A file needs a free run of its size in the
 store, even when it replaces one. TELOS's SysEx is the only way in from a
 computer (`telos`, the TELOS view, `elekloader mods`).
 
