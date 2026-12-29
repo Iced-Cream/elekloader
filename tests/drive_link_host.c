@@ -9,7 +9,8 @@
  * files and `active`. OUT.bin gets the RAM afterwards, OUT.bin.main the main OS (with the
  * sites applied); stdout a JSON summary. With
  * DL_HOST_CHECK set it runs the MODS page's dl_check instead of dl_link: the same summary
- * from the check's own records, plus each file's version. A file MODS_DIR/.store is the
+ * from the check's own records, plus each file's version, and fails (exit 5) when the check keeps
+ * any memory. A file MODS_DIR/.store is the
  * +Drive storage's /mods/.store as the boot reads it; the link's new one goes to OUT.bin.store
  * (on a build that keeps +Drive storage). With DL_HOST_TOP set, the stage is at the top of the
  * area (dl_stage_top): the link gets no buffer, and a check lays out with the reservation. Built
@@ -39,14 +40,27 @@ u8 *dl_host_mem(u32 a)
     exit(3);
 }
 
+static int blocks;                       /* dl_alloc's blocks not given back */
+
 void *dl_alloc(u32 n)
 {
+    blocks++;
     return calloc(n ? n : 1, 1);
 }
 
 void dl_free(void *p)
 {
+    blocks -= p != 0;
     free(p);
+}
+
+/* a check runs for each file the MODS page reads, so a block it keeps is lost each time */
+static void check_gave_back(int before)
+{
+    if (blocks != before) {
+        fprintf(stderr, "drive_link_host: the check kept %d blocks\n", blocks - before);
+        exit(5);
+    }
 }
 
 void dl_breathe(void)
@@ -172,6 +186,7 @@ int main(int argc, char **argv)
     if (getenv("DL_HOST_CHECK")) {
         static struct dl_status st[DL_MAX_MODS];
         static char det[DL_MAX_MODS][32], ver[DL_MAX_MODS][DL_VER_MAX];
+        int before = blocks;
         if (getenv("DL_HOST_STEP")) {    /* the MODS page's save: the same check in steps */
             int j;
             loaded = dl_check_start(strtoul(argv[5], 0, 0), k, staging, sizeof staging, st, det, ver);
@@ -190,6 +205,7 @@ int main(int argc, char **argv)
         } else {
             loaded = dl_check(strtoul(argv[5], 0, 0), ch, k, staging, sizeof staging, st, det, ver);
         }
+        check_gave_back(before);
         f = fopen(argv[7], "wb");
         fwrite(ram, 1, ram_len, f);
         fclose(f);
@@ -228,7 +244,8 @@ int main(int argc, char **argv)
     if (getenv("DL_HOST_RECHECK")) {     /* the MODS page's check after this boot: the same set */
         static struct dl_status st[DL_MAX_MODS];
         static char det[DL_MAX_MODS][32];
-        int c = dl_check(strtoul(argv[5], 0, 0), ch, k, staging, sizeof staging, st, det, 0);
+        int before = blocks, c = dl_check(strtoul(argv[5], 0, 0), ch, k, staging, sizeof staging, st, det, 0);
+        check_gave_back(before);
         printf("{\"recheck\": %d, \"codes\": [", c);
         for (i = 0; i < (u32)k; i++)
             printf("%s%d", i ? ", " : "", st[i].code);
