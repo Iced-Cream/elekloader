@@ -14,6 +14,9 @@
  *     control frame (0x800063c0), once a block at the render's end, in the
  *     audio interrupt: a mod changes what the analog voices get this block
  *     (ev_voice_start/end say which track owns a voice).
+ *   - (0.NN) ev_ob_send: f(frames, n) before stock writes the block's
+ *     Overbridge packet from the receive buffer (n frames of 12 words), in
+ *     the audio interrupt: what a mod writes there goes to the computer only.
  * core_track_words(t) is track t's (0..12, 12 the FX track) 42 parameter
  * words as the trigs left them, after the p-locks and before the LFO: what
  * ev_param_block's pre 1 sees, a send level among them. */
@@ -32,6 +35,18 @@ void core_analog_frame_tell(uint32_t *frame)
     const ev_analog_frame_t *f;
     for (f = ev_analog_frame; *f; f++)
         (*f)(frame);
+}
+
+typedef void (*ev_ob_send_t)(int32_t *frames, int32_t n);
+extern const ev_ob_send_t ev_ob_send[];
+extern volatile uint32_t core_ob_send_handlers;     /* modpoints.s */
+
+void core_ob_send_tell(int32_t *frames, int32_t n)
+{
+    const ev_ob_send_t *f;
+    for (f = ev_ob_send; *f; f++)
+        (*f)(frames, n);
+    core_ob_send_handlers = (uint32_t)(f - ev_ob_send);
 }
 
 int32_t core_trig_vel_tell(int32_t track, int32_t vel)

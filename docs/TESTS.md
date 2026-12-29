@@ -72,6 +72,7 @@ python tests/test_core_ar2_scale.py   # needs a C compiler (cc): core-ar2's dial
 python tests/test_core_extio_guard.py   # needs cc on x86-64 Linux: core-ar2's and core-a4mk2's extension when the guard lifts; test_units.py runs it too
 python tests/test_core_ar2_sample.py  # needs the unicorn module and m68k-linux-gnu (or ELEKLOADER_CROSS); skipped without them
 python tests/test_core_ar2_fx_sends.py   # the same needs: core-ar2 0.27's ev_fx_sends, run on a ColdFire
+python tests/test_core_ar2_ob_send.py   # the same needs: core-ar2 0.NN's ev_ob_send at stock's Overbridge writer
 python tests/test_core_ar2_old_locks.py   # the same needs: core-ar2 0.NN's old mod p-locks for ev_store_adopt's handlers
 python tests/test_core_ar2_trig_locks.py   # the same needs: when a trig's mod p-locks switch in core-ar2
 ELEKLOADER_STOCK=Digitakt_OS1.53.syx ELEKLOADER_MODS=path/to/mods python tests/test_link.py
