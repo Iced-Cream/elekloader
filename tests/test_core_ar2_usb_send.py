@@ -27,7 +27,7 @@ class UsbSend(unittest.TestCase):
         cls.img = Image([os.path.join(FIX, 'harness.s'), os.path.join(FIX, 'stock.c'),
                          os.path.join(CORE, 'moments.c')])
 
-    def go(self, cut_at, from_irq, reply=REPLY):
+    def go(self, cut_at, from_irq, reply=REPLY, busy=0):
         """the reply with MSG tried after byte cut_at: core's answer, what the host got, MIRQ's counts"""
         img = self.img
         uc = img.machine()
@@ -40,7 +40,7 @@ class UsbSend(unittest.TestCase):
         uc.mem_write(REQ_FREE, struct.pack('>I', REQUESTS))
         for i in range(4):                      # free requests of one 0x100-byte transfer each, linked at +0x34
             r = REQUESTS + 0x40 * i
-            uc.mem_write(r + 4, struct.pack('>I', 0x100 << 16 | 0x8000))
+            uc.mem_write(r + 4, struct.pack('>I', 0x100 << 16 | 0x8000 | (0x80 if busy and i == 0 else 0)))
             uc.mem_write(r + 0x34, struct.pack('>I', r + 0x40 if i < 3 else 0))
         uc.mem_write(img.sym['reply'], reply)
         uc.mem_write(img.sym['msg'], MSG)
@@ -67,6 +67,12 @@ class UsbSend(unittest.TestCase):
         short = REPLY[:0x8f] + b'\xf7'
         self.assertEqual(self.go(0x90, 1, short), (1, short + MSG, (1, 0, 0, 0)))
         self.assertEqual(self.go(0x90, 0, short)[:2], (1, short + MSG))
+
+    def test_a_busy_first_request_makes_it_wait(self):
+        """stock's pop (0x40003a10) spins while the head's token has bit 7, in the long's last byte"""
+        short = REPLY[:0x8f] + b'\xf7'
+        self.assertEqual(self.go(0x90, 1, short, busy=1), (1, short, (0, 1, 0, 0)))
+        self.assertEqual(self.go(0x90, 0, short, busy=1)[:2], (0, short))
 
 
 if __name__ == '__main__':
