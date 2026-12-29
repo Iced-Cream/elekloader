@@ -13,8 +13,9 @@ static char entries[2];                 /* the two fields' core_param_locks entr
 #define KIT_P ((const struct core_lock_param *)&entries[0])
 #define SOUND_P ((const struct core_lock_param *)&entries[1])
 
-int in_keep, in_had, in_poor, in_ext;   /* the test's: forget's keep, old_take's had, no memory, the kit field's home */
-int out_ents_kept, out_ents_after, out_set, out_n43, out_n44, out_put, out_bad[8], out_late;
+volatile unsigned char core_foreign;
+int in_keep, in_poor, in_ext;           /* the test's: forget's keep, no memory, the kit field's home */
+int out_took, out_ents_kept, out_ents_after, out_set, out_n43, out_n44, out_put, out_bad[8], out_late;
 int out_steps[4];                       /* the handler's field on step 0, 5, 63 and its neighbour's lock */
 int news, deletes;
 
@@ -61,6 +62,26 @@ static int at(int track, int step, int code)
 
 static short v[64], w[64];
 
+/* a pattern emptied (stock's init), then read from the stored project again */
+int in_loading, out_seeded, out_emptied, out_again;
+void reload(void)
+{
+    unsigned fx = store_of(PAT) + TRACK_LOCKS * 12;
+    struct ent seed[2] = {{.addr = fx, .code = 44, .value = 11}, {.addr = fx + STEP_LOCKS * 5, .code = 44, .value = 90}};
+    int i;
+    for (i = 0; i < ROW * ROWS; i++)
+        ((volatile unsigned char *)stored_rows(PAT))[i] = 0xff;
+    replace(fx, fx + STEPS_LOCKS, seed, 2);
+    sync(PAT);
+    out_seeded = count(44);
+    core_rows_loading = in_loading;
+    core_rows_clear(LIVE_PATTERNS + PATTERN_SIZE * PAT);
+    core_rows_loading = 0;
+    out_emptied = count(44);
+    core_rows_load(store_of(PAT), stored_rows(PAT));
+    out_again = count(44);
+}
+
 void go(void)
 {
     void *pat = (void *)(LIVE_PATTERNS + PATTERN_SIZE * PAT);
@@ -70,12 +91,16 @@ void go(void)
         {.addr = fx + STEP_LOCKS * 5, .code = 43, .value = 120}, {.addr = fx + STEP_LOCKS * 63, .code = 43, .value = 0},
     };
     int poor = in_poor;
+    if (in_loading >= 0) {
+        reload();
+        return;
+    }
     in_poor = 0;
     replace(fx, fx + STEPS_LOCKS, seed, 4);
     out_late = core_pattern_old_locks(pat, 12, 43, v);          /* outside a handler's call */
     core_rows_forget(in_keep);
     out_ents_kept = core_rows_ents;
-    core_rows_old_take(PAT, in_had);
+    out_took = core_rows_old_take(PAT);
     out_ents_after = core_rows_ents;
     out_n43 = core_pattern_old_locks(pat, 12, 43, v);
     out_n44 = core_pattern_old_locks(pat, 12, 44, w);

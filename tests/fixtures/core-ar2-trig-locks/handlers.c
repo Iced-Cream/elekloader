@@ -20,6 +20,7 @@ void core_seq_take(int track, int slot, uint32_t flags);
 void core_seq_exit(void);
 void core_seq_live(int track, uint32_t taken);
 volatile uint32_t core_block = 1000;
+volatile unsigned char core_foreign;
 void core_midi_irq_drain(void) {}
 
 static unsigned char heap[0x3000] __attribute__((aligned(4)));
@@ -117,4 +118,8 @@ void go(void)
     fire(s + STEP_LOCKS * 2, 1);
     core_seq_take(FX, 1, NOTE);
     note();                                     /* 17: the next note ends it */
+    core_foreign = 1;
+    fire(s, 0);
+    core_seq_take(FX, 0, NOTE);
+    note();                                     /* 18: another build's lock plays nothing */
 }
