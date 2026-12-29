@@ -2215,6 +2215,28 @@ int core_store_field_in(unsigned field, void *item, unsigned a, unsigned n)
     return 1;
 }
 
+/* (extio.c's scan) a sound handle field of n sounds, step bytes apart. The
+ * handle sits first in its sound's bytes (store.py's EXT_PINS), the first
+ * three of which are neighbours; any other field goes by core_store_get */
+void core_store_handles(unsigned field, const unsigned char *item, unsigned step, int n, unsigned *out)
+{
+    unsigned w = field >> 22 & 63, init = field_init(field);
+    const volatile unsigned char *p = item + SOUND_HOME;
+    unsigned short sr;
+    int i;
+    if (field >> 28 != SC_SOUND || (field & 0xffff) || !w || w > 16) {
+        for (i = 0; i < n; i++)
+            out[i] = core_store_get(field, (void *)(item + step * i), 0);
+        return;
+    }
+    sr = irq_mask();
+    for (i = 0; i < n; i++, p += step)
+        out[i] = (unsigned)(p[0] << 8 | p[1]);
+    irq_restore(sr);
+    for (i = 0; i < n; i++)
+        out[i] = out[i] >> (16 - w) ^ init;
+}
+
 unsigned core_store_get(unsigned field, void *item, int index)
 {
     unsigned scope = field >> 28, w = field >> 22 & 63, o = field & 0xffff, v = 0, i, k, n;

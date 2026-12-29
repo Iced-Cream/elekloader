@@ -71,6 +71,7 @@
 
 extern volatile uint8_t core_fx_skip_want, core_reverb_clear_want, core_delay_clear_want;
 extern volatile uint32_t core_fx_skip_hold;
+extern volatile uint8_t core_fx_delay_busy;     /* hot.s */
 extern volatile uint32_t core_block;    /* load.s: the render's block count */
 
 #define DELAY ((void (*)(void))0x4010da24)
@@ -87,6 +88,7 @@ extern volatile uint32_t core_block;    /* load.s: the render's block count */
 #define D_STATE_B ((volatile uint32_t *)0x8000dff0)
 #define D_STATE_B_N ((0x8000e12cU - 0x8000dff0U) / 4)
 #define LINE_BLOCKS (16384 + 16)
+#define DELAY_BUSY 15                  /* at most 255 */
 #define STAGING_LONGS (0x210 / 4)     /* the call reads up to 0x110 + 0x100 */
 #define D_LINE 0x4b400000U
 #define D_LINE_BYTES 0x400000U
@@ -134,10 +136,10 @@ static int on(void)
 
 static int zero(volatile uint32_t *p, int n)
 {
-    uint32_t a = 0;
-    for (int i = 0; i < n; i++)
-        a |= p[i];
-    return a == 0;
+    for (volatile uint32_t *e = p + n; p < e; p += 8)      /* n: a multiple of 8 */
+        if (p[0] | p[1] | p[2] | p[3] | p[4] | p[5] | p[6] | p[7])
+            return 0;
+    return 1;
 }
 
 static void clear(uint32_t from, uint32_t to)
@@ -202,6 +204,21 @@ void core_fx_delay(void)
 {
     if (resumed(&d_block))
         d_reset();
+    /* the delay in use: the last call wrote something, so nothing can be
+     * skipped or cleared here, and this call only has to be asked whether it
+     * wrote 0 (its input is looked at again from the next block on). While it
+     * wrote something the site makes the next DELAY_BUSY calls itself: the
+     * count of silent blocks starts that much later */
+    if (!d_zero_blocks && !d_clearing && !d_cleared && !core_delay_clear_want) {
+        d_still = 0;
+        d_quiet = 0;
+        d_fails = 0;
+        DELAY();
+        d_zero_blocks = zero(STAGING, BUS_LONGS) && zero(DELAY_OUT, BUS_LONGS);
+        if (!d_zero_blocks)
+            core_fx_delay_busy = DELAY_BUSY;
+        return;
+    }
     if (!on() || !zero(DELAY_BUS, BUS_LONGS)) {
         d_reset();
         DELAY();
@@ -223,8 +240,10 @@ void core_fx_delay(void)
         d_clearing = 0;
         d_quiet = 0;
     }
-    int same = d_still;
-    for (int i = 0; i < DELAY_PARAM_N; i++) {
+    /* what the call changes, and with which parameters, matters only once the
+     * line is known to be 0 */
+    int judge = d_zero_blocks >= LINE_BLOCKS - 1, same = d_still && judge;
+    for (int i = 0; judge && i < DELAY_PARAM_N; i++) {
         uint16_t w = DELAY_PARAMS[i];
         same &= d_params[i] == w;
         d_params[i] = w;
@@ -233,13 +252,13 @@ void core_fx_delay(void)
         core_fx_skips++;
         return;
     }
-    for (int i = 0; i < D_STATE_A_N; i++)
+    for (int i = 0; judge && i < D_STATE_A_N; i++)
         d_state[i] = D_STATE_A[i];
-    for (uint32_t i = 0; i < D_STATE_B_N; i++)
+    for (uint32_t i = 0; judge && i < D_STATE_B_N; i++)
         d_state[D_STATE_A_N + i] = D_STATE_B[i];
     DELAY();
     int written0 = zero(STAGING, BUS_LONGS) && zero(DELAY_OUT, BUS_LONGS);
-    int still = written0;
+    int still = written0 && judge;
     for (int i = 0; i < D_STATE_A_N && still; i++)
         still = d_state[i] == D_STATE_A[i];
     for (uint32_t i = 0; i < D_STATE_B_N && still; i++)
