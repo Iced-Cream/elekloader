@@ -42,10 +42,20 @@ list as it covers a dial. So a held trig's turn on a short list takes
 several counts a place (about 10 for 13 places). Setting the choice over
 MIDI does not give the extras their defaults.
 
+**Page copy, paste, clear and RANDOMIZE** on the NOISE page act on S&H,
+COL, FAD and LEV only: core does not reach a mod's knobs there. Copying the
+sound or the kit takes the oscillator and its extras along.
+
+**Reading the extras costs time**, about 0.4 % of an audio block a value and
+voice in the emulator. `dosc_values` runs only when an engine calls it, so
+an engine without extras pays nothing, and one that only reports can read
+every few blocks.
+
 **Engine ids come from the build.** A sound keeps the number, so a build
 with other oscillators needs the earlier build's lockfile, and an
 oscillator moved between the flashed image and the +Drive can change its
-id: its sounds then need picking again.
+id: its sounds then need picking again. Knob D's marker stands at the id, so
+it can jump about while D goes through the list.
 
 **`dosc_watch`** tells a mod in the UI tick that a track's sound changed
 its oscillator, for one that sends the change on. A p-lock is not told
