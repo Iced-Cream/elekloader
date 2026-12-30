@@ -241,13 +241,14 @@ def test_core_ar2_sites():
     # and the machine list's four (0.40, moments.s, machcat.c: the list's end, its category lines and the track
     # groups' two comparators), and (0.NN) the SAMPLE view's turn and key handlers (smplist.s), a
     # sound's sample reference (smplref.s: made, found), the records of a machine (lock.s), the
-    # Overbridge writer's two calls (modpoints.s) and a live play's trig intake (seq.s)
-    assert len(mod['sites']) == 269
+    # Overbridge writer's two calls (modpoints.s) and a live play's trig intake (seq.s), and stock's
+    # long SysEx send (sysexend.c)
+    assert len(mod['sites']) == 270
     # (0.17) the UI, MIDI and voice events' sites give "len" and "stock_sha256", no stock bytes,
     # the knob flags' and the sender's entry's too, and 0.30's libkeep.s and 0.31's routehold.s,
     # and every 0.34 site (with page 2's draw pointer, now hashed too), 0.35's usbmix.s, 0.NN's smplist.s, smplref.s and lock.s, and drive.s's last two
     ui = [x for x in mod['sites'] if 'stock_sha256' in x]
-    assert len(ui) == 65 and all('stock' not in x for x in ui)
+    assert len(ui) == 66 and all('stock' not in x for x in ui)
     # the sample services (samples.s): the span routine's entry displaces its first two
     # instructions (8 bytes, resumed at +8); the slot clear's entry is slots.s's (0.30)
     sm = {x['addr']: (x['len'], x['op'], x['target']) for x in mod['sites']

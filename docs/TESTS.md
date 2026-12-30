@@ -76,7 +76,7 @@ python tests/test_core_ar2_handles.py   # the same needs: core-ar2's read of a k
 python tests/test_core_ar2_ob_send.py   # the same needs: core-ar2 0.NN's ev_ob_send at stock's Overbridge writer
 python tests/test_core_ar2_old_locks.py   # the same needs: core-ar2 0.NN's old mod p-locks for ev_store_adopt's handlers
 python tests/test_core_ar2_trig_locks.py   # the same needs: when a trig's mod p-locks switch in core-ar2
-python tests/test_core_ar2_usb_send.py   # the same needs: core_midi_try_send while stock's long SysEx is open
+python tests/test_core_ar2_usb_send.py   # the same needs: core_midi_try_send while stock's long SysEx is open, and a cancelled SYSEX SEND
 ELEKLOADER_STOCK=Digitakt_OS1.53.syx ELEKLOADER_MODS=path/to/mods python tests/test_link.py
 ELEKLOADER_STOCK=... ELEKLOADER_STOCK_154=Digitakt_OS1.54.syx ELEKLOADER_MODS=... python tests/test_sdk.py   # the example needs the cross compiler
 ELEKLOADER_RELEASES=folder/of/stock/files python tests/test_releases.py   # every known release, and its cores
