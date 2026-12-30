@@ -603,6 +603,39 @@ def test_a4_voices():
         assert int(sym[table + '_n'], 16) == n, (table, sym[table + '_n'])
 
 
+def test_a4_digiosc():
+    """a4-digiosc and its check link with core and a4-voices: one engine, one picker, one oscillator and one
+    watcher in the tables; six lock codes, one for the choice and five every oscillator shares; the choice in
+    the sound's own bits and the extras in its extension record."""
+    import shutil
+    import subprocess
+    import tempfile
+    stock()
+    cross = os.environ.get('ELEKLOADER_CROSS', DEV.toolchain['prefix'])
+    if not shutil.which(cross + 'gcc'):
+        raise Skip('no %sgcc' % cross)
+    with tempfile.TemporaryDirectory() as work:
+        args = [sys.executable, '-m', 'elekloader.patch', '--stock', SYX, '--out', os.path.join(work, 't.syx'),
+                '--version', '0001', '--lockfile', os.path.join(work, 'lock.json')]
+        for m in ('mods/core-a4mk2', 'mods/voices-a4mk2', 'mods/digiosc-a4mk2', 'examples/digiosc-check-a4mk2'):
+            out = os.path.join(work, os.path.basename(m))
+            subprocess.run([sys.executable, '-m', 'elekloader.sdk.build', os.path.join(ROOT, *m.split('/')),
+                            '--stock', SYX, '--out', out], check=True, capture_output=True, cwd=ROOT)
+            args += ['--mod', [os.path.join(out, f) for f in os.listdir(out) if f.endswith('.elemod')][0]]
+        subprocess.run(args, check=True, capture_output=True, cwd=ROOT)
+        with open(os.path.join(work, 't.syx.map.json')) as fh:
+            m = json.load(fh)
+        with open(os.path.join(work, 'lock.json')) as fh:
+            lock = json.load(fh)
+    sym = m.get('symbols', m)
+    for table in ('a4v_engines', 'a4v_pickers', 'dosc_oscs', 'dosc_watch'):
+        assert int(sym[table + '_n'], 16) == 1, (table, sym[table + '_n'])
+    want = ['dosc_choice'] + ['dosc_x%d' % k for k in range(1, 6)]
+    assert [c['sym'] for c in lock['codes']] == want, lock['codes']
+    scope = {f['sym']: (f['scope'], f['bits']) for f in lock['fields'] if f['mod'] == 'a4-digiosc'}
+    assert scope == dict([('dosc_choice', ('sound', 5))] + [(x, ('xsound', 7)) for x in want[1:]]), scope
+
+
 if __name__ == '__main__':
     import traceback
     ok = skipped = failed = 0

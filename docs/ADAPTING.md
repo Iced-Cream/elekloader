@@ -4154,6 +4154,38 @@ The first picker (by order) that answers owns the voice for the block. The
 header has the rest: notes, chords, report-only engines, the skip of silent
 voices and the load meter. `examples/voices-check-a4mk2` is a small client.
 
+### Digital oscillators (a4-digiosc, Analog Four MKII)
+
+mods/digiosc-a4mk2 is the ready-made picker for an engine that replaces the
+noise and plays beside the analog oscillators. The sound keeps which one it
+runs: knob D of the NOISE page chooses, S&H, COL and FAD stay stock's own
+values under the oscillator's names, and up to five extra values sit on
+knobs F to J. Add the engine and a record for it, no picker, no storage and
+no lock codes, with `analog-four-mk2/digiosc.h`:
+
+```json
+"pool_ids": {"a4v_engine_ids": 1},
+"requires": ["core", "a4-voices", "a4-digiosc"],
+"contribute": [
+  {"to": "a4v_engines", "order": 50, "data": "00000000", "relocs": [[0, "abs32", "sym:my_engine", 0]]},
+  {"to": "dosc_oscs", "order": 50, "data": "00000000", "relocs": [[0, "abs32", "sym:my_osc", 0]]}
+]
+```
+
+```c
+const struct dosc_osc my_osc = {
+    &my_engine, DOSC_PICK("MINE", "My Oscillator"),
+    {DOSC_MAIN("SHP", "My Shape", 0), DOSC_MAIN("FLD", "My Fold", 0), DOSC_NONE},
+    {DOSC_X("OCT", "My Octave", 0, -3, 3, 0, 0), DOSC_NONE, DOSC_NONE, DOSC_NONE, DOSC_NONE}};
+```
+
+The engine reads the main values with `A4V_WORD(p, DOSC_WORD_SNH)` and the
+extras with `dosc_values(p, x)`, locks and modulation in. The extras are
+stored and locked as 0..127 and spread over their range. `dosc_watch` tells
+a mod when a track's oscillator changes. A report-only engine
+(`A4V_REPORT`) is chosen the same way. `examples/digiosc-check-a4mk2` is a
+small client.
+
 ### SMPL machines (smpl-machines, Analog Rytm MKII)
 
 A sound's SMPL page (indices 17..24, records 39..46) is one sample layer
