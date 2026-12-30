@@ -42,6 +42,11 @@ list as it covers a dial. So a held trig's turn on a short list takes
 several counts a place (about 10 for 13 places). Setting the choice over
 MIDI does not give the extras their defaults.
 
+**CC and NRPN numbers are the build's.** Flashed, the lockfile lists them.
+Loaded from the +Drive, the Drive Loader gives others: codes from 127 down
+(the oscillator, then the five values) and CCs from the end of the device's
+pool (alone on the +Drive: 101, 100, 97, 96 and 63).
+
 **Page copy, paste, clear and RANDOMIZE** on the NOISE page act on S&H,
 COL, FAD and LEV only: core does not reach a mod's knobs there. Copying the
 sound or the kit takes the oscillator and its extras along.
