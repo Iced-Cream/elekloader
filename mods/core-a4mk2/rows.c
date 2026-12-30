@@ -37,7 +37,8 @@
  *   - trig copy (0x400b8e66) lists a step's columns 0..0x6f as {value,
  *     column, fine} for a later paste: core adds the step's mod locks to the
  *     list, and the paste's lock set (0x400b51f6), given a column of
- *     FIRST_CODE or more, sets a mod lock;
+ *     FIRST_CODE or more, sets a mod lock; FREEZE TRACK (0x400b8ad8) lists
+ *     a source step's the same way and sets them on each frozen step;
  *   - the three parameter sets' lock calls (vtable +0x48 get, +0x4c set,
  *     +0x50 clear, +0x54 turn) take a mod parameter's knob (its page id,
  *     lock.c) with a trig held, on the current track; the page's value
@@ -58,7 +59,8 @@
  * Codes are a build's (its lockfile's), so mod rows leave the unit in a
  * pattern's SysEx dump only with a marker row, {0x7f, 0xfe} then the sender's
  * layout ID: core adds it to the dump's buffer (0x4006b492, after the pack of
- * the working pattern or the copy of a slot), or, with no free row for it,
+ * the working pattern or the copy of a slot; 0x40014da0, after the pack of a
+ * dump the computer asks for), or, with no free row for it,
  * leaves the mod rows out. A received pattern (0x40011d44, which unpacks it
  * into its slot at once) keeps its mod rows only with a marker holding this
  * build's own layout ID; the marker never stays. A project of a layout this
@@ -624,7 +626,7 @@ static int marker(const unsigned char *r)
     return r[0] == MARK_CODE && r[1] == MARK_TRACK;
 }
 
-/* 0x4006b492 (rows.s): a dump's buffer (a stored pattern's form) after
+/* 0x4006b492, 0x40014da0 (rows.s): a dump's buffer (a stored pattern's form) after
  * stock's pack or copy: the marker for its mod rows */
 void core_dump_out(unsigned char *buf)
 {
