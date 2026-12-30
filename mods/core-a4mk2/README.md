@@ -301,12 +301,12 @@ records by address, as core-ar2's does.
 | store, track and step clear | 0x40015d10, 0x40015c2e, 0x400a35ac (`jmp`) | the locks there go |
 | row unpack | 0x40009dbc (`jmp`) | the rows with codes 0x65..0x7f become the store's mod locks; 0x65..0x6f leave stock's store |
 | row pack, row update | 0x4000a02c, 0x4000a1e6 (`jmp`) | after stock's rows, the mod locks as rows, in code then track order, while one fits under 127 rows; the per-column update runs with the mod rows taken out |
-| trig copy | 0x400b905a (`jmp`) | after stock lists a held step's columns for a paste, core lists its mod locks |
+| trig copy, FREEZE TRACK | 0x400b905a, 0x400b8c8a (`jmp`) | after stock lists a step's columns to set them on another, core lists its mod locks |
 | paste's lock set | 0x400b51f6 (`jmp`) | a listed column of 0x65 or more is a mod lock |
 | trig fire | 0x40079fbe (`jmp`) | after stock builds a trig's lock list (the immediate list, three scheduled, the note path's), core fills its own slot for that list with the step's mod locks and Param Slide's deltas |
 | event accept | 0x40101d58 (`jsr`), 0x40101fb2 (`jmp`) | when the audio interrupt copies an event's list to its channel's list (0x8000e670 + channel x 0x390, a channel per track), core keeps its slot for that channel; a slot filled before the ledger last changed is filled again first, as stock fills a stopped sequencer's first step at STOP and again on its own lock edits only |
 | voice apply | 0x401025ac (`jsr`) | when the interrupt applies a channel's list to a voice the allocator gave its note (on a poly track the voice it picks, in UNISON each poly voice in turn), core copies the channel's locks into `core_lock_now` and `core_slide_delta` for that voice |
-| dump out | 0x4006b492 (`jmp`) | a pattern's SysEx dump: a marker row (`{0x7f, 0xfe}`, then the layout ID) for its mod rows, or, with no free row, no mod rows |
+| dump out | 0x4006b492, 0x40014da0 (`jmp`) | a pattern's SysEx dump: a marker row (`{0x7f, 0xfe}`, then the layout ID) for its mod rows, or, with no free row, no mod rows |
 | dump in | 0x40011d44 (`jmp`) | a received pattern's unpack: its mod rows stay only with a marker holding this build's layout ID; the marker goes |
 
 A fine parameter's second row has the header `{0x80, 0x81}`, never stock's
@@ -644,9 +644,7 @@ a sound pool.
   mod parameter heard on a test tone; on a unit RANDOMIZE,
   CONTROL IN, poly locks, another kit layout, an NRPN with a trig held.
 - **Codes 101 to 111 (0.19)** [emu]: locks, Dests, NRPN, dumps in; stock's
-  columns stay empty; 0.18's saved data loads.
-- Known faults: FREEZE TRACK drops the track's mod locks; a dump asked
-  for over MIDI (0x40014d10) has no marker: sent back, it loses them.
+  columns stay empty; 0.18's saved data loads. 0.20: FREEZE TRACK, dumps out and back.
 - Not checked yet: track clear, the kit change's and CREATE NEW's clear of
   locks; a fine parameter; the route screens'
   lists; a sound-locked trig's pool sound, `"smooth": false`.
