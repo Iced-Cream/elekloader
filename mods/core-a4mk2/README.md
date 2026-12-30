@@ -618,15 +618,13 @@ a sound pool.
 
 ## Checked so far
 
-Logs are in the runs' PRs:
-
 - **On a unit** (OS 1.56) [hw]: core with
-  [hooks-check](../../examples/hooks-check-a4mk2) passed every event;
+  [hooks-check](../../examples/hooks-check-a4mk2) passed;
   with [store-check](../../examples/store-check-a4mk2) every scope's
   markers came back through SAVE PROJECT AS, loads, power cycles and a
   Transfer round trip, CREATE NEW cleared them, and the pattern sounded as
   before; [ddr-canary](../../examples/ddr-canary-a4mk2) found the mods'
-  area and both gaps untouched by stock; recovery to stock 1.56 worked; the
+  area and both gaps untouched by stock; recovery to stock worked; the
   parameter routines, views and page functions passed with
   [pages-check](../../examples/pages-check-a4mk2) ("Parameter pages
   (0.2, 0.3)" above).
@@ -643,24 +641,26 @@ Logs are in the runs' PRs:
   shown to be needed; the value read equal to stock's engine copy of a
   stock parameter under every modulation stage, on the synth, FX and CV
   tracks; NRPNs and CCs in and out, live recording and the PERF channel; a
-  mod parameter heard driving a test tone; on the unit also RANDOMIZE,
+  mod parameter heard on a test tone; on a unit RANDOMIZE,
   CONTROL IN, poly locks, another kit layout, an NRPN with a trig held.
-- Not checked yet: track clear, SysEx dump out and in, the kit change's
-  and CREATE NEW's clear of locks; a fine parameter; the route screens'
+- **Codes 101 to 111 (0.19)** [emu]: set, copied, saved, loaded, recorded,
+  over NRPN and dumps in; stock's columns stay empty.
+- Known faults: FREEZE TRACK drops the track's mod locks; a dump asked
+  for over MIDI (0x40014d10) has no marker: sent back, it loses them.
+- Not checked yet: track clear, the kit change's and CREATE NEW's clear of
+  locks; a fine parameter; the route screens'
   lists; a sound-locked trig's pool sound, `"smooth": false`.
 - **0.8 on a unit** (16 Nov 2026) [hw]: `ev_track_key` with rand-track,
   the voice and SOUND SETUP events with res-limit.
-- **0.6 on a unit** (OS 1.56, 11-12 Nov 2026) [hw]: the check mods'
-  plans passed as in the emulator: `ev_project_save` around saves onto the
-  active slot, into another and of a new project into an empty slot
+- **0.6 on a unit** (OS 1.56, 11-12 Nov 2026) [hw]: `ev_project_save`
+  around saves onto the active slot, into another and of a new project
   (`CORE_SAVE_NEW`), the modified mark, payloads, knob
   looks and the screen calls (fonts, overlays, the LEVEL readout's window,
   `core_key_native`, the progress box); CPU about 73 % with analoghealth
-  (the emulator's about 50 %), the heap flat.
-- Statically, against the stock image: every site's stock bytes, that each
-  covers whole instructions, that each body in `store.s` and `looks.s`
-  resumes after the bytes its site displaced, and that the serializers
-  never name the bytes mod storage uses (tests/test_analog_four_mk2.py).
+  (emu 50 %), the heap flat.
+- Statically (tests/test_analog_four_mk2.py): every site's stock bytes and
+  whole instructions, where `store.s` and `looks.s` resume, and that the
+  serializers never name mod storage's bytes.
 
 ## Building
 
