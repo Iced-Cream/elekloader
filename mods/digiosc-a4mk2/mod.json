@@ -1,0 +1,38 @@
+{
+ "id": "a4-digiosc",
+ "version": "0.1",
+ "title": "A4 digiosc",
+ "category": "Framework",
+ "license": "GPL-2.0-or-later",
+ "author": "Iced-Cream",
+ "description": "Digital oscillators in place of the Analog Four MKII's noise, beside both analog oscillators. Mods add them (dosc_oscs); a sound picks one on knob D of the NOISE page, and the page's other knobs become the oscillator's: S&H, COL and FAD keep stock's own values, LEV stays the level, and up to 5 more values sit on knobs F to J. The choice and the values are kept with the sound and can be p-locked, and the values take LFOs, envelopes, routes, macros and MIDI. With no oscillator in the build it changes nothing.",
+ "device": "analog-four-mk2",
+ "os": "1.56",
+ "requires": ["core", "a4-voices"],
+ "resources": {"core": "0.18"},
+ "sources": ["digiosc.c"],
+ "knobs": 6,
+ "storage": [
+  {"sym": "dosc_choice", "scope": "sound", "bits": 5, "inline": true, "lock": true, "smooth": false},
+  {"sym": "dosc_x1", "scope": "sound", "bits": 7, "inline": false, "lock": true, "mod": true, "cc": true, "smooth": false},
+  {"sym": "dosc_x2", "scope": "sound", "bits": 7, "inline": false, "lock": true, "mod": true, "cc": true, "smooth": false},
+  {"sym": "dosc_x3", "scope": "sound", "bits": 7, "inline": false, "lock": true, "mod": true, "cc": true, "smooth": false},
+  {"sym": "dosc_x4", "scope": "sound", "bits": 7, "inline": false, "lock": true, "mod": true, "cc": true, "smooth": false},
+  {"sym": "dosc_x5", "scope": "sound", "bits": 7, "inline": false, "lock": true, "mod": true, "cc": true, "smooth": false}
+ ],
+ "exports": ["dosc_values", "dosc_of_sound", "dosc_sound_value"],
+ "collections": {"dosc_oscs": {"entry": 4, "max": 31}, "dosc_watch": 4},
+ "subscribe": [
+  {"event": "ev_tick", "fn": "dosc_tick", "order": 50},
+  {"event": "ev_project", "fn": "dosc_project", "order": 50},
+  {"event": "ev_kit", "fn": "dosc_kit", "order": 50}
+ ],
+ "contribute": [
+  {"to": "a4v_pickers", "order": 60, "data": "00000000", "relocs": [[0, "abs32", "sym:dosc_pick", 0]]},
+  {"to": "core_page_fns", "order": 50, "data": "00000000", "relocs": [[0, "abs32", "sym:dosc_page_fn", 0]]},
+  {"to": "core_params", "order": 50, "data": "0000000000000000", "relocs": [[0, "abs32", "sym:dosc_main_params", 0], [4, "abs32", "sym:dosc_own_params", 0]]},
+  {"to": "core_knob_faces", "order": 50, "data": "0000000000000000", "relocs": [[0, "abs32", "sym:dosc_main_faces", 0], [4, "abs32", "sym:dosc_own_faces", 0]]},
+  {"to": "core_knob_looks", "order": 50, "data": "0000000000000000", "relocs": [[0, "abs32", "sym:dosc_pick_look", 0], [4, "abs32", "sym:dosc_x_look", 0]]},
+  {"to": "core_lock_params", "order": 50, "data": "000000000000000000000000000000000000000000000000", "relocs": [[0, "abs32", "sym:dosc_lp", 0], [4, "abs32", "sym:dosc_lp", 24], [8, "abs32", "sym:dosc_lp", 48], [12, "abs32", "sym:dosc_lp", 72], [16, "abs32", "sym:dosc_lp", 96], [20, "abs32", "sym:dosc_lp", 120]]}
+ ]
+}

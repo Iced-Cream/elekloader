@@ -83,7 +83,7 @@ struct a4v_engine {
     uint16_t abi;               /* A4V_ABI */
     uint16_t flags;
     const char *name;
-    /* out: 32 samples to write, full scale +-0x3fffffff. The EMAC is free to use (MACSR 0x20 at
+    /* out: 32 samples to write, full scale +-0x7fffffff, as the noise's own. The EMAC is free to use (MACSR 0x20 at
      * each call). out is 0 on a report-only engine and on A4V_LEFT. */
     void (*render)(const struct a4v_play *p, int32_t *out);
 };
