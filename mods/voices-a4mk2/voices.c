@@ -253,6 +253,7 @@ static void voice(unsigned v, int32_t *out)
         return;
     if (!(e->flags & (A4V_REPORT | A4V_ALWAYS)) && silent(v)) {
         a4v_meter.m[0].calls++;
+        run[v].flags &= ~A4V_TRIGLESS;          /* that trig was this block's: not the next start's */
         clear(out);
         return;
     }
