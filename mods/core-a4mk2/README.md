@@ -643,8 +643,8 @@ a sound pool.
   tracks; NRPNs and CCs in and out, live recording and the PERF channel; a
   mod parameter heard on a test tone; on a unit RANDOMIZE,
   CONTROL IN, poly locks, another kit layout, an NRPN with a trig held.
-- **Codes 101 to 111 (0.19)** [emu]: set, copied, saved, loaded, recorded,
-  over NRPN and dumps in; stock's columns stay empty.
+- **Codes 101 to 111 (0.19)** [emu]: locks, Dests, NRPN, dumps in; stock's
+  columns stay empty; 0.18's saved data loads.
 - Known faults: FREEZE TRACK drops the track's mod locks; a dump asked
   for over MIDI (0x40014d10) has no marker: sent back, it loses them.
 - Not checked yet: track clear, the kit change's and CREATE NEW's clear of
@@ -652,7 +652,7 @@ a sound pool.
   lists; a sound-locked trig's pool sound, `"smooth": false`.
 - **0.8 on a unit** (16 Nov 2026) [hw]: `ev_track_key` with rand-track,
   the voice and SOUND SETUP events with res-limit.
-- **0.6 on a unit** (OS 1.56, 11-12 Nov 2026) [hw]: `ev_project_save`
+- **0.6 on a unit** (OS 1.56, 11-12 Nov 2026) [hw], passed: `ev_project_save`
   around saves onto the active slot, into another and of a new project
   (`CORE_SAVE_NEW`), the modified mark, payloads, knob
   looks and the screen calls (fonts, overlays, the LEVEL readout's window,
