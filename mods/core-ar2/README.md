@@ -1004,6 +1004,15 @@ Analog Rytm MKII)"; `elekloader/sdk/include/analog-rytm-mk2/moments.h`).
   counts the interrupt path's sends at once, queued, drained and refused,
   and its longest time at level 5 in DMA timer 0 ticks. Only whole
   messages: a status byte first, a SysEx closed in the same call.
+- **A cancelled SYSEX SEND** (0.NN, `sysexend.c`): stock's long send
+  (0x40085a18) sends 0x90 bytes a call, looks at the menu's cancel flag
+  (0x4196dff0) before each, and just stops, so the SysEx stays open on
+  USB: stock's sender drops its own notes, CCs and clock, and
+  `core_midi_try_send` holds every message back. `core_sysex_long` takes
+  its place at the call 0x40084f66, in the writer every dump goes through:
+  the same calls and answers, and one F7 to the same ports when a cancel
+  cut a message after its first bytes. Checked in the emulator, not on a
+  unit.
 - **The project model** (0x419f28a8) is read, never made: 0x4017fa0a
   makes it when it is 0, and the kit select site runs during boot, before
   stock makes it; a call there makes it too early and the boot hangs
