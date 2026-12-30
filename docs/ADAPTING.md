@@ -4105,6 +4105,33 @@ and pitch (PIT) are lockable mod parameters, read on each synth voice every
 block with `core_param_values_voice` and added to the effects' return (the
 DAC words 4 and 5 of the TX block at `ev_render_out`).
 
+### Digital voices (a4-voices, Analog Four MKII)
+
+mods/voices-a4mk2 lets a mod render a synth voice's sound in place of its
+noise, or be told what the voice plays. Ask for an engine id, add the
+engine and a picker that says which voices run it, with
+`analog-four-mk2/voices.h`:
+
+```json
+"pool_ids": {"a4v_engine_ids": 1},
+"requires": ["core", "a4-voices"],
+"contribute": [
+  {"to": "a4v_engines", "order": 50, "data": "00000000", "relocs": [[0, "abs32", "sym:my_engine", 0]]},
+  {"to": "a4v_pickers", "order": 60, "data": "00000000", "relocs": [[0, "abs32", "sym:my_picker", 0]]}
+]
+```
+
+```c
+extern const char __pool_a4v_engine_ids[];
+static void render(const struct a4v_play *p, int32_t *out);     /* 32 samples, at p->step1's pitch */
+const struct a4v_engine my_engine = {(uint32_t)__pool_a4v_engine_ids, A4V_ABI, 0, "MINE", render};
+uint32_t my_picker(int voice, int track, uint16_t *words);      /* my_engine.id, or 0 */
+```
+
+The first picker (by order) that answers owns the voice for the block. The
+header has the rest: notes, chords, report-only engines, the skip of silent
+voices and the load meter. `examples/voices-check-a4mk2` is a small client.
+
 ### SMPL machines (smpl-machines, Analog Rytm MKII)
 
 A sound's SMPL page (indices 17..24, records 39..46) is one sample layer

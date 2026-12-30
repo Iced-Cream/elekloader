@@ -1,0 +1,24 @@
+{
+ "id": "a4-voices",
+ "version": "0.1",
+ "title": "A4 voices",
+ "category": "Framework",
+ "license": "GPL-2.0-or-later",
+ "author": "Iced-Cream",
+ "description": "Digital voices for the Analog Four MKII: mods add engines (a4v_engines, ids from a pool) that render a synth voice's noise source, or are only told what the voice plays. A voice has one owner at a time, silent voices cost nothing, and a meter counts what each engine takes. On its own it changes nothing the unit does.",
+ "device": "analog-four-mk2",
+ "os": "1.56",
+ "requires": ["core"],
+ "resources": {"core": "0.8"},
+ "sources": ["voices.c"],
+ "id_pools": {"a4v_engine_ids": [1, 31]},
+ "exports": ["a4v_meter", "a4v_owner"],
+ "collections": {"a4v_engines": {"entry": 4, "max": 31}, "a4v_pickers": 4},
+ "subscribe": [
+  {"event": "std_voice_start", "fn": "a4v_start", "order": 40},
+  {"event": "std_voice_end", "fn": "a4v_end", "order": 40},
+  {"event": "ev_voice_params", "fn": "a4v_params", "order": 80},
+  {"event": "ev_noise_fade", "fn": "a4v_fade", "order": 80},
+  {"event": "ev_noise_mix", "fn": "a4v_mix", "order": 80}
+ ]
+}

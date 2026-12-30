@@ -1,0 +1,26 @@
+{
+ "id": "a4-voices-check",
+ "version": "0.1",
+ "title": "A4 voices check",
+ "category": "Examples",
+ "license": "GPL-2.0-or-later",
+ "description": "A test for a4-voices on the Analog Four MKII: a sine at OSC1's pitch in place of the noise (NOISE page, S&H 32 to 95) and a report-only engine that logs what the voice plays (S&H 96 and up). It checks a4-voices as it runs and shows its counts on the screen's last line. Not for making music with.",
+ "device": "analog-four-mk2",
+ "os": "1.56",
+ "requires": ["core", "a4-voices"],
+ "resources": {"core": "0.8"},
+ "sources": ["check.c"],
+ "pool_ids": {"a4v_engine_ids": 2},
+ "exports": ["voices_check"],
+ "subscribe": [
+  {"event": "std_voice_start", "fn": "vc_start", "order": 60},
+  {"event": "std_voice_end", "fn": "vc_end", "order": 60},
+  {"event": "ev_noise_mix", "fn": "vc_before", "order": 79},
+  {"event": "ev_noise_mix", "fn": "vc_after", "order": 90},
+  {"event": "ev_draw", "fn": "vc_draw", "order": 90}
+ ],
+ "contribute": [
+  {"to": "a4v_engines", "order": 50, "data": "0000000000000000", "relocs": [[0, "abs32", "sym:tone_engine", 0], [4, "abs32", "sym:report_engine", 0]]},
+  {"to": "a4v_pickers", "order": 50, "data": "00000000", "relocs": [[0, "abs32", "sym:vc_pick", 0]]}
+ ]
+}

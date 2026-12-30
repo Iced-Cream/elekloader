@@ -74,6 +74,7 @@ python -m elekloader.patch --stock <stock.syx> --mod <core.elemod> --mod <mod.el
 | `mods/machines-dn1/` | the Digitone mk1's machines (core-dn1 5.2): voices in place of FM; `sdk_alpha.c` adapts SDK machines and their pages behind SYN2 (docs/ADAPTING.md, "Machines on the Digitone") |
 | `mods/machines-dn2/` | the Digitone II's machines (core-dn2 0.2): SHARC synths and filters in FUNC+SYN, SDK machines (`sdk_alpha.c`), and the DSP dispatcher calling their kernels (`dispatch.s`; docs/MACHINES-DN2.md) |
 | `mods/smpl-machines/`, `mods/smpl-knob-c/` | the Rytm's SMPL machines and their shared knob C (core-ar2 0.15; `analog-rytm-mk2/smpl.h`) |
+| `mods/voices-a4mk2/` | a4-voices, the A4's digital voices (core-a4mk2 0.8): engines and pickers other mods add, at the noise's place in a voice (`analog-four-mk2/voices.h`, docs/ADAPTING.md, "Digital voices") |
 | `mods/sendbus-ar2/`, `mods/voices-ar2/`, `mods/amp-ar2/` | Modwerk's Rytm base's send bus, digital voices and amp record on core-ar2 (docs/ADAPTING.md, "Modwerk's Rytm names") |
 | `mods/sdk-alpha/` | the SDK machines' part every companion shares (`machine.c`: the index, value mapping, `.present` and its caches, the voices, the glyph blit, the mono machines' live keys), built by machine-pages (1.54), machines-dn1 and machines-dn2 with their own `dev.h` and `sdk_alpha.c` |
 | `mods/digiswarm-dn1/` | DigiSwarm, a whole Digitone mod on core-dn1 3.2's exclusive audio: an effects engine for the inputs: grains, micro-loops and a looper (docs/ADAPTING.md, "Exclusive audio") |

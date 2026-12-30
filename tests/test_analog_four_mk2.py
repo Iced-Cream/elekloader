@@ -549,6 +549,40 @@ def test_core_a4mk2_usb_in_gain():
         subprocess.run(args, check=True, capture_output=True, cwd=ROOT)
 
 
+def test_a4_voices():
+    """a4-voices and its check link with core: two ids from the pool, both engines and the picker in the
+    tables, the handlers on core's events in their order; and voices.c's stock addresses are the ones the
+    image uses."""
+    import shutil
+    import subprocess
+    import tempfile
+    _r, _s, img = stock()
+    assert hashlib.sha256(at(img, 0x400fa294, 6)).hexdigest() == 'b27daa13504f7a245752de562ff2c5dd7d7bf914061e6d95e0823266f5f2cfce'    # the amp levels
+    assert hashlib.sha256(at(img, 0x40104fa6, 6)).hexdigest() == '62e498dd22d24a633bd5849ceb6b3c69cb37a029a5c0d43e325b7ac7a2b74140'    # the block count
+    assert hashlib.sha256(at(img, 0x40102358, 6)).hexdigest() == '4f18c17e374ae10f854976ea0017753973cde7e61a0db78f174ccb55f34b9c21'    # the requests
+    cross = os.environ.get('ELEKLOADER_CROSS', DEV.toolchain['prefix'])
+    if not shutil.which(cross + 'gcc'):
+        raise Skip('no %sgcc' % cross)
+    with tempfile.TemporaryDirectory() as work:
+        args = [sys.executable, '-m', 'elekloader.patch', '--stock', SYX, '--out', os.path.join(work, 't.syx'),
+                '--version', '0001', '--lockfile', os.path.join(work, 'lock.json')]
+        for m in ('mods/core-a4mk2', 'mods/voices-a4mk2', 'examples/voices-check-a4mk2'):
+            out = os.path.join(work, os.path.basename(m))
+            subprocess.run([sys.executable, '-m', 'elekloader.sdk.build', os.path.join(ROOT, *m.split('/')),
+                            '--stock', SYX, '--out', out], check=True, capture_output=True, cwd=ROOT)
+            args += ['--mod', [os.path.join(out, f) for f in os.listdir(out) if f.endswith('.elemod')][0]]
+        subprocess.run(args, check=True, capture_output=True, cwd=ROOT)
+        with open(os.path.join(work, 't.syx.map.json')) as fh:
+            m = json.load(fh)
+        with open(os.path.join(work, 'lock.json')) as fh:
+            ids = [x['id'] for x in json.load(fh)['pool_ids'] if x['pool'] == 'a4v_engine_ids']
+    sym = m.get('symbols', m)
+    assert len(set(ids)) == 2 and all(1 <= i <= 31 for i in ids), ids
+    for table, n in (('a4v_engines', 2), ('a4v_pickers', 1), ('ev_noise_mix', 3), ('ev_noise_fade', 1),
+                     ('ev_voice_params', 1), ('std_voice_start', 2), ('std_voice_end', 2)):
+        assert int(sym[table + '_n'], 16) == n, (table, sym[table + '_n'])
+
+
 if __name__ == '__main__':
     import traceback
     ok = skipped = failed = 0
