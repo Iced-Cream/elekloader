@@ -5,7 +5,7 @@
  * js/test/drivestore-a4-vectors.json). Pure: memory only through dl_alloc and dl_free, no files.
  *
  * The Analog Four MKII numbers lock codes per track kind (core-a4mk2's lock.c; store.py, "Lock
- * codes per track kind"): 0x70..0x7f for the synth tracks (sound fields), the FX track (kit
+ * codes per track kind"): 0x65..0x7f for the synth tracks (sound fields), the FX track (kit
  * fields) and the CV track (kit fields declared "track": "cv"), each kind its own range; /mods/.store
  * is format 2, with a kind on each code. Its LFOs take "mod" fields: the link refuses "lfo", and
  * the core keeps no core_lfo_dsts, so the LFO destination fields below are never placed.
@@ -20,7 +20,7 @@
                                           * and the cold scopes (core-a4mk2 0.15): */
 #define DS_CPROJECT 13                   /* cproject and cglobal here, 14 and 15 in .store and the layout ID */
 #define DS_CGLOBAL 14                    /* (store.py SCOPE_NUM; 13 is SC_TABLE) */
-#define DS_FIRST_CODE 0x70               /* the Analog Four MKII's lock codes, 0x70..0x7f a kind */
+#define DS_FIRST_CODE 0x65               /* the Analog Four MKII's lock codes, 0x65..0x7f a kind (core-a4mk2 0.19) */
 #define DS_LAST_CODE 0x7f
 #define DS_KINDS 3                       /* synth, FX, CV (format 2's kinds 1..3) */
 #define DS_FORMAT 2                      /* /mods/.store with codes per kind */

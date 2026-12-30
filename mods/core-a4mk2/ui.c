@@ -263,10 +263,8 @@ static void mode_poll(void)
  * Both run in the UI task or the MIDI task, so a set is queued and its
  * handlers run at the next tick in the UI task. */
 typedef int32_t (*pset_t)(void *set, int32_t id, int32_t value, int32_t track, int32_t rec, int32_t notify);
-#define PSET_SYNTH ((pset_t)0x400a0046u)
 #define PSET_FX ((pset_t)0x400a0308u)
 #define PSET_CV ((pset_t)0x400a05c2u)
-#define PSET2_SYNTH ((pset_t)0x400a0cecu)
 #define PSET2_FX ((pset_t)0x400a0e1eu)
 #define PSET2_CV ((pset_t)0x400a0f08u)
 
@@ -293,9 +291,19 @@ static void set_queue(unsigned track, int32_t id, int32_t value)
     irq_restore(sr);
 }
 
+/* (0.18) the synth set's go through faces.c: the range is the face's of the
+ * sound the set edits, and a core_param_guards entry may refuse the set, which
+ * then stores, records and sends nothing and tells no ev_param_set handler */
+int core_guarded(void *set, int32_t id, int32_t *stored);
+uint32_t core_face_pset(void *set, int32_t id, int32_t value, int32_t track, int32_t rec, int32_t notify);
+uint32_t core_face_pset2(void *set, int32_t id, int32_t value, int32_t track, int32_t rec);
+
 int32_t core_pset_synth(void *set, int32_t id, int32_t value, int32_t track, int32_t rec, int32_t notify)
 {
-    int32_t r = PSET_SYNTH(set, id, value, track, rec, notify);
+    int32_t r;
+    if (core_guarded(set, id, &r))
+        return r;
+    r = (int32_t)core_face_pset(set, id, value, track, rec, notify);
     set_queue((unsigned)track, id, r);
     return r;
 }
@@ -326,7 +334,10 @@ static int32_t pair_id(int32_t id)
 
 int32_t core_pset2_synth(void *set, int32_t id, int32_t value, int32_t track, int32_t rec)
 {
-    int32_t r = PSET2_SYNTH(set, id, value, track, rec, 0);
+    int32_t r;
+    if (core_guarded(set, id, &r))
+        return r;
+    r = (int32_t)core_face_pset2(set, id, value, track, rec);
     set_queue((unsigned)track, pair_id(id), value);
     return r;
 }

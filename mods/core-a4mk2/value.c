@@ -52,9 +52,8 @@
 
 #include <stdint.h>
 
-#define FIRST_CODE 0x70
-#define LAST_CODE 0x7f
-#define CODES 16
+#include "codes.h"
+
 #define KINDS 3
 #define VOICES 6
 #define SMOOTH_OFF 0x200                      /* in core_lock_codes: the field jumps */

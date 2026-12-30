@@ -216,10 +216,11 @@ linker gives flashed mods theirs (docs/ADAPTING.md, "Knob ids by count
 relocations load from the +Drive unchanged. The flashed ids are below
 0x4000; the +Drive's are 0x4000..0x7fff on both devices (the profile's
 `drive_knobs`), so a reflash never moves them. The rules below are the
-device profile's `param_ids`, which each loader's dl.h has as constants:
-the A4's are given here, the Rytm's are the core's 469..554, own ids from
-555 (0x22b), and four tables (`core_params`, and `core_param_locks`,
-`core_knob_looks` and `core_knob_flags`, whose entries take own ids only).
+device profile's `param_ids` (in dl.h): the A4's, over
+`core_params`, `core_knob_looks` (own ids only) and, from 0.16,
+`core_knob_faces`; the Rytm's: the core's 469..554, own from
+555 (0x22b), and `core_params` with three tables of own ids only
+(`core_param_locks`, `core_knob_looks`, `core_knob_flags`).
 
 - **The flashed ids.** The descriptor names the ids each flashed module's
   entries in those tables take, its run included, as
@@ -417,7 +418,7 @@ destination field too and so a little more RAM.
   highest code; kept while the field keeps its place, kept for a parked
   field, and the one freed longest ago is given out once the codes above
   the build's are gone. A code the build has taken since is given up. On
-  the Analog Four MKII all of this is per track kind (0x70..0x7f each): a
+  the Analog Four MKII all of this is per track kind (0x65..0x7f each): a
   sound field's code is the synth tracks', a kit field's the FX track's, or
   the CV track's with `"track": "cv"`; a code freed in one kind is given out
   again only in that kind, and a field whose kind changes takes a new code.

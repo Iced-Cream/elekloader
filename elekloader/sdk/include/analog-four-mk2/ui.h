@@ -231,6 +231,20 @@ struct core_toggle {
 typedef void (*ev_sound_setup_fn)(void *menu);
 void core_sound_setup_toggle(void *menu, const struct core_toggle *t);
 
+/* (core-a4mk2 0.18) a value row in SOUND SETUP, from the same handlers: its
+ * name, and at the right the text t->text(t) answers (0: none; short, as
+ * stock's OFF). The encoder calls t->step(t, steps), steps signed, and YES
+ * t->yes(t) (0: nothing); core redraws the menu after either. The machine
+ * choice of a mod that swaps a track's voice is one. Keep t, its name and
+ * the texts in static storage. */
+struct core_value_row {
+    const char *name;
+    const char *(*text)(const struct core_value_row *t);
+    void (*step)(const struct core_value_row *t, int32_t steps);
+    void (*yes)(const struct core_value_row *t);
+};
+void core_sound_setup_value(void *menu, const struct core_value_row *t);
+
 /* ---- Audio events (native, not std1, core-a4mk2 0.9), in the audio interrupt,
  * every block of 32 samples. Handlers follow the C ABI, must be short, and
  * leave the EMAC unit (accumulators, MACSR, MASK) as they found it.

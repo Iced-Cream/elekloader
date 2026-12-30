@@ -303,7 +303,8 @@ A4M = {'dist': T.mod('dist', T.f('dist_dig', 'sound', 1, lock=True), T.f('dist_c
                     T.f('pv_x', 'kit', 8, lock=True, inline=False, offset=64))}
 KA4 = ('perf', 'step')                                     # core-a4mk2 0.14 exports core_perf_moved, core_step_moved
 A4_FLASHED = [(SYN, 0x70), (SYN | 1, 0x71), (FXT, 0x70), (CVT | 2, 0x70 | store.CV_FLAG)]
-A4_SYN_FULL = [(SYN | i, c) for i, c in enumerate(range(0x70, 0x7f))]         # 15 synth codes: one left
+A4_SYN_FULL = [(SYN | i, c) for i, c in enumerate(range(0x65, 0x7f))]         # 26 synth codes: one left
+A4_SYN_112 = [(SYN | i, c) for i, c in enumerate(range(0x70, 0x7f))]          # 112..126: 127, then 111 down
 
 A4_RUNS = [
     ('a4 fresh, nothing', [(a4(), ['place', []])]),
@@ -320,6 +321,8 @@ A4_RUNS = [
     ('a4 codes run out', [(a4(codes=A4_SYN_FULL), ['place', ['syn2']]), (a4(codes=A4_SYN_FULL), ['place', ['syn1']]),
                           (a4(codes=A4_SYN_FULL), ['fit', ['syn1', 'syn2', 'kfx']]),
                           (a4(codes=A4_SYN_FULL), ['place', ['syn1', 'kfx']])]),
+    ('a4 codes below 112', [(a4(codes=A4_SYN_112), ['place', ['syn2']]), (a4(codes=A4_SYN_112), ['place', ['syn1', 'syn2']]),
+                            (a4(codes=A4_SYN_112), ['fit', ['syn1', 'syn2', 'kfx']]), (a4(), ['place', ['syn1', 'syn2']])]),
     ('a4 park, forget, return', [(a4(), ['place', ['dist', 'kcv']]), (a4(), ['place', ['kcv']]),
                                  (a4(), ['forget', 'dist']), (a4(), ['place', ['kcv', 'dist']])]),
     ('a4 ccs', [(a4(ccs=[(0, 101)]), ['place', ['wave', 'kfx', 'kcv']]),

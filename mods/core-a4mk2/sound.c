@@ -22,6 +22,8 @@
 #define ICON_SET ((void *)0x4186fa58u)
 #define ICON_FOR ((uintptr_t (*)(void *, int32_t, int32_t))0x4005b380)
 #define DRAW_ICON ((void (*)(void *, uintptr_t, int32_t, int32_t, int32_t))0x4005aed4)
+#define TEXT_DRAW ((void (*)(void *, const void *, int, int, int, int, const char *, const char *, ...))0x4005ad40)
+#define ROW_FONT ((const void *)0x4020774cu)    /* the value rows' font */
 #define MENU_ADD_VT 8                   /* the menu's vtable: add a row */
 #define VIEW_INVALIDATE ((void (*)(void *))0x40061a58)
 #define MENU_VIEW 0x38                  /* SoundSetupMenuView's View */
@@ -81,14 +83,15 @@ static void toggle_draw(const struct core_toggle *const *f, int32_t unused, void
     DRAW_ICON(a3, ICON_FOR(ICON_SET, on ? 1 : 0, 0), a4 + 11, a5, 0);
 }
 
-void core_sound_setup_toggle(void *menu, const struct core_toggle *t)
+/* t's first word is the row's name (core_setting_label) */
+static void row_add(void *menu, const void *t, const void *yes, const void *draw, const void *adjust)
 {
     struct fn l = {{t, 0}, FN_MGR, (const void *)core_setting_label};
-    struct fn c = {{t, 0}, FN_MGR, (const void *)toggle_yes};
-    struct fn d = {{t, 0}, FN_MGR, (const void *)toggle_draw};
-    struct fn h = {{t, 0}, FN_MGR, (const void *)toggle_adjust};
+    struct fn c = {{t, 0}, FN_MGR, yes};
+    struct fn d = {{t, 0}, FN_MGR, draw};
+    struct fn h = {{t, 0}, FN_MGR, adjust};
     void *it;
-    if (!menu || !t || !t->name)
+    if (!menu || !t || !*(const char *const *)t)
         return;
     it = (void *)OP_NEW(0x54);
     if (!it)
@@ -96,4 +99,44 @@ void core_sound_setup_toggle(void *menu, const struct core_toggle *t)
     ITEM_CTOR(it, &l, &c, &d, &h, -1, 8);
     setup_menu = menu;
     (*(void (**)(void *, void *))(*(uint8_t **)menu + MENU_ADD_VT))(menu, it);
+}
+
+void core_sound_setup_toggle(void *menu, const struct core_toggle *t)
+{
+    row_add(menu, t, (const void *)toggle_yes, (const void *)toggle_draw, (const void *)toggle_adjust);
+}
+
+/* ---- a value row (0.18), as stock's rows that draw a text (0x400e557a:
+ * centred 19 columns on, 2 rows down) ---- */
+
+static void value_yes(const struct core_value_row *const *f)
+{
+    const struct core_value_row *t = *f;
+    if (t->yes) {
+        t->yes(t);
+        setup_redraw();
+    }
+}
+
+static void value_adjust(const struct core_value_row *const *f, int32_t unused, int32_t step)
+{
+    const struct core_value_row *t = *f;
+    (void)unused;
+    if (step && t->step) {
+        t->step(t, step);
+        setup_redraw();
+    }
+}
+
+static void value_draw(const struct core_value_row *const *f, int32_t unused, void *a3, int32_t a4, int32_t a5)
+{
+    const char *s = (*f)->text ? (*f)->text(*f) : 0;
+    (void)unused;
+    if (s)
+        TEXT_DRAW(a3, ROW_FONT, a4 + 19, a5 + 2, 2, 0, 0, "%s", s);
+}
+
+void core_sound_setup_value(void *menu, const struct core_value_row *t)
+{
+    row_add(menu, t, (const void *)value_yes, (const void *)value_draw, (const void *)value_adjust);
 }

@@ -171,4 +171,74 @@ struct core_knob_look {
 /* the stock UI record of id (0..0x126; record 0 for any other id), to copy */
 const void *core_knob_stock_ui(int32_t id);
 
+/* core-a4mk2 0.18: stock knob faces (core-ar2 0.15's). A mod whose own voice
+ * takes over stock parameters (machines on the OSC pages, say) keeps the
+ * records, so the sound's words, its p-locks, slides, LFOs, MIDI and storage
+ * stay stock's, and changes how the knob shows for the sound that runs it.
+ * An entry in core_knob_faces answers for stock ids (1..0x126) or a mod's own
+ * (0x200 up):
+ *
+ *     {"to": "core_knob_faces", "order": 50, "data": "00000000",
+ *      "relocs": [[0, "abs32", "sym:my_faces", 0]]}
+ *
+ *     static const struct core_knob_face *my_face(int32_t id, void *sound);
+ *     const struct core_knob_faces my_faces = {42, 49, my_face};
+ *
+ * face(id, sound) is asked whenever stock reads the knob's label or name, its
+ * UI record or its range. sound is the live sound item (core_handle_fields'
+ * kind) being shown or set: the edited set's, which can be another track's
+ * (a CC on its channel, a knob turned with a track key held), else
+ * the current track's. Unlike the Rytm's it is 0 only for an FX or CV
+ * parameter, or when no synth sound is at hand: answer 0 then. It answers a
+ * face, or 0 for stock's; the first entry to answer wins.
+ *
+ * label and name replace the record's (0: the record's); look, when not 0,
+ * is the stock id whose UI record draws the knob, and ui, when not 0, an
+ * 84-byte UI record of the mod's own (core_knob_looks' rules); min < max
+ * replace the range and the default (8.8), which stock's setters clamp to: a
+ * turn, a lock, CC and NRPN, RANDOMIZE, a page's paste and its undo, a
+ * page's clear (the default). The graphic spans them as core_knob_looks' do.
+ * A record without the fine flag keeps whole steps. The value's text stays
+ * core_params' (a core_params entry may answer stock ids). Called often, in
+ * the UI and MIDI tasks: answer from RAM.
+ *
+ * Not limited: a value already in the sound when its face changes, a lock
+ * already in the pattern, a sound pasted or loaded whole (its machine comes
+ * with it, in the mod's sound field) and what modulation adds. A mod reads
+ * its words with a clamp of its own.
+ *
+ * The destination texts (the Dest knobs' value and lists, MODULATION SETUP)
+ * show a faced stock id under its face's label and name, for the track they
+ * target, asked with core_face_dst set to 1 for the call: a face that only
+ * shows a state on the page (a mode's label, say) answers 0 then. A face
+ * whose label is the record's own keeps stock's names there. The flag is one
+ * for all tasks, so a CC can ask while a list is drawn: a face with a range
+ * answers whatever the flag says. */
+struct core_knob_face {
+    const char *label;      /* up to 4 characters; 0: the record's */
+    const char *name;       /* up to 32; 0: the record's */
+    int32_t look;           /* a stock id (1..0x126) whose knob it looks like; 0: its own */
+    const void *ui;         /* an 84-byte UI record of the mod's own; 0: look's */
+    int32_t min, max, def;  /* min < max: the range and default (8.8); else the record's */
+};
+
+extern int32_t core_face_dst;   /* 1 while a destination text asks */
+
+struct core_knob_faces {
+    int32_t first, last;    /* the ids this entry answers for */
+    const struct core_knob_face *(*face)(int32_t id, void *sound);
+};
+
+/* ---- core_param_guards (core-a4mk2 0.18, core-ar2 0.34's) -------------
+ * An entry may refuse a set of a parameter of synth track 0..3's sound in
+ * the current kit through stock's setters: a knob's turn, CC and NRPN,
+ * RANDOMIZE, a page's paste, clear and undo. It answers 1 with *stored the
+ * value the parameter holds (8.8), and stock stores, records and sends
+ * nothing; 0 lets the set through. A lock made with a trig held and a whole
+ * sound's paste or load don't go through the setters. Called in the UI and
+ * MIDI tasks: answer from RAM.
+ *     "contribute": [{"to": "core_param_guards", "order": 50, "data": "00000000",
+ *                     "relocs": [[0, "abs32", "sym:my_guard", 0]]}] */
+typedef int (*core_param_guard_t)(int32_t track, int32_t id, int32_t *stored);
+
 #endif

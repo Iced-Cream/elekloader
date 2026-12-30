@@ -2507,11 +2507,12 @@ static int run_long(const char **k, const char *parts_p, const u8 *buf, u32 len,
 }
 
 /* Pass 1's part for knob ids, on a build with F_KNOBS: the references to __knobs, then the ids the
- * mod's entries name in its own bytes (link.Mod2.id_ranges: core_params' and core_knob_looks'
- * entries point at a pair of longs, the first and last id). -> 0, or a refusal code. */
+ * mod's entries name in its own bytes (link.Mod2.id_ranges: core_params', core_knob_looks'
+ * and core_knob_faces' entries point at a pair of longs, the first and last id). -> 0, or a refusal code. */
 static int knob_scan(struct dmod *m, const char **k, const u8 *buf, u32 len)
 {
-    static const char *const tabs[2] = {"core_params", "core_knob_looks"};
+    static const struct { const char *name; u8 own_only; } tabs[] = {
+        {"core_params", 0}, {"core_knob_looks", 1}, {"core_knob_faces", 0}};
     const char *parts_p = member(member(k[K_SECTIONS], buf, len, ".run"), buf, len, "parts");
     u32 t;
     if (!knob_refs_ok(k[K_RELOCS], buf, len, m->knobs) || !knob_list_ok(k[K_SITES], buf, len, m->knobs)
@@ -2521,7 +2522,7 @@ static int knob_scan(struct dmod *m, const char **k, const u8 *buf, u32 len)
     m->kfix_n = 0;
     if (!k[K_CONTRIBUTE])
         return 0;
-    for (t = 0; t < 2; t++) {
+    for (t = 0; t < sizeof tabs / sizeof tabs[0]; t++) {
         js_t j;
         const char *s;
         u32 n;
@@ -2539,7 +2540,7 @@ static int knob_scan(struct dmod *m, const char **k, const u8 *buf, u32 len)
             if (!to)
                 continue;
             at(&q, to, buf, len);
-            if (!js_str(&q, &s, &n) || !js_eq(s, n, tabs[t]) || !(rel = member(obj, buf, len, "relocs")))
+            if (!js_str(&q, &s, &n) || !js_eq(s, n, tabs[t].name) || !(rel = member(obj, buf, len, "relocs")))
                 continue;
             at(&q, rel, buf, len);
             js_open(&q, '[');
@@ -2581,7 +2582,7 @@ static int knob_scan(struct dmod *m, const char **k, const u8 *buf, u32 len)
                 L.kfix[L.nkfix].a = (s32)a;
                 L.kfix[L.nkfix].b = (s32)b;
                 L.kfix[L.nkfix].who = (u16)(m - L.mods);
-                L.kfix[L.nkfix].own_only = (u8)t;
+                L.kfix[L.nkfix].own_only = tabs[t].own_only;
                 L.nkfix++;
                 m->kfix_n++;
             }

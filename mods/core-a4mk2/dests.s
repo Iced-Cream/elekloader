@@ -42,11 +42,11 @@ core_id_index:
 2:      rts
 
 | 0x400077d2, (record kind, engine index) to id: `move.l %d2,-(%sp); moveq
-| #111,%d2; move.l 8(%sp),%d0`. An index above 0x6f, which stock answers 0,
-| is a code: its pseudo id.
+| #111,%d2; move.l 8(%sp),%d0`. An index from FIRST_CODE (codes.h) up, which
+| stock answers 0, is a code: its pseudo id.
 core_index_id:
         move.l  8(%sp),%d1
-        moveq   #0x70,%d0
+        moveq   #0x65,%d0                 | FIRST_CODE
         cmp.l   %d0,%d1
         bcs.s   1f
         move.l  %d1,-(%sp)
@@ -144,21 +144,19 @@ core_push_knob_end:
 
 | 0x400f3630, 0x400f368e, 0x400f36ec, the synth, FX and CV Dest knob's value
 | text (the target's id in %d0): `lea 0x40186af4,%a0`, then the record's
-| short name pushed for "%s". A "mod" pseudo id pushes its short name.
+| short name pushed for "%s". A "mod" pseudo id pushes its short name, a
+| stock id its face's label (0.18, faces.c); stock takes the id otherwise.
         .globl  core_dst_text_synth, core_dst_text_fx, core_dst_text_cv
         .globl  core_dst_list_label, core_dst_setup_label
         .macro  dst_text back, push
-        cmp.l   #PSEUDO,%d0
-        bcs.s   1f
         move.l  %d0,-(%sp)
         jsr     core_pseudo_short
-        addq.l  #4,%sp
         tst.l   %d0
-        beq.s   2f
-        move.l  %d0,-(%sp)
+        beq.s   1f
+        move.l  %d0,(%sp)
         jmp     \push
-2:      moveq   #0,%d0
-1:      lea     0x40186af4,%a0
+1:      move.l  (%sp)+,%d0
+        lea     0x40186af4,%a0
         jmp     \back
         .endm
 core_dst_text_synth:
@@ -171,10 +169,11 @@ core_dst_text_cv:
 | 0x40035a84, a destination list's item label (the id in %d0; %d1 and %d3 on
 | the way to id x 0x38 for its category): `lea 0x40186af4,%a0`, then
 | "%.16s:%.32s" with the record's category and long name. A "mod" pseudo id
-| gives its category (MOD when it has none) and name.
+| gives its category (MOD when it has none) and name, a stock id its face's
+| name (0.18). %d3 is the C calls' to keep.
 core_dst_list_label:
-        cmp.l   #PSEUDO,%d0
-        bcs.s   1f
+        move.l  %d1,-(%sp)
+        move.l  %d0,-(%sp)
         subq.l  #8,%sp
         pea     4(%sp)
         pea     4(%sp)
@@ -183,34 +182,32 @@ core_dst_list_label:
         lea     12(%sp),%sp
         tst.l   %d0
         beq.s   2f
-        move.l  (%sp),%d1                     | name, category -> category, name
-        move.l  4(%sp),(%sp)
-        move.l  %d1,4(%sp)
+        move.l  (%sp),12(%sp)                 | the name, then the category
+        move.l  4(%sp),8(%sp)
+        addq.l  #8,%sp
         jmp     0x40035aa8
 2:      addq.l  #8,%sp
-        moveq   #0,%d0
-        moveq   #0,%d1
-        moveq   #0,%d3
-1:      lea     0x40186af4,%a0
+        move.l  (%sp)+,%d0
+        move.l  (%sp)+,%d1
+        lea     0x40186af4,%a0
         jmp     0x40035a8a
 
 | 0x40036a0a, a route's, macro's or CONTROL IN's target on its setup screen
 | (the id in %d6): `cmpi.l #0x126,%d6`, then the record's short name into
 | 44(%sp) and its category into %d6 from 0x34(%a0, id x 0x38). A "mod"
-| pseudo id gives its short name and category.
+| pseudo id gives its short name and category, a stock id its face's label on
+| the target's track (0.18), which stock has in %d5.
 core_dst_setup_label:
-        cmp.l   #PSEUDO,%d6
-        bcs.s   1f
+        move.l  %d5,-(%sp)
         move.l  %d6,-(%sp)
         jsr     core_pseudo_setup
-        addq.l  #4,%sp
+        addq.l  #8,%sp
         tst.l   %d0
         beq.s   2f
         move.l  %d0,44(%sp)
         lea     core_dst_category-0x34,%a0
         moveq   #0,%d6
         jmp     0x40036a42
-2:      moveq   #0,%d6
-1:      cmp.l   #0x126,%d6
+2:      cmp.l   #0x126,%d6
         jmp     0x40036a10
 

@@ -1161,7 +1161,8 @@ def _(B):
 
 def a4knobs(B):
     c = B.core()
-    c['collections'].update({'core_params': {'entry': 4}, 'core_knob_looks': {'entry': 4}})
+    c['collections'].update({'core_params': {'entry': 4}, 'core_knob_looks': {'entry': 4},
+                             'core_knob_faces': {'entry': 4}})
     return c
 
 
@@ -1170,7 +1171,7 @@ def a4knobs(B):
 def _(B):
     return [("m 1: its core_params entry takes ids 16380..16390, and 16384..32767 are the +Drive mods' "
              "knob ids", [a4knobs(B), answering(B, 0x3ffc, 0x4006)])], \
-        [a4knobs(B), answering(B, 0x3ffc, 0x3fff)]
+        [a4knobs(B), answering(B, 0x3ffc, 0x3fff), answering(B, 42, 49, 'core_knob_faces', 'n')]
 
 
 # ---- the build descriptor (core_desc, elekloader/desc.py) ------------------------------------------

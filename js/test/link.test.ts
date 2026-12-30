@@ -53,6 +53,23 @@ test('a machine claims its slot (machine:<n>) on the Analog Rytm MKII', () => {
   assert.deepEqual(mod('e', 53).impliedNames(image), [])
 })
 
+test('knob faces on the Analog Four MKII take stock ids', () => {
+  const a4 = ANALOG_FOUR_MK2, r = a4.releases.find(x => x.version === '1.56')!
+  const image = new Uint8Array(r.mainLen)
+  const hex8 = (n: number) => n.toString(16).padStart(8, '0')
+  const mod = (table: string, a: number, b: number) => new Mod2({
+    elemod: 2, id: 'm', version: '1', target: targetOf(a4, r),
+    sections: { '.run': { align: 4, parts: [['hex', hex8(a) + hex8(b)]] } }, symbols: { e: ['.run', 0] },
+    contribute: [{ to: table, data: '00000000', relocs: [[0, 'abs32', 'sym:e', 0]] }],
+  }, 'm')
+  const ids = (m: Mod2) => check([m], image).filter(p => p.includes('ids'))
+  assert.deepEqual(ids(mod('core_knob_faces', 42, 49)), [])
+  assert.deepEqual(ids(mod('core_knob_faces', 49, 300)), [
+    "m 1: its core_knob_faces entry takes ids 49..300, and 295..511 are core-a4mk2's lock pseudo ids and their room; a mod's own ids start at 512"])
+  assert.deepEqual(ids(mod('core_knob_looks', 42, 49)), [
+    "m 1: its core_knob_looks entry takes ids 42..49; that table's ids start at 512"])
+})
+
 test('knob id ranges on the Analog Rytm MKII (core_params, core_param_locks)', () => {
   const ar = ANALOG_RYTM_MK2, r = ar.releases.find(x => x.version === '1.74')!
   const image = new Uint8Array(r.mainLen)

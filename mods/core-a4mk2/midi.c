@@ -10,7 +10,7 @@
  * never by the MSB; on a channel shared with PERF it is the active track's.
  * Stock's synth, FX and CV tables use MSBs 1, 2 and 3 and leave MSB 0 empty
  * (the performance set's MSB 0 LSB 0..9 is another set's), so a mod parameter
- * is NRPN MSB 0, LSB its lock code (0x70..0x7f, the number its p-lock rows
+ * is NRPN MSB 0, LSB its lock code (0x65..0x7f, the number its p-lock rows
  * and destination bytes hold), on its track's channel: the same number on
  * every track kind. Its value is the data entry MSB (0..127; the LSB is
  * ignored), or for a parameter above 127 both (0..16383), as stock sends a
@@ -37,8 +37,8 @@
  * mod NRPN or CC never reaches stock's sets, hooked or not.
  */
 
-#define FIRST_CODE 0x70
-#define LAST_CODE 0x7f
+#include "codes.h"
+
 #define TRACKS 6
 #define SOUND_VT 0x401a164cu                    /* the parameter sets: synth, FX, CV */
 #define FX_VT 0x401a16ecu
@@ -115,7 +115,7 @@ static int rec_flag(int flag)
 }
 
 /* 0x4009ff56 (midi.s): (set, nrpn, value, track, flag); 1 when it was a mod
- * parameter's (MSB 0, LSB 0x70..0x7f on a synth, FX or CV set, whether a
+ * parameter's (MSB 0, LSB 0x65..0x7f on a synth, FX or CV set, whether a
  * parameter has the code or not: no stock id has the number) */
 int core_nrpn_in(void *set_, int nrpn, int value, int track, int flag)
 {

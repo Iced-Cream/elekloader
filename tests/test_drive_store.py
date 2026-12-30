@@ -312,6 +312,29 @@ def test_a4_extension_fields_are_format_7_with_codes_per_track_kind():
     assert q.bytes[4:6] == b'\x00\x02'
 
 
+def test_a4_codes_go_on_below_112():
+    """core-a4mk2 0.19 and Drive Loader 0.17: a kind's codes from the +Drive run 127..101; a build with an older core
+    or loader ends at 112, and a .store it filled goes on at 111 on a newer one."""
+    room = {s: (64, 0, 1) for s in store.SCOPES}
+
+    def base(*versions):
+        return ds.Base('analog-four-mk2', room, FID, [0x1234], (), (), 0, {t: 64 for t in ds.TABLES}, versions=versions)
+    m = mod('many', *[f('f%02d' % i, 'kit', 1, lock=True) for i in range(28)])
+    m27, m16 = dict(m, storage=m['storage'][:27]), dict(m, storage=m['storage'][:16])
+    new = base('0.19', '0.17')
+    assert (new.first_code, new.last_code) == (101, 127) == (base(None, None).first_code, 127)
+    assert [base(*v).first_code for v in (('0.18', '0.17'), ('0.19', '0.16'), ('0.18', '0.16'))] == [112] * 3
+    p = place(new, None, m27)
+    assert [c['code'] for c in p.state['codes']] == list(range(101, 128)) and p.state['next_code']['fx'] == 100
+    assert ds.fit(new, ds.Want([m]))[0][:2] == ('many', 'codes-fx')
+    old = place(base('0.18', '0.16'), None, m16)
+    assert old.state['next_code']['fx'] == 111
+    up = place(new, old.state, m27)
+    assert {c['sym']: c['code'] for c in up.state['codes'] if c['code'] > 111} == \
+        {c['sym']: c['code'] for c in old.state['codes']}
+    assert min(c['code'] for c in up.state['codes']) == 101
+
+
 def a4base(keeps=('perf', 'step'), flashed_keys=None):
     """An A4 build with extension storage whose core keeps perf- and step-scope fields (core-a4mk2 0.14)."""
     room = {'sound': 32, 'kit': 128, 'global': 64, 'track': 16, 'pattern': 32, 'project': 18224}

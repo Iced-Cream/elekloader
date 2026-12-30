@@ -12,13 +12,17 @@
 | move.l 8(%sp),%d1` (the Rytm's loads %d0). It answers that place in %d0,
 | as the Rytm's does.
 |
+| 0x40025dea (0.18), the range(id) address that a turn with a track key held
+| (0x40025d46: the knob on all four tracks) loads for its loop: each track's
+| limits come from its own sound's face, its parameter set in %a2 there.
+|
 | 0x4009eaaa, a knob's graphic (set, id, value, ...), vtable +0x84 of the
 | parameter sets (the Rytm's +88): `lea -16(%sp),%sp; movem.l %d2-%d5,(%sp)`.
 | The value argument becomes core_knob_dial(id, value) before stock's body
 | runs.
 
         .text
-        .globl  core_uirec_hook, core_range_hook, core_graphic_hook
+        .globl  core_uirec_hook, core_range_hook, core_multi_range, core_graphic_hook
 
         .align  2
 core_uirec_hook:
@@ -38,6 +42,17 @@ core_range_hook:
         move.l  %a0,-(%sp)                | out
         jsr     core_param_range
         addq.l  #8,%sp
+        move.l  (%sp)+,%d0
+        rts
+
+        .align  2
+core_multi_range:
+        move.l  %a0,-(%sp)
+        move.l  8(%sp),-(%sp)             | id
+        move.l  %a0,-(%sp)                | out
+        move.l  %a2,-(%sp)                | the track's parameter set
+        jsr     core_face_range
+        lea     12(%sp),%sp
         move.l  (%sp)+,%d0
         rts
 

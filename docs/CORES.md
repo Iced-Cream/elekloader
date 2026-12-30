@@ -329,7 +329,9 @@ the one a mod that uses it names in `resources.core`.
   ADAPTING.md, "USB input gain (core-a4mk2 0.16, Analog Four MKII)").
   The guard's lift starting the extension, as core-ar2 0.36, and
   write-through in every scope, as core-ar2's since 0.7, so a power cycle
-  with no save keeps mods' fields (0.17).
+  with no save keeps mods' fields (0.17). Knob faces, parameter guards and
+  SOUND SETUP value rows (0.18; ADAPTING.md, "Knob faces (core-a4mk2 0.18,
+  Analog Four MKII)"). 27 lock codes a track kind, not 16 (0.19).
 - **Octatrack** ([mods/core-ot](../mods/core-ot)): a source of its own. It
   takes the mods' RAM from the sample and recorder memory, only what they
   use and at most 10 MB, and has a hook bus of the Octatrack's own: the UI,

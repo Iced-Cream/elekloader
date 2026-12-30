@@ -9,7 +9,7 @@
 
 | 0x4009ff56, a set's NRPN in (set, nrpn, value, track, flag): `lea
 | -20(%sp),%sp; movem.l %d2-%d5/%a2,(%sp)`. A mod parameter's NRPN (MSB 0,
-| LSB 0x70..0x7f) is core's; any other goes on to stock.
+| LSB 0x65..0x7f) is core's; any other goes on to stock.
 core_nrpn_site:
         move.l  20(%sp),-(%sp)
         move.l  20(%sp),-(%sp)

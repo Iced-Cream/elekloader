@@ -8,7 +8,8 @@
  * A pattern keeps its p-locks in 128 rows of 66 bytes, [column][track][64
  * step bytes] (a step byte with bit 7 set has no lock; a fine column's second
  * row has the header {0x80, 0x80}); stock's columns are 0..0x6f, a mod
- * parameter's is its lock code (0x70..0x7f, of its track's kind, lock.c).
+ * parameter's is its lock code (0x65..0x7f, of its track's kind, lock.c;
+ * stock has no parameter at 0x65..0x6f).
  * The rows are only the stored form: stock edits and plays the live lock
  * store, a 0xe4-byte step record (0x70 lock words and a count) at pattern
  * +0x1626 + track x 0x3970 + step x 0xe4 in each of the 129 unpacked
@@ -24,8 +25,9 @@
  *   - memset (0x40077fe8), bzero (0x400778e0), operator new (0x400653b8,
  *     0x400653be), the lock store's init (0x40015d10), a track's
  *     (0x40015c2e) and a step's clear (0x400a35ac): the locks there go;
- *   - the row unpack (0x40009dbc): the rows with codes 0x70..0x7f (stock
- *     skips them) become the locks of the lock store unpacked;
+ *   - the row unpack (0x40009dbc): the rows with codes 0x65..0x7f become the
+ *     locks of the lock store unpacked. Stock skips those of 0x70 and up and
+ *     takes the others as its own locks: they leave its store again;
  *   - the full packer (0x4000a02c): after stock's rows, the store's mod locks
  *     as rows, in code order then track order, each where one still fits
  *     under stock's 127 (row 127 stays free, as stock keeps it), so stock's
@@ -34,8 +36,8 @@
  *     back after, so a mod row never makes stock refuse a lock;
  *   - trig copy (0x400b8e66) lists a step's columns 0..0x6f as {value,
  *     column, fine} for a later paste: core adds the step's mod locks to the
- *     list, and the paste's lock set (0x400b51f6), given a column of 0x70 or
- *     more, sets a mod lock;
+ *     list, and the paste's lock set (0x400b51f6), given a column of
+ *     FIRST_CODE or more, sets a mod lock;
  *   - the three parameter sets' lock calls (vtable +0x48 get, +0x4c set,
  *     +0x50 clear, +0x54 turn) take a mod parameter's knob (its page id,
  *     lock.c) with a trig held, on the current track; the page's value
@@ -81,6 +83,8 @@
 
 #include <stdint.h>
 
+#include "codes.h"
+
 #define NEW ((unsigned (*)(unsigned))0x4006513c)          /* operator new's body; d0 */
 #define DELETE ((void (*)(void *))0x400653c4)
 #define APP ((unsigned (*)(void))0x401494de)
@@ -121,6 +125,7 @@
 #define LIVE_LOCKS 0x1626
 #define TRACK_LOCKS 0x3970
 #define STEP_LOCKS 0xe4
+#define STEP_COUNT 0xe0                         /* a step record's count of locks, after its words */
 #define STEPS_LOCKS (64 * STEP_LOCKS)           /* a track's step records */
 #define TRACKS 6
 #define STORE_LOCKS (TRACKS * TRACK_LOCKS)
@@ -131,9 +136,6 @@
 #define ROWS 128
 #define ROW 66
 #define MAX_USED 127
-#define FIRST_CODE 0x70
-#define LAST_CODE 0x7f
-#define CODES 16
 #define DEAD 0xff
 #define LOW0 0x80                               /* a low row's header */
 #define LOW1 0x81
@@ -149,7 +151,7 @@
 
 struct ent {
     unsigned addr;              /* the step record */
-    unsigned char code;         /* 0x70..0x7f, DEAD once gone */
+    unsigned char code;         /* 0x65..0x7f, DEAD once gone */
     unsigned char pad;
     unsigned short value;       /* 0..16383 */
 };
@@ -515,14 +517,41 @@ void core_rows_step_clear(unsigned model, int track, int step)
     core_rows_drop(steps + TRACK_LOCKS * track + STEP_LOCKS * step, STEP_LOCKS);
 }
 
+/* the rows of codes stock has a column for (0x65..0x6f), which its unpack put
+ * in the lock store as its own: out of it again, each byte as stock put it in
+ * (the word, 1 in the step's count, the column's fine flag). Whatever build
+ * wrote them, and whether or not a parameter here has the code: left there
+ * they play into the engine's unused slot and count as the step's locks. */
+static void unstock(unsigned store, const unsigned char *rows)
+{
+    const unsigned char *r;
+    unsigned track, step;
+    int i, s;
+    for (i = 0; i < ROWS; i++) {
+        r = rows + ROW * i;
+        if (!mod_row(r) || r[0] >= STOCK_COLUMNS)
+            continue;
+        track = store + TRACK_LOCKS * r[1];
+        for (s = 0; s < 64; s++)
+            if (!(r[2 + s] & 0x80)) {
+                step = track + STEP_LOCKS * s;
+                *(volatile unsigned short *)(step + 2 * r[0]) = 0xffff;
+                --*(volatile unsigned *)(step + STEP_COUNT);
+            }
+        *(volatile unsigned char *)(track + STEPS_LOCKS + r[0]) = 0;
+    }
+}
+
 /* the row unpack (0x40009dbc: lock store, rows), after stock */
 void core_rows_load(unsigned store, const unsigned char *rows)
 {
-    const unsigned char *r;
+    const unsigned char *r, *q;
+    unsigned char list[ROWS];                   /* the mod rows by track, code, place */
     struct ent *add;
-    int i, j, k, t, s, x, c;
+    int i, j, k, t, s, x, c, n = 0;
     if (!store || !rows)
         return;
+    unstock(store, rows);
     for (i = x = 0; i < ROWS; i++)
         if (mod_row(r = rows + ROW * i))
             for (s = 0; s < 64; s++)
@@ -533,23 +562,35 @@ void core_rows_load(unsigned store, const unsigned char *rows)
     }
     if (!(add = (struct ent *)NEW(sizeof(struct ent) * x)))
         return;
+    for (i = 0; i < ROWS; i++)
+        if (mod_row(r = rows + ROW * i)) {
+            for (j = n++; j > 0; j--) {
+                q = rows + ROW * list[j - 1];
+                if ((q[1] << 8 | q[0]) <= (r[1] << 8 | r[0]))
+                    break;
+                list[j] = list[j - 1];
+            }
+            list[j] = i;
+        }
     /* by address (track, step), then code */
-    for (t = x = 0; t < TRACKS; t++)
+    for (k = x = 0; k < n; k = j) {
+        t = rows[ROW * list[k] + 1];
+        for (j = k; j < n && rows[ROW * list[j] + 1] == t; j++)
+            ;                                   /* the track's: list[k..j) */
         for (s = 0; s < 64; s++)
-            for (c = FIRST_CODE; c <= LAST_CODE; c++)
-                for (i = 0; i < ROWS; i++) {
-                    r = rows + ROW * i;
-                    if (r[0] != c || r[1] != t || (r[2 + s] & 0x80))
-                        continue;
-                    add[x].addr = store + TRACK_LOCKS * t + STEP_LOCKS * s;
-                    add[x].code = c;
-                    add[x].value = r[2 + s];
-                    j = i + 1;
-                    if (j < ROWS && low_row(rows + ROW * j) && wide(core_lock_kind_of_track(t), c))
-                        add[x].value = r[2 + s] << 7 | (rows[ROW * j + 2 + s] & 127);
-                    add[x++].pad = 0;
-                    break;                      /* one lock a code, track and step */
-                }
+            for (c = 0, i = k; i < j; i++) {
+                r = rows + ROW * list[i];
+                if (r[0] == c || (r[2 + s] & 0x80))
+                    continue;                   /* one lock a code, track and step */
+                c = r[0];
+                add[x].addr = store + TRACK_LOCKS * t + STEP_LOCKS * s;
+                add[x].code = c;
+                add[x].value = r[2 + s];
+                if (list[i] + 1 < ROWS && low_row(r + ROW) && wide(core_lock_kind_of_track(t), c))
+                    add[x].value = r[2 + s] << 7 | (r[ROW + 2 + s] & 127);
+                add[x++].pad = 0;
+            }
+    }
     k = x;
     if (!replace(store, store + STORE_LOCKS, add, k))
         drop(store, store + STORE_LOCKS);
@@ -743,7 +784,7 @@ void core_rows_list(unsigned w, int step, void *list, struct listed *e)
 }
 
 /* 0x400b51f6 (rows.s), the paste's lock set (wrapper, step, column, value
- * 8.8, fine) for a column of 0x70 or more; 1 when it was set */
+ * 8.8, fine) for a column of FIRST_CODE or more; 1 when it was set */
 int core_rows_paste(unsigned w, int step, int code, int value)
 {
     const struct core_lock_param *p;

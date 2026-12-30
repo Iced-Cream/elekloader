@@ -949,9 +949,18 @@ int st_track_init(unsigned char *track, int a)
     return r;
 }
 
+/* (0.18) stock's defaults come from range(id), which would give the current
+ * track's face's: the records' own for the call (faces.c) */
+void core_range_plain_begin(void *note);
+void core_range_plain_end(void *note);
+
 int st_sound_init(unsigned char *sound)
 {
-    int r = st_sound_init_body(sound), j;
+    unsigned note[4];
+    int r, j;
+    core_range_plain_begin(note);
+    r = st_sound_init_body(sound);
+    core_range_plain_end(note);
     if (sound)
         for (j = 0; j < SOUND_BYTES; j++)
             sound[sound_at(j)] = 0;
