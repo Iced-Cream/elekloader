@@ -167,11 +167,19 @@ static int mod_code(int kind, int code)
 
 /* ---- lists, index, names, legality ---- */
 
+/* faces.c (0.18): a stock id's names under its face, 0 for stock's */
+const char *core_face_label(void *set, int32_t id, int32_t long_name);
+const char *core_face_dst_short(int32_t id, int32_t track);
+int core_face_dst_names(int32_t id, const char **name, const char **category);
+const char *core_face_dst_category(int32_t id);
+void core_face_list(void *set);
+
 /* the builder's end (dests.s): the kind's "mod" parameters after stock's */
 void core_dst_append(void *list, void *set, unsigned mask)
 {
     int kind = kind_of_rec(((const unsigned *)set)[1]), code, id;
     (void)mask;                               /* every source is a destination */
+    core_face_list(set);                      /* (0.18) whose faces name the items */
     if (kind < 0)
         return;
     for (code = FIRST_CODE; code <= LAST_CODE; code++)
@@ -245,9 +253,9 @@ static const char *mod_name(void *set, int id, int long_name)
 /* vtable +0x68: the short name (a knob's label, a Dest's value) */
 const char *core_set_short(void *set, int id)
 {
-    const char *n = mod_name(set, id, 0);
+    const char *n = core_face_label(set, id, 0);
     const struct core_lock_param *p;
-    if (n)
+    if (n || (n = mod_name(set, id, 0)) != 0)
         return n;
     p = named(set, id);
     return p && p->short_name ? p->short_name : STOCK_SHORT(set, id);
@@ -256,9 +264,9 @@ const char *core_set_short(void *set, int id)
 /* vtable +0x6c: the long name (the title with a trig held, a list's item) */
 const char *core_set_long(void *set, int id)
 {
-    const char *n = mod_name(set, id, 1);
+    const char *n = core_face_label(set, id, 1);
     const struct core_lock_param *p;
-    if (n)
+    if (n || (n = mod_name(set, id, 1)) != 0)
         return n;
     p = named(set, id);
     return p && p->name ? p->name : STOCK_LONG(set, id);
@@ -277,35 +285,51 @@ static const char *category_of(const struct core_lock_param *p)
     return p->category && p->category[0] ? p->category : "MOD";
 }
 
-/* the Dest knob's value text (dests.s): the short name, else 0 */
-const char *core_pseudo_short(int id)
+static const char *pseudo_short(int id)
 {
     const struct core_lock_param *p = pseudo_param(id);
     return p ? (p->short_name ? p->short_name : p->name ? p->name : "MOD") : 0;
 }
 
-/* a list's item (dests.s): its name and category; 0 when the id is not one */
+/* the Dest knob's value text (dests.s): the short name, else 0; (0.18) a
+ * stock id's under its face on the current track */
+const char *core_pseudo_short(int id)
+{
+    return id < PSEUDO ? core_face_dst_short(id, -1) : pseudo_short(id);
+}
+
+/* a list's item (dests.s): its name and category; 0 for stock's */
 int core_pseudo_names(int id, const char **name, const char **category)
 {
-    const struct core_lock_param *p = pseudo_param(id);
+    const struct core_lock_param *p;
+    if (id < PSEUDO)
+        return core_face_dst_names(id, name, category);
+    p = pseudo_param(id);
     if (!p)
         return 0;
-    *name = p->name ? p->name : core_pseudo_short(id);
+    *name = p->name ? p->name : pseudo_short(id);
     *category = category_of(p);
     return 1;
 }
 
 /* a setup screen's target (dests.s): its short name, its category in
- * core_dst_category; 0 when the id is not one */
+ * core_dst_category; 0 for stock's. track: the target's (0.18, a face's) */
 const char *volatile core_dst_category;
 
-const char *core_pseudo_setup(int id)
+const char *core_pseudo_setup(int id, int track)
 {
-    const struct core_lock_param *p = pseudo_param(id);
+    const struct core_lock_param *p;
+    const char *n;
+    if (id < PSEUDO) {
+        if ((n = core_face_dst_short(id, track)) != 0)
+            core_dst_category = core_face_dst_category(id);
+        return n;
+    }
+    p = pseudo_param(id);
     if (!p)
         return 0;
     core_dst_category = category_of(p);
-    return core_pseudo_short(id);
+    return pseudo_short(id);
 }
 
 /* ---- pushes ---- */

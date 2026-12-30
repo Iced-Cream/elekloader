@@ -277,7 +277,7 @@ DEVICE = Device(
     # at 0x200; flashed mods' "knobs" runs stay below 0x4000 and +Drive mods' take 0x4000..0x7fff, so a
     # reflash never moves a +Drive mod's ids (and a 16-bit list reads them alike signed or unsigned)
     param_ids=(0x200, (0x127, 0x1FF, "core-a4mk2's lock pseudo ids and their room"),
-               (('core_params', False), ('core_knob_looks', True))),
+               (('core_params', False), ('core_knob_looks', True), ('core_knob_faces', False))),
     drive_knobs=(0x4000, 0x7FFF),
     recovery=('hold FUNC while powering on for the STARTUP menu, press TRIG 4 (OS UPGRADE), '
               'then send the stock .syx over MIDI DIN (not USB)'),

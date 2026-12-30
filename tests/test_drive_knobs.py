@@ -36,13 +36,16 @@ RYTM_FIXED = (0x300, 0x306)                     # the flashed module's ids, past
 
 
 def flashed(B, knobs=True, rytm=False):
-    """The A4 loader's kind of build, keeping +Drive storage, with core_params and core_knob_looks,
+    """The A4 loader's kind of build, keeping +Drive storage, with core_params, core_knob_looks and
+    core_knob_faces,
     a flashed module whose entry takes ids 0x300..0x306, and (knobs) a loader exporting drive_knobs;
     rytm: the Rytm loader's kind (abs16 from drive-loader-ar2 0.9), with core_param_locks too, and
     core_knob_flags (core-ar2 0.17, drive-loader-ar2 0.10)."""
     mods = TD.flashed(B, store=True, stage_top=True, payload_skip=True, abs16=True, collections=True)
     core, loader = mods[0], mods[1]
     core['collections'].update({'core_params': {'entry': 4}, 'core_knob_looks': {'entry': 4}})
+    if not rytm:                        # core-a4mk2 0.18
+        core['collections']['core_knob_faces'] = {'entry': 4}
     if rytm:
         core['collections']['core_param_locks'] = {'entry': 4}
         core['collections']['core_knob_flags'] = {'entry': 4}
@@ -210,11 +213,13 @@ def main():
             km(B, 'f1', fixed=(0x150, 0x151)), km(B, 'f2', fixed=(0x302, 0x302)),
             km(B, 'f3', fixed=(0x500, 0x501)), km(B, 'f4', fixed=(0x501, 0x502)),
             km(B, 'f5', fixed=(0x10, 0x11), table='core_knob_looks'), km(B, 'f6', fixed=(0x10, 0x11)),
-            km(B, 'f7', fixed=(-2, 0x210))])
+            km(B, 'f7', fixed=(-2, 0x210)), km(B, 'f8', fixed=(0x2a, 0x31), table='core_knob_faces'),
+            km(B, 'f9', fixed=(0x31, 0x130), table='core_knob_faces')])
         check('fixed ids refused: details', why(r) == {
             'f1': ('ids', "0x150-0x151 are core's"), 'f2': ('ids', "0x302-0x302 are fixed-ae's"),
             'f3': ('ok', ''), 'f4': ('ids', "0x501-0x501 are f3's"), 'f5': ('ids', '0x10-0x11 are below 0x200'),
-            'f6': ('ok', ''), 'f7': ('ids', "-0x2-0x210 are core's")}, why(r))
+            'f6': ('ok', ''), 'f7': ('ids', "-0x2-0x210 are core's"), 'f8': ('ok', ''),
+            'f9': ('ids', "0x31-0x130 are core's")}, why(r))
 
         # the range runs out: 16 runs of 1024 fill 0x4000..0x7fff, a 17th has none
         many = [km(B, 'n%02d' % i, 1024, entry=False) for i in range(17)]

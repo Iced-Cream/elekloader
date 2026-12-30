@@ -526,14 +526,18 @@ keeps the 128 KB. The flash budget is the tighter limit for a payload.
 
 core-ar2 0.13's (`looks.c`, `looks.s`; its README, "Knob looks"): an entry
 in `core_knob_looks` (`analog-four-mk2/pages.h`) gives a mod's own knob ids
-(above 0x126) the look of a stock knob, a range of their own, or a UI
-record of the mod's own; an id without one draws as record 0, as before.
+(above 0x126) a stock knob's look, a range or a UI record of their own.
 
 | lookup | A4 1.56 | Rytm 1.74 | what differs |
 |---|---|---|---|
-| `uirec(id)` | 0x400f6232 (18 calls) | 0x400ff5c2 | 84-byte records in RAM from 0x41856c44, ids below 0x127; a 6-byte detour would end inside the id bound check, so the site is 10 bytes |
-| `range(id)` | 0x40007798 (81 calls) | 0x40006ff0 | 56-byte parameter records from 0x40186af4 (the Rytm's 52), the range at +8; the id is passed in a register |
+| `uirec(id)` | 0x400f6232 (18 calls) | 0x400ff5c2 | 84-byte records in RAM from 0x41856c44, ids below 0x127 |
+| `range(id)` | 0x40007798 (81 calls) | 0x40006ff0 | 56-byte records from 0x40186af4 (the Rytm's 52), the range at +8 |
 | a knob's graphic | 0x4009eaaa, the parameter sets' vtable +0x84 (8 vtables) | 0x400a85e8, +88 | |
+
+## Knob faces (0.18)
+
+`core_knob_faces`, `core_param_guards`: docs/ADAPTING.md, "Knob faces
+(core-a4mk2 0.18, Analog Four MKII)"; sites: `faces.c`. Not on a unit yet.
 
 ## Screen calls (0.6)
 

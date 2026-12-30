@@ -642,7 +642,7 @@ export const ANALOG_FOUR_MK2: Device = {
   driveAlign: 0x1000,                              // the +Drive mods' area: what the flashed build leaves of coreDdr's, from a 4 KB boundary
   // knob ids (decided 2026-11-16): stock 1..0x126, core-a4mk2's 0x127..0x1ff, a mod's own from 0x200; flashed runs
   // below 0x4000, +Drive runs 0x4000..0x7fff
-  paramIds: [0x200, [0x127, 0x1ff, "core-a4mk2's lock pseudo ids and their room"], [['core_params', false], ['core_knob_looks', true]]],
+  paramIds: [0x200, [0x127, 0x1ff, "core-a4mk2's lock pseudo ids and their room"], [['core_params', false], ['core_knob_looks', true], ['core_knob_faces', false]]],
   driveKnobs: [0x4000, 0x7fff],
   recovery: 'hold FUNC while powering on for the STARTUP menu, press TRIG 4 (OS UPGRADE), '
     + 'then send the stock .syx over MIDI DIN (not USB)',

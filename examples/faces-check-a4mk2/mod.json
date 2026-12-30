@@ -1,0 +1,30 @@
+{
+ "id": "faces-check",
+ "version": "0.1",
+ "title": "Faces check",
+ "category": "Examples",
+ "license": "GPL-2.0-or-later",
+ "author": "Iced-Cream",
+ "description": "A test for core-a4mk2 0.18's knob faces, parameter guards and SOUND SETUP value rows on the Analog Four MKII: a CHECK MACH row in SOUND SETUP picks OFF, ONE or TWO for the track's sound, and ONE and TWO give the OSC1 and OSC2 pages' knobs names, ranges, looks and value texts of their own, leave some empty, and (TWO) refuse every set of OSC1's PWM. The sound itself stays stock's.",
+ "device": "analog-four-mk2",
+ "os": "1.56",
+ "sources": ["faces.c"],
+ "storage": [
+  {"sym": "fc_mach", "scope": "sound", "bits": 2}
+ ],
+ "subscribe": [
+  {"event": "ev_tick", "fn": "fc_tick", "order": 60}
+ ],
+ "contribute": [
+  {"to": "ev_sound_setup", "order": 50, "data": "00000000", "relocs": [[0, "abs32", "sym:fc_setup", 0]]},
+  {"to": "core_knob_faces", "order": 50, "data": "00000000", "relocs": [[0, "abs32", "sym:fc_faces1", 0]]},
+  {"to": "core_knob_faces", "order": 50, "data": "00000000", "relocs": [[0, "abs32", "sym:fc_faces2", 0]]},
+  {"to": "core_param_guards", "order": 50, "data": "00000000", "relocs": [[0, "abs32", "sym:fc_guard", 0]]},
+  {"to": "core_params", "order": 50, "data": "00000000", "relocs": [[0, "abs32", "sym:fc_params1", 0]]},
+  {"to": "core_params", "order": 50, "data": "00000000", "relocs": [[0, "abs32", "sym:fc_params2", 0]]},
+  {"to": "core_page_fns", "order": 50, "data": "00000000", "relocs": [[0, "abs32", "sym:fc_page1", 0]]},
+  {"to": "core_page_fns", "order": 50, "data": "00000000", "relocs": [[0, "abs32", "sym:fc_page2", 0]]}
+ ],
+ "resources": {"core": "0.18"},
+ "requires": ["core"]
+}

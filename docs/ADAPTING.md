@@ -3959,6 +3959,27 @@ The Rytm's knob looks (above) with `analog-four-mk2/pages.h`: an entry in
 `core_knob_looks` covers a mod's own knob ids, which on the A4 are above
 0x126, and `look` is a stock id, 1..0x126.
 
+### Knob faces (core-a4mk2 0.18, Analog Four MKII)
+
+The Rytm's knob faces (above) with `analog-four-mk2/pages.h`, for stock ids
+1..0x126 and a mod's own. What differs:
+
+- `sound` is the sound being shown or set, which can be another track's (a CC
+  on its channel, a knob turned with a track key held). It is 0 only for an
+  FX or CV parameter, or with no synth sound at hand: answer 0 then.
+- Every stock setter clamps to the face's range: turns, p-locks, CCs and
+  NRPNs, RANDOMIZE, page paste and its undo. Page clear sets its default. A
+  value already in the sound, or a sound pasted or loaded whole, is not
+  clamped, so a mod clamps the words it reads.
+- The Dest lists and MODULATION SETUP show the face's names for the track
+  they target, asked with `core_face_dst` 1.
+
+`core_param_guards` (the same header) refuses a set of a synth track's
+parameter: `int f(int32_t track, int32_t id, int32_t *stored)` answers 1 with
+the value the parameter holds. A choice in SOUND SETUP, the machine say, is a
+`core_sound_setup_value` row (`analog-four-mk2/ui.h`) from `ev_sound_setup`.
+[faces-check](../examples/faces-check-a4mk2) uses all three.
+
 ### Knob ids by count (Analog Four MKII)
 
 The Rytm's knob ids by count (above) with `analog-four-mk2/pages.h`:
@@ -3967,7 +3988,7 @@ pseudo ids and room for more), a mod's own start at 0x200. Flashed mods'
 runs stay below 0x4000; 0x4000..0x7fff are the +Drive mods' (docs/DRIVE.md,
 "Knob ids on the +Drive"), so a reflash never moves them. A mod that picks
 its ids itself still may, from 0x200 to 0x3fff: the linker refuses a
-`core_params` or `core_knob_looks` entry in 0x127..0x1ff or in the +Drive
+`core_params`, `core_knob_looks` or `core_knob_faces` entry in 0x127..0x1ff or in the +Drive
 range, a `core_knob_looks` entry below 0x200, and two mods sharing an id.
 
 ### Screen calls (core-a4mk2 0.6, Analog Four MKII)
