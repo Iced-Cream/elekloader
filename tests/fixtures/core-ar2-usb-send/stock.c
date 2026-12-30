@@ -45,15 +45,64 @@ void stock_give(void *m)
     OWNER = 0;
 }
 
+/* the general send (0x400857ca): the sender under its mutex; SYSEX SEND's NO
+ * comes while call number stop_in is sent */
+char stop;
+int calls, stop_in, dests;
+
+void stock_general(int len, const unsigned char *p, int dest)
+{
+    if (++calls == stop_in)
+        stop = 1;
+    dests |= 1 << dest;
+    OWNER = 1;
+    stock_send(len, p);
+    OWNER = 0;
+}
+
+/* stock's own long send (0x40085a18), whose place core_sysex_long takes */
+static int stock_long(const unsigned char *p, int len, const volatile char *cancel, int dest)
+{
+    int n;
+    while (len > 0 && !*cancel) {
+        n = len > 0x90 ? 0x90 : len;
+        stock_general(n, p, dest);
+        p += n;
+        len -= n;
+    }
+    return !*cancel;
+}
+
 static void level(int n)
 {
     unsigned short sr = (unsigned short)(0x2000 | n << 8);
     __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory");
 }
 
+int core_sysex_long(const unsigned char *data, int len, const volatile char *cancel, int dest);
+int flush, cores, sent;                 /* SYSEX SEND: bytes a flush of the writer, core's routine or stock's */
+
+/* a message sent as SYSEX SEND's writer sends it, a flush at a time until one
+ * answers 0, then a mod's message from an interrupt */
+static void sysex_send(void)
+{
+    int at, n;
+    for (at = 0, sent = 1; at < reply_len && sent; at += n) {
+        n = reply_len - at > flush ? flush : reply_len - at;
+        sent = (cores ? core_sysex_long : stock_long)(reply + at, n, &stop, 2);
+    }
+    level(3);
+    answer = core_midi_try_send(msg_len, msg);
+    level(0);
+}
+
 void scene(void)
 {
     int at = 0, n;
+    if (flush) {
+        sysex_send();
+        return;
+    }
     while (at < reply_len) {
         n = reply_len - at > 0x90 ? 0x90 : reply_len - at;
         OWNER = 1;
