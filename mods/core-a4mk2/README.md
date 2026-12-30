@@ -271,8 +271,7 @@ The lock service's first part (docs/ADAPTING.md, "Lockable parameters
 and `rows.s` with the A4's pattern and track kinds. The linker writes
 `{field, code}` for each lockable field into `core_lock_codes` (CV_FLAG,
 0x800, in the code of a CV track's kit field), and mods add their entries to
-`core_lock_params`. Codes are 0x65..0x7f per kind (`codes.h`; 0x70..0x7f
-before 0.19): synth (sound fields),
+`core_lock_params`. Codes are 0x65..0x7f per kind: synth (sound fields),
 FX and CV (kit fields). A parameter's page knob is an id stock does not have
 (above 0x126; stock's records end there and read record 0 for a higher id);
 its pseudo id in stock's lists, from part 2, is 0x127 + 27 x kind + code -
@@ -289,8 +288,7 @@ its pseudo id in stock's lists, from part 2, is 0x127 + 27 x kind + code -
 
 A pattern keeps its p-locks in 128 rows of 66 bytes, `[column][track][64
 step bytes]`; stock's columns are 0..0x6f, a mod parameter's row carries
-its code. Stock has the columns 0x65..0x6f and no parameter for them on any
-kind (0.19). Stock edits and plays an unpacked lock store, a 0xe4-byte step
+its code. Stock edits and plays an unpacked lock store, a 0xe4-byte step
 record per step in each of the 129 unpacked patterns, and packs the rows
 from it, dropping columns it doesn't know. So core keeps the mod locks in a
 ledger, `{step record, code, value}`, that follows stock's moves of step
@@ -301,7 +299,7 @@ records by address, as core-ar2's does.
 | memcpy | 0x40077fa0 (`jmp`) | a copy of 0xe4 bytes or more: the copied records' locks go with them, and the overwritten ones' go |
 | memset, bzero, operator new | 0x40077fe8, 0x400778e0, 0x400653b8, 0x400653be (`jmp`) | the locks in the block go |
 | store, track and step clear | 0x40015d10, 0x40015c2e, 0x400a35ac (`jmp`) | the locks there go |
-| row unpack | 0x40009dbc (`jmp`) | the rows with codes 0x65..0x7f become the store's mod locks; those of 0x65..0x6f, which stock unpacks as its own, leave its store (the word, the step's count, the fine flag) |
+| row unpack | 0x40009dbc (`jmp`) | the rows with codes 0x65..0x7f become the store's mod locks; 0x65..0x6f leave stock's store |
 | row pack, row update | 0x4000a02c, 0x4000a1e6 (`jmp`) | after stock's rows, the mod locks as rows, in code then track order, while one fits under 127 rows; the per-column update runs with the mod rows taken out |
 | trig copy | 0x400b905a (`jmp`) | after stock lists a held step's columns for a paste, core lists its mod locks |
 | paste's lock set | 0x400b51f6 (`jmp`) | a listed column of 0x65 or more is a mod lock |
