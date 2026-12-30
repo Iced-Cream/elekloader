@@ -59,8 +59,8 @@
 
 #include <stdint.h>
 
-#define FIRST_CODE 0x70
-#define LAST_CODE 0x7f
+#include "codes.h"
+
 #define ROUTE 0x400                           /* in core_lock_codes: "mod": true */
 #define PSEUDO 0x127
 #define VOICES 6
@@ -197,7 +197,7 @@ int core_dst_code(int id)
     return code && mod_code(kind, code) ? (int)code : -1;
 }
 
-/* (record kind, index) to id (dests.s) for an index above 0x6f: a "mod"
+/* (record kind, index) to id (dests.s) for an index from FIRST_CODE: a "mod"
  * code's pseudo id, else 0 (None), as stock */
 int core_dst_id(unsigned rk, unsigned index)
 {

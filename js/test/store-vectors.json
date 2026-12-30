@@ -49971,7 +49971,7 @@
     }
    ]
   },
-  "kinds: 16 a kind, then a freed one, then refused": {
+  "kinds: 16 a kind, one out for another, then a 17th": {
    "steps": [
     [
      [
@@ -51019,7 +51019,7 @@
      "lock": {
       "elekloader_store": 1,
       "device": "analog-four-mk2",
-      "id": "0xcc5c9f4f",
+      "id": "0xaeb6879a",
       "ancestors": [
        "0x9239ddcc"
       ],
@@ -51169,7 +51169,321 @@
        {
         "mod": "m",
         "sym": "f16",
+        "code": 101,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f01",
+        "code": 113,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f02",
+        "code": 114,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f03",
+        "code": 115,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f04",
+        "code": 116,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f05",
+        "code": 117,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f06",
+        "code": 118,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f07",
+        "code": 119,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f08",
+        "code": 120,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f09",
+        "code": 121,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f10",
+        "code": 122,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f11",
+        "code": 123,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f12",
+        "code": 124,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f13",
+        "code": 125,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f14",
+        "code": 126,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f15",
+        "code": 127,
+        "kind": "fx"
+       }
+      ],
+      "freed_codes": [
+       {
+        "mod": "m",
+        "sym": "f00",
         "code": 112,
+        "kind": "fx"
+       }
+      ],
+      "next_code": {
+       "synth": 112,
+       "fx": 128,
+       "cv": 112
+      }
+     },
+     "notes": [
+      "m f00: lock code 112 (FX track) kept for it while it is out of the build",
+      "m f16: lock code 101 (FX track)",
+      "layout ID 0xaeb6879a (from 0x9239ddcc, whose projects it still reads)"
+     ],
+     "codes": [
+      "2040001000000065",
+      "2040000100000071",
+      "2040000200000072",
+      "2040000300000073",
+      "2040000400000074",
+      "2040000500000075",
+      "2040000600000076",
+      "2040000700000077",
+      "2040000800000078",
+      "2040000900000079",
+      "2040000a0000007a",
+      "2040000b0000007b",
+      "2040000c0000007c",
+      "2040000d0000007d",
+      "2040000e0000007e",
+      "2040000f0000007f"
+     ],
+     "ccs": [],
+     "route_codes": [
+      "2040001000000465",
+      "2040000100000471",
+      "2040000200000472",
+      "2040000300000473",
+      "2040000400000474",
+      "2040000500000475",
+      "2040000600000476",
+      "2040000700000477",
+      "2040000800000478",
+      "2040000900000479",
+      "2040000a0000047a",
+      "2040000b0000047b",
+      "2040000c0000047c",
+      "2040000d0000047d",
+      "2040000e0000047e",
+      "2040000f0000047f"
+     ],
+     "json": "{\n \"elekloader_store\": 1,\n \"device\": \"analog-four-mk2\",\n \"id\": \"0xaeb6879a\",\n \"ancestors\": [\n  \"0x9239ddcc\"\n ],\n \"split\": {\n  \"track\": 2,\n  \"pattern\": 4\n },\n \"generation\": {\n  \"sound\": 1,\n  \"kit\": 1,\n  \"global\": 1,\n  \"track\": 1,\n  \"pattern\": 1,\n  \"project\": 1\n },\n \"next\": {\n  \"sound\": 0,\n  \"kit\": 17,\n  \"global\": 0,\n  \"track\": 0,\n  \"pattern\": 0,\n  \"project\": 0\n },\n \"fields\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"scope\": \"kit\",\n   \"offset\": 0,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"scope\": \"kit\",\n   \"offset\": 1,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"scope\": \"kit\",\n   \"offset\": 2,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"scope\": \"kit\",\n   \"offset\": 3,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"scope\": \"kit\",\n   \"offset\": 4,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"scope\": \"kit\",\n   \"offset\": 5,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"scope\": \"kit\",\n   \"offset\": 6,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"scope\": \"kit\",\n   \"offset\": 7,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"scope\": \"kit\",\n   \"offset\": 8,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"scope\": \"kit\",\n   \"offset\": 9,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"scope\": \"kit\",\n   \"offset\": 10,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"scope\": \"kit\",\n   \"offset\": 11,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"scope\": \"kit\",\n   \"offset\": 12,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"scope\": \"kit\",\n   \"offset\": 13,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"scope\": \"kit\",\n   \"offset\": 14,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"scope\": \"kit\",\n   \"offset\": 15,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"scope\": \"kit\",\n   \"offset\": 16,\n   \"bits\": 1\n  }\n ],\n \"freed\": [],\n \"codes\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"code\": 101,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"code\": 113,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"code\": 114,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"code\": 115,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"code\": 116,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"code\": 117,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"code\": 118,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"code\": 119,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"code\": 120,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"code\": 121,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"code\": 122,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"code\": 123,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"code\": 124,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"code\": 125,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"code\": 126,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"code\": 127,\n   \"kind\": \"fx\"\n  }\n ],\n \"freed_codes\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"code\": 112,\n   \"kind\": \"fx\"\n  }\n ],\n \"next_code\": {\n  \"synth\": 112,\n  \"fx\": 128,\n  \"cv\": 112\n }\n}\n",
+     "layout_id": 2931197850
+    },
+    {
+     "lock": {
+      "elekloader_store": 1,
+      "device": "analog-four-mk2",
+      "id": "0xa8ae94ca",
+      "ancestors": [
+       "0xaeb6879a",
+       "0x9239ddcc"
+      ],
+      "split": {
+       "track": 2,
+       "pattern": 4
+      },
+      "generation": {
+       "sound": 1,
+       "kit": 1,
+       "global": 1,
+       "track": 1,
+       "pattern": 1,
+       "project": 1
+      },
+      "next": {
+       "sound": 0,
+       "kit": 17,
+       "global": 0,
+       "track": 0,
+       "pattern": 0,
+       "project": 0
+      },
+      "fields": [
+       {
+        "mod": "m",
+        "sym": "f00",
+        "scope": "kit",
+        "offset": 0,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f01",
+        "scope": "kit",
+        "offset": 1,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f02",
+        "scope": "kit",
+        "offset": 2,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f03",
+        "scope": "kit",
+        "offset": 3,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f04",
+        "scope": "kit",
+        "offset": 4,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f05",
+        "scope": "kit",
+        "offset": 5,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f06",
+        "scope": "kit",
+        "offset": 6,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f07",
+        "scope": "kit",
+        "offset": 7,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f08",
+        "scope": "kit",
+        "offset": 8,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f09",
+        "scope": "kit",
+        "offset": 9,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f10",
+        "scope": "kit",
+        "offset": 10,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f11",
+        "scope": "kit",
+        "offset": 11,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f12",
+        "scope": "kit",
+        "offset": 12,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f13",
+        "scope": "kit",
+        "offset": 13,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f14",
+        "scope": "kit",
+        "offset": 14,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f15",
+        "scope": "kit",
+        "offset": 15,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f16",
+        "scope": "kit",
+        "offset": 16,
+        "bits": 1
+       }
+      ],
+      "freed": [],
+      "codes": [
+       {
+        "mod": "m",
+        "sym": "f16",
+        "code": 101,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f00",
+        "code": 102,
         "kind": "fx"
        },
        {
@@ -51271,12 +51585,12 @@
       }
      },
      "notes": [
-      "m f00: lock code 112 (FX track) kept for it while it is out of the build",
-      "m f16: lock code 112 (FX track) (was m f00's)",
-      "layout ID 0xcc5c9f4f (from 0x9239ddcc, whose projects it still reads)"
+      "m f00: lock code 102 (FX track)",
+      "layout ID 0xa8ae94ca (from 0xaeb6879a, whose projects it still reads)"
      ],
      "codes": [
-      "2040001000000070",
+      "2040001000000065",
+      "2040000000000066",
       "2040000100000071",
       "2040000200000072",
       "2040000300000073",
@@ -51295,7 +51609,8 @@
      ],
      "ccs": [],
      "route_codes": [
-      "2040001000000470",
+      "2040001000000465",
+      "2040000000000466",
       "2040000100000471",
       "2040000200000472",
       "2040000300000473",
@@ -51312,19 +51627,17 @@
       "2040000e0000047e",
       "2040000f0000047f"
      ],
-     "json": "{\n \"elekloader_store\": 1,\n \"device\": \"analog-four-mk2\",\n \"id\": \"0xcc5c9f4f\",\n \"ancestors\": [\n  \"0x9239ddcc\"\n ],\n \"split\": {\n  \"track\": 2,\n  \"pattern\": 4\n },\n \"generation\": {\n  \"sound\": 1,\n  \"kit\": 1,\n  \"global\": 1,\n  \"track\": 1,\n  \"pattern\": 1,\n  \"project\": 1\n },\n \"next\": {\n  \"sound\": 0,\n  \"kit\": 17,\n  \"global\": 0,\n  \"track\": 0,\n  \"pattern\": 0,\n  \"project\": 0\n },\n \"fields\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"scope\": \"kit\",\n   \"offset\": 0,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"scope\": \"kit\",\n   \"offset\": 1,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"scope\": \"kit\",\n   \"offset\": 2,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"scope\": \"kit\",\n   \"offset\": 3,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"scope\": \"kit\",\n   \"offset\": 4,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"scope\": \"kit\",\n   \"offset\": 5,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"scope\": \"kit\",\n   \"offset\": 6,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"scope\": \"kit\",\n   \"offset\": 7,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"scope\": \"kit\",\n   \"offset\": 8,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"scope\": \"kit\",\n   \"offset\": 9,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"scope\": \"kit\",\n   \"offset\": 10,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"scope\": \"kit\",\n   \"offset\": 11,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"scope\": \"kit\",\n   \"offset\": 12,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"scope\": \"kit\",\n   \"offset\": 13,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"scope\": \"kit\",\n   \"offset\": 14,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"scope\": \"kit\",\n   \"offset\": 15,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"scope\": \"kit\",\n   \"offset\": 16,\n   \"bits\": 1\n  }\n ],\n \"freed\": [],\n \"codes\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"code\": 112,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"code\": 113,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"code\": 114,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"code\": 115,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"code\": 116,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"code\": 117,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"code\": 118,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"code\": 119,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"code\": 120,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"code\": 121,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"code\": 122,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"code\": 123,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"code\": 124,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"code\": 125,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"code\": 126,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"code\": 127,\n   \"kind\": \"fx\"\n  }\n ],\n \"freed_codes\": [],\n \"next_code\": {\n  \"synth\": 112,\n  \"fx\": 128,\n  \"cv\": 112\n }\n}\n",
-     "layout_id": 3428622159
-    },
-    {
-     "error": "the mods have more than 16 lockable parameters on the FX track"
+     "json": "{\n \"elekloader_store\": 1,\n \"device\": \"analog-four-mk2\",\n \"id\": \"0xa8ae94ca\",\n \"ancestors\": [\n  \"0xaeb6879a\",\n  \"0x9239ddcc\"\n ],\n \"split\": {\n  \"track\": 2,\n  \"pattern\": 4\n },\n \"generation\": {\n  \"sound\": 1,\n  \"kit\": 1,\n  \"global\": 1,\n  \"track\": 1,\n  \"pattern\": 1,\n  \"project\": 1\n },\n \"next\": {\n  \"sound\": 0,\n  \"kit\": 17,\n  \"global\": 0,\n  \"track\": 0,\n  \"pattern\": 0,\n  \"project\": 0\n },\n \"fields\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"scope\": \"kit\",\n   \"offset\": 0,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"scope\": \"kit\",\n   \"offset\": 1,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"scope\": \"kit\",\n   \"offset\": 2,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"scope\": \"kit\",\n   \"offset\": 3,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"scope\": \"kit\",\n   \"offset\": 4,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"scope\": \"kit\",\n   \"offset\": 5,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"scope\": \"kit\",\n   \"offset\": 6,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"scope\": \"kit\",\n   \"offset\": 7,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"scope\": \"kit\",\n   \"offset\": 8,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"scope\": \"kit\",\n   \"offset\": 9,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"scope\": \"kit\",\n   \"offset\": 10,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"scope\": \"kit\",\n   \"offset\": 11,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"scope\": \"kit\",\n   \"offset\": 12,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"scope\": \"kit\",\n   \"offset\": 13,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"scope\": \"kit\",\n   \"offset\": 14,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"scope\": \"kit\",\n   \"offset\": 15,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"scope\": \"kit\",\n   \"offset\": 16,\n   \"bits\": 1\n  }\n ],\n \"freed\": [],\n \"codes\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"code\": 101,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"code\": 102,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"code\": 113,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"code\": 114,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"code\": 115,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"code\": 116,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"code\": 117,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"code\": 118,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"code\": 119,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"code\": 120,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"code\": 121,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"code\": 122,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"code\": 123,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"code\": 124,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"code\": 125,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"code\": 126,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"code\": 127,\n   \"kind\": \"fx\"\n  }\n ],\n \"freed_codes\": [],\n \"next_code\": {\n  \"synth\": 112,\n  \"fx\": 128,\n  \"cv\": 112\n }\n}\n",
+     "layout_id": 2830013642
     },
     {
      "lock": {
       "elekloader_store": 1,
       "device": "analog-four-mk2",
-      "id": "0xaf9a6cdd",
+      "id": "0x5028a1d1",
       "ancestors": [
-       "0xcc5c9f4f",
+       "0xa8ae94ca",
+       "0xaeb6879a",
        "0x9239ddcc"
       ],
       "split": {
@@ -51580,7 +51893,14 @@
         "kind": "cv"
        }
       ],
-      "freed_codes": [],
+      "freed_codes": [
+       {
+        "mod": "m",
+        "sym": "f00",
+        "code": 102,
+        "kind": "fx"
+       }
+      ],
       "next_code": {
        "synth": 113,
        "fx": 128,
@@ -51589,10 +51909,11 @@
      },
      "notes": [
       "m s: 1 bits of sound storage at bit 0",
-      "m f16: lock code 112 (FX track) freed",
+      "m f16: lock code 101 (FX track) freed",
+      "m f00: lock code 102 (FX track) kept for it while it is out of the build",
       "m f16: lock code 112 (CV track)",
       "m s: lock code 112 (synth tracks)",
-      "layout ID 0xaf9a6cdd (from 0xcc5c9f4f, whose projects it still reads)"
+      "layout ID 0x5028a1d1 (from 0xa8ae94ca, whose projects it still reads)"
      ],
      "codes": [
       "1040000000000070",
@@ -51633,8 +51954,4789 @@
       "2040000f0000047f",
       "2040001000000c70"
      ],
-     "json": "{\n \"elekloader_store\": 1,\n \"device\": \"analog-four-mk2\",\n \"id\": \"0xaf9a6cdd\",\n \"ancestors\": [\n  \"0xcc5c9f4f\",\n  \"0x9239ddcc\"\n ],\n \"split\": {\n  \"track\": 2,\n  \"pattern\": 4\n },\n \"generation\": {\n  \"sound\": 1,\n  \"kit\": 1,\n  \"global\": 1,\n  \"track\": 1,\n  \"pattern\": 1,\n  \"project\": 1\n },\n \"next\": {\n  \"sound\": 1,\n  \"kit\": 17,\n  \"global\": 0,\n  \"track\": 0,\n  \"pattern\": 0,\n  \"project\": 0\n },\n \"fields\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"s\",\n   \"scope\": \"sound\",\n   \"offset\": 0,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"scope\": \"kit\",\n   \"offset\": 0,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"scope\": \"kit\",\n   \"offset\": 1,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"scope\": \"kit\",\n   \"offset\": 2,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"scope\": \"kit\",\n   \"offset\": 3,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"scope\": \"kit\",\n   \"offset\": 4,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"scope\": \"kit\",\n   \"offset\": 5,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"scope\": \"kit\",\n   \"offset\": 6,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"scope\": \"kit\",\n   \"offset\": 7,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"scope\": \"kit\",\n   \"offset\": 8,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"scope\": \"kit\",\n   \"offset\": 9,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"scope\": \"kit\",\n   \"offset\": 10,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"scope\": \"kit\",\n   \"offset\": 11,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"scope\": \"kit\",\n   \"offset\": 12,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"scope\": \"kit\",\n   \"offset\": 13,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"scope\": \"kit\",\n   \"offset\": 14,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"scope\": \"kit\",\n   \"offset\": 15,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"scope\": \"kit\",\n   \"offset\": 16,\n   \"bits\": 1\n  }\n ],\n \"freed\": [],\n \"codes\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"s\",\n   \"code\": 112,\n   \"kind\": \"synth\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"code\": 113,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"code\": 114,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"code\": 115,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"code\": 116,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"code\": 117,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"code\": 118,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"code\": 119,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"code\": 120,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"code\": 121,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"code\": 122,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"code\": 123,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"code\": 124,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"code\": 125,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"code\": 126,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"code\": 127,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"code\": 112,\n   \"kind\": \"cv\"\n  }\n ],\n \"freed_codes\": [],\n \"next_code\": {\n  \"synth\": 113,\n  \"fx\": 128,\n  \"cv\": 113\n }\n}\n",
-     "layout_id": 2946133213
+     "json": "{\n \"elekloader_store\": 1,\n \"device\": \"analog-four-mk2\",\n \"id\": \"0x5028a1d1\",\n \"ancestors\": [\n  \"0xa8ae94ca\",\n  \"0xaeb6879a\",\n  \"0x9239ddcc\"\n ],\n \"split\": {\n  \"track\": 2,\n  \"pattern\": 4\n },\n \"generation\": {\n  \"sound\": 1,\n  \"kit\": 1,\n  \"global\": 1,\n  \"track\": 1,\n  \"pattern\": 1,\n  \"project\": 1\n },\n \"next\": {\n  \"sound\": 1,\n  \"kit\": 17,\n  \"global\": 0,\n  \"track\": 0,\n  \"pattern\": 0,\n  \"project\": 0\n },\n \"fields\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"s\",\n   \"scope\": \"sound\",\n   \"offset\": 0,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"scope\": \"kit\",\n   \"offset\": 0,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"scope\": \"kit\",\n   \"offset\": 1,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"scope\": \"kit\",\n   \"offset\": 2,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"scope\": \"kit\",\n   \"offset\": 3,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"scope\": \"kit\",\n   \"offset\": 4,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"scope\": \"kit\",\n   \"offset\": 5,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"scope\": \"kit\",\n   \"offset\": 6,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"scope\": \"kit\",\n   \"offset\": 7,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"scope\": \"kit\",\n   \"offset\": 8,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"scope\": \"kit\",\n   \"offset\": 9,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"scope\": \"kit\",\n   \"offset\": 10,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"scope\": \"kit\",\n   \"offset\": 11,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"scope\": \"kit\",\n   \"offset\": 12,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"scope\": \"kit\",\n   \"offset\": 13,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"scope\": \"kit\",\n   \"offset\": 14,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"scope\": \"kit\",\n   \"offset\": 15,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"scope\": \"kit\",\n   \"offset\": 16,\n   \"bits\": 1\n  }\n ],\n \"freed\": [],\n \"codes\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"s\",\n   \"code\": 112,\n   \"kind\": \"synth\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"code\": 113,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"code\": 114,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"code\": 115,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"code\": 116,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"code\": 117,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"code\": 118,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"code\": 119,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"code\": 120,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"code\": 121,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"code\": 122,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"code\": 123,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"code\": 124,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"code\": 125,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"code\": 126,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"code\": 127,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"code\": 112,\n   \"kind\": \"cv\"\n  }\n ],\n \"freed_codes\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"code\": 102,\n   \"kind\": \"fx\"\n  }\n ],\n \"next_code\": {\n  \"synth\": 113,\n  \"fx\": 128,\n  \"cv\": 113\n }\n}\n",
+     "layout_id": 1344840145
+    }
+   ]
+  },
+  "kinds: below 112": {
+   "steps": [
+    [
+     [
+      [
+       "m",
+       "f00",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f01",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f02",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f03",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f04",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f05",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f06",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f07",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f08",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f09",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f10",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f11",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f12",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f13",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f14",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f15",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f16",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f17",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f18",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f19",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f20",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f21",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f22",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f23",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f24",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f25",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f26",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f27",
+       "kit",
+       1
+      ]
+     ],
+     [
+      [
+       "m",
+       "f00"
+      ],
+      [
+       "m",
+       "f01"
+      ],
+      [
+       "m",
+       "f02"
+      ],
+      [
+       "m",
+       "f03"
+      ],
+      [
+       "m",
+       "f04"
+      ],
+      [
+       "m",
+       "f05"
+      ],
+      [
+       "m",
+       "f06"
+      ],
+      [
+       "m",
+       "f07"
+      ],
+      [
+       "m",
+       "f08"
+      ],
+      [
+       "m",
+       "f09"
+      ],
+      [
+       "m",
+       "f10"
+      ],
+      [
+       "m",
+       "f11"
+      ],
+      [
+       "m",
+       "f12"
+      ],
+      [
+       "m",
+       "f13"
+      ],
+      [
+       "m",
+       "f14"
+      ],
+      [
+       "m",
+       "f15"
+      ]
+     ],
+     []
+    ],
+    [
+     [
+      [
+       "m",
+       "f00",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f01",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f02",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f03",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f04",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f05",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f06",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f07",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f08",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f09",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f10",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f11",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f12",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f13",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f14",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f15",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f16",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f17",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f18",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f19",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f20",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f21",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f22",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f23",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f24",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f25",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f26",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f27",
+       "kit",
+       1
+      ]
+     ],
+     [
+      [
+       "m",
+       "f00"
+      ],
+      [
+       "m",
+       "f01"
+      ],
+      [
+       "m",
+       "f02"
+      ],
+      [
+       "m",
+       "f03"
+      ],
+      [
+       "m",
+       "f04"
+      ],
+      [
+       "m",
+       "f05"
+      ],
+      [
+       "m",
+       "f06"
+      ],
+      [
+       "m",
+       "f07"
+      ],
+      [
+       "m",
+       "f08"
+      ],
+      [
+       "m",
+       "f09"
+      ],
+      [
+       "m",
+       "f10"
+      ],
+      [
+       "m",
+       "f11"
+      ],
+      [
+       "m",
+       "f12"
+      ],
+      [
+       "m",
+       "f13"
+      ],
+      [
+       "m",
+       "f14"
+      ],
+      [
+       "m",
+       "f15"
+      ],
+      [
+       "m",
+       "f16"
+      ],
+      [
+       "m",
+       "f17"
+      ],
+      [
+       "m",
+       "f18"
+      ],
+      [
+       "m",
+       "f19"
+      ]
+     ],
+     []
+    ],
+    [
+     [
+      [
+       "m",
+       "f00",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f01",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f02",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f03",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f04",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f05",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f06",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f07",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f08",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f09",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f10",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f11",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f12",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f13",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f14",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f15",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f16",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f17",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f18",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f19",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f20",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f21",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f22",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f23",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f24",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f25",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f26",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f27",
+       "kit",
+       1
+      ]
+     ],
+     [
+      [
+       "m",
+       "f00"
+      ],
+      [
+       "m",
+       "f01"
+      ],
+      [
+       "m",
+       "f02"
+      ],
+      [
+       "m",
+       "f03"
+      ],
+      [
+       "m",
+       "f04"
+      ],
+      [
+       "m",
+       "f05"
+      ],
+      [
+       "m",
+       "f06"
+      ],
+      [
+       "m",
+       "f07"
+      ],
+      [
+       "m",
+       "f08"
+      ],
+      [
+       "m",
+       "f09"
+      ],
+      [
+       "m",
+       "f10"
+      ],
+      [
+       "m",
+       "f11"
+      ],
+      [
+       "m",
+       "f12"
+      ],
+      [
+       "m",
+       "f13"
+      ],
+      [
+       "m",
+       "f14"
+      ],
+      [
+       "m",
+       "f15"
+      ],
+      [
+       "m",
+       "f16"
+      ],
+      [
+       "m",
+       "f18"
+      ],
+      [
+       "m",
+       "f19"
+      ]
+     ],
+     []
+    ],
+    [
+     [
+      [
+       "m",
+       "f00",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f01",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f02",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f03",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f04",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f05",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f06",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f07",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f08",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f09",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f10",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f11",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f12",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f13",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f14",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f15",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f16",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f17",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f18",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f19",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f20",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f21",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f22",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f23",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f24",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f25",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f26",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f27",
+       "kit",
+       1
+      ]
+     ],
+     [
+      [
+       "m",
+       "f00"
+      ],
+      [
+       "m",
+       "f01"
+      ],
+      [
+       "m",
+       "f02"
+      ],
+      [
+       "m",
+       "f03"
+      ],
+      [
+       "m",
+       "f04"
+      ],
+      [
+       "m",
+       "f05"
+      ],
+      [
+       "m",
+       "f06"
+      ],
+      [
+       "m",
+       "f07"
+      ],
+      [
+       "m",
+       "f08"
+      ],
+      [
+       "m",
+       "f09"
+      ],
+      [
+       "m",
+       "f10"
+      ],
+      [
+       "m",
+       "f11"
+      ],
+      [
+       "m",
+       "f12"
+      ],
+      [
+       "m",
+       "f13"
+      ],
+      [
+       "m",
+       "f14"
+      ],
+      [
+       "m",
+       "f15"
+      ],
+      [
+       "m",
+       "f16"
+      ],
+      [
+       "m",
+       "f17"
+      ],
+      [
+       "m",
+       "f18"
+      ],
+      [
+       "m",
+       "f19"
+      ],
+      [
+       "m",
+       "f20"
+      ],
+      [
+       "m",
+       "f21"
+      ],
+      [
+       "m",
+       "f22"
+      ],
+      [
+       "m",
+       "f23"
+      ],
+      [
+       "m",
+       "f24"
+      ],
+      [
+       "m",
+       "f25"
+      ],
+      [
+       "m",
+       "f26"
+      ]
+     ],
+     []
+    ],
+    [
+     [
+      [
+       "m",
+       "f00",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f01",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f02",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f03",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f04",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f05",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f06",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f07",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f08",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f09",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f10",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f11",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f12",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f13",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f14",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f15",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f16",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f17",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f18",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f19",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f20",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f21",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f22",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f23",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f24",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f25",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f26",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f27",
+       "kit",
+       1
+      ]
+     ],
+     [
+      [
+       "m",
+       "f00"
+      ],
+      [
+       "m",
+       "f01"
+      ],
+      [
+       "m",
+       "f02"
+      ],
+      [
+       "m",
+       "f03"
+      ],
+      [
+       "m",
+       "f04"
+      ],
+      [
+       "m",
+       "f05"
+      ],
+      [
+       "m",
+       "f06"
+      ],
+      [
+       "m",
+       "f07"
+      ],
+      [
+       "m",
+       "f08"
+      ],
+      [
+       "m",
+       "f09"
+      ],
+      [
+       "m",
+       "f10"
+      ],
+      [
+       "m",
+       "f11"
+      ],
+      [
+       "m",
+       "f12"
+      ],
+      [
+       "m",
+       "f13"
+      ],
+      [
+       "m",
+       "f14"
+      ],
+      [
+       "m",
+       "f15"
+      ],
+      [
+       "m",
+       "f16"
+      ],
+      [
+       "m",
+       "f17"
+      ],
+      [
+       "m",
+       "f18"
+      ],
+      [
+       "m",
+       "f19"
+      ],
+      [
+       "m",
+       "f20"
+      ],
+      [
+       "m",
+       "f21"
+      ],
+      [
+       "m",
+       "f22"
+      ],
+      [
+       "m",
+       "f23"
+      ],
+      [
+       "m",
+       "f24"
+      ],
+      [
+       "m",
+       "f25"
+      ],
+      [
+       "m",
+       "f26"
+      ],
+      [
+       "m",
+       "f27"
+      ]
+     ],
+     []
+    ]
+   ],
+   "results": [
+    {
+     "lock": {
+      "elekloader_store": 1,
+      "device": "analog-four-mk2",
+      "id": "0x7bf2a8f8",
+      "ancestors": [],
+      "split": {
+       "track": 2,
+       "pattern": 4
+      },
+      "generation": {
+       "sound": 1,
+       "kit": 1,
+       "global": 1,
+       "track": 1,
+       "pattern": 1,
+       "project": 1
+      },
+      "next": {
+       "sound": 0,
+       "kit": 28,
+       "global": 0,
+       "track": 0,
+       "pattern": 0,
+       "project": 0
+      },
+      "fields": [
+       {
+        "mod": "m",
+        "sym": "f00",
+        "scope": "kit",
+        "offset": 0,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f01",
+        "scope": "kit",
+        "offset": 1,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f02",
+        "scope": "kit",
+        "offset": 2,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f03",
+        "scope": "kit",
+        "offset": 3,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f04",
+        "scope": "kit",
+        "offset": 4,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f05",
+        "scope": "kit",
+        "offset": 5,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f06",
+        "scope": "kit",
+        "offset": 6,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f07",
+        "scope": "kit",
+        "offset": 7,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f08",
+        "scope": "kit",
+        "offset": 8,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f09",
+        "scope": "kit",
+        "offset": 9,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f10",
+        "scope": "kit",
+        "offset": 10,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f11",
+        "scope": "kit",
+        "offset": 11,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f12",
+        "scope": "kit",
+        "offset": 12,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f13",
+        "scope": "kit",
+        "offset": 13,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f14",
+        "scope": "kit",
+        "offset": 14,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f15",
+        "scope": "kit",
+        "offset": 15,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f16",
+        "scope": "kit",
+        "offset": 16,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f17",
+        "scope": "kit",
+        "offset": 17,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f18",
+        "scope": "kit",
+        "offset": 18,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f19",
+        "scope": "kit",
+        "offset": 19,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f20",
+        "scope": "kit",
+        "offset": 20,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f21",
+        "scope": "kit",
+        "offset": 21,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f22",
+        "scope": "kit",
+        "offset": 22,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f23",
+        "scope": "kit",
+        "offset": 23,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f24",
+        "scope": "kit",
+        "offset": 24,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f25",
+        "scope": "kit",
+        "offset": 25,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f26",
+        "scope": "kit",
+        "offset": 26,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f27",
+        "scope": "kit",
+        "offset": 27,
+        "bits": 1
+       }
+      ],
+      "freed": [],
+      "codes": [
+       {
+        "mod": "m",
+        "sym": "f00",
+        "code": 112,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f01",
+        "code": 113,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f02",
+        "code": 114,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f03",
+        "code": 115,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f04",
+        "code": 116,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f05",
+        "code": 117,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f06",
+        "code": 118,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f07",
+        "code": 119,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f08",
+        "code": 120,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f09",
+        "code": 121,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f10",
+        "code": 122,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f11",
+        "code": 123,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f12",
+        "code": 124,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f13",
+        "code": 125,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f14",
+        "code": 126,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f15",
+        "code": 127,
+        "kind": "fx"
+       }
+      ],
+      "freed_codes": [],
+      "next_code": {
+       "synth": 112,
+       "fx": 128,
+       "cv": 112
+      }
+     },
+     "notes": [
+      "a new lockfile, layout ID 0x7bf2a8f8: projects and sounds saved by builds with other layouts load their mod data at defaults",
+      "m f00: 1 bits of kit storage at bit 0",
+      "m f01: 1 bits of kit storage at bit 1",
+      "m f02: 1 bits of kit storage at bit 2",
+      "m f03: 1 bits of kit storage at bit 3",
+      "m f04: 1 bits of kit storage at bit 4",
+      "m f05: 1 bits of kit storage at bit 5",
+      "m f06: 1 bits of kit storage at bit 6",
+      "m f07: 1 bits of kit storage at bit 7",
+      "m f08: 1 bits of kit storage at bit 8",
+      "m f09: 1 bits of kit storage at bit 9",
+      "m f10: 1 bits of kit storage at bit 10",
+      "m f11: 1 bits of kit storage at bit 11",
+      "m f12: 1 bits of kit storage at bit 12",
+      "m f13: 1 bits of kit storage at bit 13",
+      "m f14: 1 bits of kit storage at bit 14",
+      "m f15: 1 bits of kit storage at bit 15",
+      "m f16: 1 bits of kit storage at bit 16",
+      "m f17: 1 bits of kit storage at bit 17",
+      "m f18: 1 bits of kit storage at bit 18",
+      "m f19: 1 bits of kit storage at bit 19",
+      "m f20: 1 bits of kit storage at bit 20",
+      "m f21: 1 bits of kit storage at bit 21",
+      "m f22: 1 bits of kit storage at bit 22",
+      "m f23: 1 bits of kit storage at bit 23",
+      "m f24: 1 bits of kit storage at bit 24",
+      "m f25: 1 bits of kit storage at bit 25",
+      "m f26: 1 bits of kit storage at bit 26",
+      "m f27: 1 bits of kit storage at bit 27",
+      "m f00: lock code 112 (FX track)",
+      "m f01: lock code 113 (FX track)",
+      "m f02: lock code 114 (FX track)",
+      "m f03: lock code 115 (FX track)",
+      "m f04: lock code 116 (FX track)",
+      "m f05: lock code 117 (FX track)",
+      "m f06: lock code 118 (FX track)",
+      "m f07: lock code 119 (FX track)",
+      "m f08: lock code 120 (FX track)",
+      "m f09: lock code 121 (FX track)",
+      "m f10: lock code 122 (FX track)",
+      "m f11: lock code 123 (FX track)",
+      "m f12: lock code 124 (FX track)",
+      "m f13: lock code 125 (FX track)",
+      "m f14: lock code 126 (FX track)",
+      "m f15: lock code 127 (FX track)"
+     ],
+     "codes": [
+      "2040000000000070",
+      "2040000100000071",
+      "2040000200000072",
+      "2040000300000073",
+      "2040000400000074",
+      "2040000500000075",
+      "2040000600000076",
+      "2040000700000077",
+      "2040000800000078",
+      "2040000900000079",
+      "2040000a0000007a",
+      "2040000b0000007b",
+      "2040000c0000007c",
+      "2040000d0000007d",
+      "2040000e0000007e",
+      "2040000f0000007f"
+     ],
+     "ccs": [],
+     "route_codes": [
+      "2040000000000470",
+      "2040000100000471",
+      "2040000200000472",
+      "2040000300000473",
+      "2040000400000474",
+      "2040000500000475",
+      "2040000600000476",
+      "2040000700000477",
+      "2040000800000478",
+      "2040000900000479",
+      "2040000a0000047a",
+      "2040000b0000047b",
+      "2040000c0000047c",
+      "2040000d0000047d",
+      "2040000e0000047e",
+      "2040000f0000047f"
+     ],
+     "json": "{\n \"elekloader_store\": 1,\n \"device\": \"analog-four-mk2\",\n \"id\": \"0x7bf2a8f8\",\n \"ancestors\": [],\n \"split\": {\n  \"track\": 2,\n  \"pattern\": 4\n },\n \"generation\": {\n  \"sound\": 1,\n  \"kit\": 1,\n  \"global\": 1,\n  \"track\": 1,\n  \"pattern\": 1,\n  \"project\": 1\n },\n \"next\": {\n  \"sound\": 0,\n  \"kit\": 28,\n  \"global\": 0,\n  \"track\": 0,\n  \"pattern\": 0,\n  \"project\": 0\n },\n \"fields\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"scope\": \"kit\",\n   \"offset\": 0,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"scope\": \"kit\",\n   \"offset\": 1,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"scope\": \"kit\",\n   \"offset\": 2,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"scope\": \"kit\",\n   \"offset\": 3,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"scope\": \"kit\",\n   \"offset\": 4,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"scope\": \"kit\",\n   \"offset\": 5,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"scope\": \"kit\",\n   \"offset\": 6,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"scope\": \"kit\",\n   \"offset\": 7,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"scope\": \"kit\",\n   \"offset\": 8,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"scope\": \"kit\",\n   \"offset\": 9,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"scope\": \"kit\",\n   \"offset\": 10,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"scope\": \"kit\",\n   \"offset\": 11,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"scope\": \"kit\",\n   \"offset\": 12,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"scope\": \"kit\",\n   \"offset\": 13,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"scope\": \"kit\",\n   \"offset\": 14,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"scope\": \"kit\",\n   \"offset\": 15,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"scope\": \"kit\",\n   \"offset\": 16,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f17\",\n   \"scope\": \"kit\",\n   \"offset\": 17,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f18\",\n   \"scope\": \"kit\",\n   \"offset\": 18,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f19\",\n   \"scope\": \"kit\",\n   \"offset\": 19,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f20\",\n   \"scope\": \"kit\",\n   \"offset\": 20,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f21\",\n   \"scope\": \"kit\",\n   \"offset\": 21,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f22\",\n   \"scope\": \"kit\",\n   \"offset\": 22,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f23\",\n   \"scope\": \"kit\",\n   \"offset\": 23,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f24\",\n   \"scope\": \"kit\",\n   \"offset\": 24,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f25\",\n   \"scope\": \"kit\",\n   \"offset\": 25,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f26\",\n   \"scope\": \"kit\",\n   \"offset\": 26,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f27\",\n   \"scope\": \"kit\",\n   \"offset\": 27,\n   \"bits\": 1\n  }\n ],\n \"freed\": [],\n \"codes\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"code\": 112,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"code\": 113,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"code\": 114,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"code\": 115,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"code\": 116,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"code\": 117,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"code\": 118,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"code\": 119,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"code\": 120,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"code\": 121,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"code\": 122,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"code\": 123,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"code\": 124,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"code\": 125,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"code\": 126,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"code\": 127,\n   \"kind\": \"fx\"\n  }\n ],\n \"freed_codes\": [],\n \"next_code\": {\n  \"synth\": 112,\n  \"fx\": 128,\n  \"cv\": 112\n }\n}\n",
+     "layout_id": 2079500536
+    },
+    {
+     "lock": {
+      "elekloader_store": 1,
+      "device": "analog-four-mk2",
+      "id": "0x0e0edd1e",
+      "ancestors": [
+       "0x7bf2a8f8"
+      ],
+      "split": {
+       "track": 2,
+       "pattern": 4
+      },
+      "generation": {
+       "sound": 1,
+       "kit": 1,
+       "global": 1,
+       "track": 1,
+       "pattern": 1,
+       "project": 1
+      },
+      "next": {
+       "sound": 0,
+       "kit": 28,
+       "global": 0,
+       "track": 0,
+       "pattern": 0,
+       "project": 0
+      },
+      "fields": [
+       {
+        "mod": "m",
+        "sym": "f00",
+        "scope": "kit",
+        "offset": 0,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f01",
+        "scope": "kit",
+        "offset": 1,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f02",
+        "scope": "kit",
+        "offset": 2,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f03",
+        "scope": "kit",
+        "offset": 3,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f04",
+        "scope": "kit",
+        "offset": 4,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f05",
+        "scope": "kit",
+        "offset": 5,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f06",
+        "scope": "kit",
+        "offset": 6,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f07",
+        "scope": "kit",
+        "offset": 7,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f08",
+        "scope": "kit",
+        "offset": 8,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f09",
+        "scope": "kit",
+        "offset": 9,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f10",
+        "scope": "kit",
+        "offset": 10,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f11",
+        "scope": "kit",
+        "offset": 11,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f12",
+        "scope": "kit",
+        "offset": 12,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f13",
+        "scope": "kit",
+        "offset": 13,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f14",
+        "scope": "kit",
+        "offset": 14,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f15",
+        "scope": "kit",
+        "offset": 15,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f16",
+        "scope": "kit",
+        "offset": 16,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f17",
+        "scope": "kit",
+        "offset": 17,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f18",
+        "scope": "kit",
+        "offset": 18,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f19",
+        "scope": "kit",
+        "offset": 19,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f20",
+        "scope": "kit",
+        "offset": 20,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f21",
+        "scope": "kit",
+        "offset": 21,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f22",
+        "scope": "kit",
+        "offset": 22,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f23",
+        "scope": "kit",
+        "offset": 23,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f24",
+        "scope": "kit",
+        "offset": 24,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f25",
+        "scope": "kit",
+        "offset": 25,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f26",
+        "scope": "kit",
+        "offset": 26,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f27",
+        "scope": "kit",
+        "offset": 27,
+        "bits": 1
+       }
+      ],
+      "freed": [],
+      "codes": [
+       {
+        "mod": "m",
+        "sym": "f16",
+        "code": 101,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f17",
+        "code": 102,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f18",
+        "code": 103,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f19",
+        "code": 104,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f00",
+        "code": 112,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f01",
+        "code": 113,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f02",
+        "code": 114,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f03",
+        "code": 115,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f04",
+        "code": 116,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f05",
+        "code": 117,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f06",
+        "code": 118,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f07",
+        "code": 119,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f08",
+        "code": 120,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f09",
+        "code": 121,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f10",
+        "code": 122,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f11",
+        "code": 123,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f12",
+        "code": 124,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f13",
+        "code": 125,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f14",
+        "code": 126,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f15",
+        "code": 127,
+        "kind": "fx"
+       }
+      ],
+      "freed_codes": [],
+      "next_code": {
+       "synth": 112,
+       "fx": 128,
+       "cv": 112
+      }
+     },
+     "notes": [
+      "m f16: lock code 101 (FX track)",
+      "m f17: lock code 102 (FX track)",
+      "m f18: lock code 103 (FX track)",
+      "m f19: lock code 104 (FX track)",
+      "layout ID 0x0e0edd1e (from 0x7bf2a8f8, whose projects it still reads)"
+     ],
+     "codes": [
+      "2040001000000065",
+      "2040001100000066",
+      "2040001200000067",
+      "2040001300000068",
+      "2040000000000070",
+      "2040000100000071",
+      "2040000200000072",
+      "2040000300000073",
+      "2040000400000074",
+      "2040000500000075",
+      "2040000600000076",
+      "2040000700000077",
+      "2040000800000078",
+      "2040000900000079",
+      "2040000a0000007a",
+      "2040000b0000007b",
+      "2040000c0000007c",
+      "2040000d0000007d",
+      "2040000e0000007e",
+      "2040000f0000007f"
+     ],
+     "ccs": [],
+     "route_codes": [
+      "2040001000000465",
+      "2040001100000466",
+      "2040001200000467",
+      "2040001300000468",
+      "2040000000000470",
+      "2040000100000471",
+      "2040000200000472",
+      "2040000300000473",
+      "2040000400000474",
+      "2040000500000475",
+      "2040000600000476",
+      "2040000700000477",
+      "2040000800000478",
+      "2040000900000479",
+      "2040000a0000047a",
+      "2040000b0000047b",
+      "2040000c0000047c",
+      "2040000d0000047d",
+      "2040000e0000047e",
+      "2040000f0000047f"
+     ],
+     "json": "{\n \"elekloader_store\": 1,\n \"device\": \"analog-four-mk2\",\n \"id\": \"0x0e0edd1e\",\n \"ancestors\": [\n  \"0x7bf2a8f8\"\n ],\n \"split\": {\n  \"track\": 2,\n  \"pattern\": 4\n },\n \"generation\": {\n  \"sound\": 1,\n  \"kit\": 1,\n  \"global\": 1,\n  \"track\": 1,\n  \"pattern\": 1,\n  \"project\": 1\n },\n \"next\": {\n  \"sound\": 0,\n  \"kit\": 28,\n  \"global\": 0,\n  \"track\": 0,\n  \"pattern\": 0,\n  \"project\": 0\n },\n \"fields\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"scope\": \"kit\",\n   \"offset\": 0,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"scope\": \"kit\",\n   \"offset\": 1,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"scope\": \"kit\",\n   \"offset\": 2,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"scope\": \"kit\",\n   \"offset\": 3,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"scope\": \"kit\",\n   \"offset\": 4,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"scope\": \"kit\",\n   \"offset\": 5,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"scope\": \"kit\",\n   \"offset\": 6,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"scope\": \"kit\",\n   \"offset\": 7,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"scope\": \"kit\",\n   \"offset\": 8,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"scope\": \"kit\",\n   \"offset\": 9,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"scope\": \"kit\",\n   \"offset\": 10,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"scope\": \"kit\",\n   \"offset\": 11,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"scope\": \"kit\",\n   \"offset\": 12,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"scope\": \"kit\",\n   \"offset\": 13,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"scope\": \"kit\",\n   \"offset\": 14,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"scope\": \"kit\",\n   \"offset\": 15,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"scope\": \"kit\",\n   \"offset\": 16,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f17\",\n   \"scope\": \"kit\",\n   \"offset\": 17,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f18\",\n   \"scope\": \"kit\",\n   \"offset\": 18,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f19\",\n   \"scope\": \"kit\",\n   \"offset\": 19,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f20\",\n   \"scope\": \"kit\",\n   \"offset\": 20,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f21\",\n   \"scope\": \"kit\",\n   \"offset\": 21,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f22\",\n   \"scope\": \"kit\",\n   \"offset\": 22,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f23\",\n   \"scope\": \"kit\",\n   \"offset\": 23,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f24\",\n   \"scope\": \"kit\",\n   \"offset\": 24,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f25\",\n   \"scope\": \"kit\",\n   \"offset\": 25,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f26\",\n   \"scope\": \"kit\",\n   \"offset\": 26,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f27\",\n   \"scope\": \"kit\",\n   \"offset\": 27,\n   \"bits\": 1\n  }\n ],\n \"freed\": [],\n \"codes\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"code\": 101,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f17\",\n   \"code\": 102,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f18\",\n   \"code\": 103,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f19\",\n   \"code\": 104,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"code\": 112,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"code\": 113,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"code\": 114,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"code\": 115,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"code\": 116,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"code\": 117,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"code\": 118,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"code\": 119,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"code\": 120,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"code\": 121,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"code\": 122,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"code\": 123,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"code\": 124,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"code\": 125,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"code\": 126,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"code\": 127,\n   \"kind\": \"fx\"\n  }\n ],\n \"freed_codes\": [],\n \"next_code\": {\n  \"synth\": 112,\n  \"fx\": 128,\n  \"cv\": 112\n }\n}\n",
+     "layout_id": 235855134
+    },
+    {
+     "lock": {
+      "elekloader_store": 1,
+      "device": "analog-four-mk2",
+      "id": "0xde5cf697",
+      "ancestors": [
+       "0x0e0edd1e",
+       "0x7bf2a8f8"
+      ],
+      "split": {
+       "track": 2,
+       "pattern": 4
+      },
+      "generation": {
+       "sound": 1,
+       "kit": 1,
+       "global": 1,
+       "track": 1,
+       "pattern": 1,
+       "project": 1
+      },
+      "next": {
+       "sound": 0,
+       "kit": 28,
+       "global": 0,
+       "track": 0,
+       "pattern": 0,
+       "project": 0
+      },
+      "fields": [
+       {
+        "mod": "m",
+        "sym": "f00",
+        "scope": "kit",
+        "offset": 0,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f01",
+        "scope": "kit",
+        "offset": 1,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f02",
+        "scope": "kit",
+        "offset": 2,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f03",
+        "scope": "kit",
+        "offset": 3,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f04",
+        "scope": "kit",
+        "offset": 4,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f05",
+        "scope": "kit",
+        "offset": 5,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f06",
+        "scope": "kit",
+        "offset": 6,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f07",
+        "scope": "kit",
+        "offset": 7,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f08",
+        "scope": "kit",
+        "offset": 8,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f09",
+        "scope": "kit",
+        "offset": 9,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f10",
+        "scope": "kit",
+        "offset": 10,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f11",
+        "scope": "kit",
+        "offset": 11,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f12",
+        "scope": "kit",
+        "offset": 12,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f13",
+        "scope": "kit",
+        "offset": 13,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f14",
+        "scope": "kit",
+        "offset": 14,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f15",
+        "scope": "kit",
+        "offset": 15,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f16",
+        "scope": "kit",
+        "offset": 16,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f17",
+        "scope": "kit",
+        "offset": 17,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f18",
+        "scope": "kit",
+        "offset": 18,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f19",
+        "scope": "kit",
+        "offset": 19,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f20",
+        "scope": "kit",
+        "offset": 20,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f21",
+        "scope": "kit",
+        "offset": 21,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f22",
+        "scope": "kit",
+        "offset": 22,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f23",
+        "scope": "kit",
+        "offset": 23,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f24",
+        "scope": "kit",
+        "offset": 24,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f25",
+        "scope": "kit",
+        "offset": 25,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f26",
+        "scope": "kit",
+        "offset": 26,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f27",
+        "scope": "kit",
+        "offset": 27,
+        "bits": 1
+       }
+      ],
+      "freed": [],
+      "codes": [
+       {
+        "mod": "m",
+        "sym": "f16",
+        "code": 101,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f18",
+        "code": 103,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f19",
+        "code": 104,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f00",
+        "code": 112,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f01",
+        "code": 113,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f02",
+        "code": 114,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f03",
+        "code": 115,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f04",
+        "code": 116,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f05",
+        "code": 117,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f06",
+        "code": 118,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f07",
+        "code": 119,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f08",
+        "code": 120,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f09",
+        "code": 121,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f10",
+        "code": 122,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f11",
+        "code": 123,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f12",
+        "code": 124,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f13",
+        "code": 125,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f14",
+        "code": 126,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f15",
+        "code": 127,
+        "kind": "fx"
+       }
+      ],
+      "freed_codes": [
+       {
+        "mod": "m",
+        "sym": "f17",
+        "code": 102,
+        "kind": "fx"
+       }
+      ],
+      "next_code": {
+       "synth": 112,
+       "fx": 128,
+       "cv": 112
+      }
+     },
+     "notes": [
+      "m f17: lock code 102 (FX track) kept for it while it is out of the build",
+      "layout ID 0xde5cf697 (from 0x0e0edd1e, whose projects it still reads)"
+     ],
+     "codes": [
+      "2040001000000065",
+      "2040001200000067",
+      "2040001300000068",
+      "2040000000000070",
+      "2040000100000071",
+      "2040000200000072",
+      "2040000300000073",
+      "2040000400000074",
+      "2040000500000075",
+      "2040000600000076",
+      "2040000700000077",
+      "2040000800000078",
+      "2040000900000079",
+      "2040000a0000007a",
+      "2040000b0000007b",
+      "2040000c0000007c",
+      "2040000d0000007d",
+      "2040000e0000007e",
+      "2040000f0000007f"
+     ],
+     "ccs": [],
+     "route_codes": [
+      "2040001000000465",
+      "2040001200000467",
+      "2040001300000468",
+      "2040000000000470",
+      "2040000100000471",
+      "2040000200000472",
+      "2040000300000473",
+      "2040000400000474",
+      "2040000500000475",
+      "2040000600000476",
+      "2040000700000477",
+      "2040000800000478",
+      "2040000900000479",
+      "2040000a0000047a",
+      "2040000b0000047b",
+      "2040000c0000047c",
+      "2040000d0000047d",
+      "2040000e0000047e",
+      "2040000f0000047f"
+     ],
+     "json": "{\n \"elekloader_store\": 1,\n \"device\": \"analog-four-mk2\",\n \"id\": \"0xde5cf697\",\n \"ancestors\": [\n  \"0x0e0edd1e\",\n  \"0x7bf2a8f8\"\n ],\n \"split\": {\n  \"track\": 2,\n  \"pattern\": 4\n },\n \"generation\": {\n  \"sound\": 1,\n  \"kit\": 1,\n  \"global\": 1,\n  \"track\": 1,\n  \"pattern\": 1,\n  \"project\": 1\n },\n \"next\": {\n  \"sound\": 0,\n  \"kit\": 28,\n  \"global\": 0,\n  \"track\": 0,\n  \"pattern\": 0,\n  \"project\": 0\n },\n \"fields\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"scope\": \"kit\",\n   \"offset\": 0,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"scope\": \"kit\",\n   \"offset\": 1,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"scope\": \"kit\",\n   \"offset\": 2,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"scope\": \"kit\",\n   \"offset\": 3,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"scope\": \"kit\",\n   \"offset\": 4,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"scope\": \"kit\",\n   \"offset\": 5,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"scope\": \"kit\",\n   \"offset\": 6,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"scope\": \"kit\",\n   \"offset\": 7,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"scope\": \"kit\",\n   \"offset\": 8,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"scope\": \"kit\",\n   \"offset\": 9,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"scope\": \"kit\",\n   \"offset\": 10,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"scope\": \"kit\",\n   \"offset\": 11,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"scope\": \"kit\",\n   \"offset\": 12,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"scope\": \"kit\",\n   \"offset\": 13,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"scope\": \"kit\",\n   \"offset\": 14,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"scope\": \"kit\",\n   \"offset\": 15,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"scope\": \"kit\",\n   \"offset\": 16,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f17\",\n   \"scope\": \"kit\",\n   \"offset\": 17,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f18\",\n   \"scope\": \"kit\",\n   \"offset\": 18,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f19\",\n   \"scope\": \"kit\",\n   \"offset\": 19,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f20\",\n   \"scope\": \"kit\",\n   \"offset\": 20,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f21\",\n   \"scope\": \"kit\",\n   \"offset\": 21,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f22\",\n   \"scope\": \"kit\",\n   \"offset\": 22,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f23\",\n   \"scope\": \"kit\",\n   \"offset\": 23,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f24\",\n   \"scope\": \"kit\",\n   \"offset\": 24,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f25\",\n   \"scope\": \"kit\",\n   \"offset\": 25,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f26\",\n   \"scope\": \"kit\",\n   \"offset\": 26,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f27\",\n   \"scope\": \"kit\",\n   \"offset\": 27,\n   \"bits\": 1\n  }\n ],\n \"freed\": [],\n \"codes\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"code\": 101,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f18\",\n   \"code\": 103,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f19\",\n   \"code\": 104,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"code\": 112,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"code\": 113,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"code\": 114,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"code\": 115,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"code\": 116,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"code\": 117,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"code\": 118,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"code\": 119,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"code\": 120,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"code\": 121,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"code\": 122,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"code\": 123,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"code\": 124,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"code\": 125,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"code\": 126,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"code\": 127,\n   \"kind\": \"fx\"\n  }\n ],\n \"freed_codes\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f17\",\n   \"code\": 102,\n   \"kind\": \"fx\"\n  }\n ],\n \"next_code\": {\n  \"synth\": 112,\n  \"fx\": 128,\n  \"cv\": 112\n }\n}\n",
+     "layout_id": 3730634391
+    },
+    {
+     "lock": {
+      "elekloader_store": 1,
+      "device": "analog-four-mk2",
+      "id": "0xd72a626e",
+      "ancestors": [
+       "0xde5cf697",
+       "0x0e0edd1e",
+       "0x7bf2a8f8"
+      ],
+      "split": {
+       "track": 2,
+       "pattern": 4
+      },
+      "generation": {
+       "sound": 1,
+       "kit": 1,
+       "global": 1,
+       "track": 1,
+       "pattern": 1,
+       "project": 1
+      },
+      "next": {
+       "sound": 0,
+       "kit": 28,
+       "global": 0,
+       "track": 0,
+       "pattern": 0,
+       "project": 0
+      },
+      "fields": [
+       {
+        "mod": "m",
+        "sym": "f00",
+        "scope": "kit",
+        "offset": 0,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f01",
+        "scope": "kit",
+        "offset": 1,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f02",
+        "scope": "kit",
+        "offset": 2,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f03",
+        "scope": "kit",
+        "offset": 3,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f04",
+        "scope": "kit",
+        "offset": 4,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f05",
+        "scope": "kit",
+        "offset": 5,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f06",
+        "scope": "kit",
+        "offset": 6,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f07",
+        "scope": "kit",
+        "offset": 7,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f08",
+        "scope": "kit",
+        "offset": 8,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f09",
+        "scope": "kit",
+        "offset": 9,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f10",
+        "scope": "kit",
+        "offset": 10,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f11",
+        "scope": "kit",
+        "offset": 11,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f12",
+        "scope": "kit",
+        "offset": 12,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f13",
+        "scope": "kit",
+        "offset": 13,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f14",
+        "scope": "kit",
+        "offset": 14,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f15",
+        "scope": "kit",
+        "offset": 15,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f16",
+        "scope": "kit",
+        "offset": 16,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f17",
+        "scope": "kit",
+        "offset": 17,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f18",
+        "scope": "kit",
+        "offset": 18,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f19",
+        "scope": "kit",
+        "offset": 19,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f20",
+        "scope": "kit",
+        "offset": 20,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f21",
+        "scope": "kit",
+        "offset": 21,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f22",
+        "scope": "kit",
+        "offset": 22,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f23",
+        "scope": "kit",
+        "offset": 23,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f24",
+        "scope": "kit",
+        "offset": 24,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f25",
+        "scope": "kit",
+        "offset": 25,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f26",
+        "scope": "kit",
+        "offset": 26,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f27",
+        "scope": "kit",
+        "offset": 27,
+        "bits": 1
+       }
+      ],
+      "freed": [],
+      "codes": [
+       {
+        "mod": "m",
+        "sym": "f16",
+        "code": 101,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f20",
+        "code": 102,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f18",
+        "code": 103,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f19",
+        "code": 104,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f17",
+        "code": 105,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f21",
+        "code": 106,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f22",
+        "code": 107,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f23",
+        "code": 108,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f24",
+        "code": 109,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f25",
+        "code": 110,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f26",
+        "code": 111,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f00",
+        "code": 112,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f01",
+        "code": 113,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f02",
+        "code": 114,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f03",
+        "code": 115,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f04",
+        "code": 116,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f05",
+        "code": 117,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f06",
+        "code": 118,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f07",
+        "code": 119,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f08",
+        "code": 120,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f09",
+        "code": 121,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f10",
+        "code": 122,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f11",
+        "code": 123,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f12",
+        "code": 124,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f13",
+        "code": 125,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f14",
+        "code": 126,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f15",
+        "code": 127,
+        "kind": "fx"
+       }
+      ],
+      "freed_codes": [],
+      "next_code": {
+       "synth": 112,
+       "fx": 128,
+       "cv": 112
+      }
+     },
+     "notes": [
+      "m f17: lock code 105 (FX track)",
+      "m f20: lock code 102 (FX track)",
+      "m f21: lock code 106 (FX track)",
+      "m f22: lock code 107 (FX track)",
+      "m f23: lock code 108 (FX track)",
+      "m f24: lock code 109 (FX track)",
+      "m f25: lock code 110 (FX track)",
+      "m f26: lock code 111 (FX track)",
+      "layout ID 0xd72a626e (from 0xde5cf697, whose projects it still reads)"
+     ],
+     "codes": [
+      "2040001000000065",
+      "2040001400000066",
+      "2040001200000067",
+      "2040001300000068",
+      "2040001100000069",
+      "204000150000006a",
+      "204000160000006b",
+      "204000170000006c",
+      "204000180000006d",
+      "204000190000006e",
+      "2040001a0000006f",
+      "2040000000000070",
+      "2040000100000071",
+      "2040000200000072",
+      "2040000300000073",
+      "2040000400000074",
+      "2040000500000075",
+      "2040000600000076",
+      "2040000700000077",
+      "2040000800000078",
+      "2040000900000079",
+      "2040000a0000007a",
+      "2040000b0000007b",
+      "2040000c0000007c",
+      "2040000d0000007d",
+      "2040000e0000007e",
+      "2040000f0000007f"
+     ],
+     "ccs": [],
+     "route_codes": [
+      "2040001000000465",
+      "2040001400000466",
+      "2040001200000467",
+      "2040001300000468",
+      "2040001100000469",
+      "204000150000046a",
+      "204000160000046b",
+      "204000170000046c",
+      "204000180000046d",
+      "204000190000046e",
+      "2040001a0000046f",
+      "2040000000000470",
+      "2040000100000471",
+      "2040000200000472",
+      "2040000300000473",
+      "2040000400000474",
+      "2040000500000475",
+      "2040000600000476",
+      "2040000700000477",
+      "2040000800000478",
+      "2040000900000479",
+      "2040000a0000047a",
+      "2040000b0000047b",
+      "2040000c0000047c",
+      "2040000d0000047d",
+      "2040000e0000047e",
+      "2040000f0000047f"
+     ],
+     "json": "{\n \"elekloader_store\": 1,\n \"device\": \"analog-four-mk2\",\n \"id\": \"0xd72a626e\",\n \"ancestors\": [\n  \"0xde5cf697\",\n  \"0x0e0edd1e\",\n  \"0x7bf2a8f8\"\n ],\n \"split\": {\n  \"track\": 2,\n  \"pattern\": 4\n },\n \"generation\": {\n  \"sound\": 1,\n  \"kit\": 1,\n  \"global\": 1,\n  \"track\": 1,\n  \"pattern\": 1,\n  \"project\": 1\n },\n \"next\": {\n  \"sound\": 0,\n  \"kit\": 28,\n  \"global\": 0,\n  \"track\": 0,\n  \"pattern\": 0,\n  \"project\": 0\n },\n \"fields\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"scope\": \"kit\",\n   \"offset\": 0,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"scope\": \"kit\",\n   \"offset\": 1,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"scope\": \"kit\",\n   \"offset\": 2,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"scope\": \"kit\",\n   \"offset\": 3,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"scope\": \"kit\",\n   \"offset\": 4,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"scope\": \"kit\",\n   \"offset\": 5,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"scope\": \"kit\",\n   \"offset\": 6,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"scope\": \"kit\",\n   \"offset\": 7,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"scope\": \"kit\",\n   \"offset\": 8,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"scope\": \"kit\",\n   \"offset\": 9,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"scope\": \"kit\",\n   \"offset\": 10,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"scope\": \"kit\",\n   \"offset\": 11,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"scope\": \"kit\",\n   \"offset\": 12,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"scope\": \"kit\",\n   \"offset\": 13,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"scope\": \"kit\",\n   \"offset\": 14,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"scope\": \"kit\",\n   \"offset\": 15,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"scope\": \"kit\",\n   \"offset\": 16,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f17\",\n   \"scope\": \"kit\",\n   \"offset\": 17,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f18\",\n   \"scope\": \"kit\",\n   \"offset\": 18,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f19\",\n   \"scope\": \"kit\",\n   \"offset\": 19,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f20\",\n   \"scope\": \"kit\",\n   \"offset\": 20,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f21\",\n   \"scope\": \"kit\",\n   \"offset\": 21,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f22\",\n   \"scope\": \"kit\",\n   \"offset\": 22,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f23\",\n   \"scope\": \"kit\",\n   \"offset\": 23,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f24\",\n   \"scope\": \"kit\",\n   \"offset\": 24,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f25\",\n   \"scope\": \"kit\",\n   \"offset\": 25,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f26\",\n   \"scope\": \"kit\",\n   \"offset\": 26,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f27\",\n   \"scope\": \"kit\",\n   \"offset\": 27,\n   \"bits\": 1\n  }\n ],\n \"freed\": [],\n \"codes\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"code\": 101,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f20\",\n   \"code\": 102,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f18\",\n   \"code\": 103,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f19\",\n   \"code\": 104,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f17\",\n   \"code\": 105,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f21\",\n   \"code\": 106,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f22\",\n   \"code\": 107,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f23\",\n   \"code\": 108,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f24\",\n   \"code\": 109,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f25\",\n   \"code\": 110,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f26\",\n   \"code\": 111,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"code\": 112,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"code\": 113,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"code\": 114,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"code\": 115,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"code\": 116,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"code\": 117,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"code\": 118,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"code\": 119,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"code\": 120,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"code\": 121,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"code\": 122,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"code\": 123,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"code\": 124,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"code\": 125,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"code\": 126,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"code\": 127,\n   \"kind\": \"fx\"\n  }\n ],\n \"freed_codes\": [],\n \"next_code\": {\n  \"synth\": 112,\n  \"fx\": 128,\n  \"cv\": 112\n }\n}\n",
+     "layout_id": 3609879150
+    },
+    {
+     "error": "the mods have more than 27 lockable parameters on the FX track"
+    }
+   ]
+  },
+  "kinds: below 112, an older core": {
+   "steps": [
+    [
+     [
+      [
+       "m",
+       "f00",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f01",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f02",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f03",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f04",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f05",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f06",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f07",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f08",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f09",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f10",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f11",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f12",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f13",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f14",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f15",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f16",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f17",
+       "kit",
+       1
+      ]
+     ],
+     [
+      [
+       "m",
+       "f00"
+      ],
+      [
+       "m",
+       "f01"
+      ],
+      [
+       "m",
+       "f02"
+      ],
+      [
+       "m",
+       "f03"
+      ],
+      [
+       "m",
+       "f04"
+      ],
+      [
+       "m",
+       "f05"
+      ],
+      [
+       "m",
+       "f06"
+      ],
+      [
+       "m",
+       "f07"
+      ],
+      [
+       "m",
+       "f08"
+      ],
+      [
+       "m",
+       "f09"
+      ],
+      [
+       "m",
+       "f10"
+      ],
+      [
+       "m",
+       "f11"
+      ],
+      [
+       "m",
+       "f12"
+      ],
+      [
+       "m",
+       "f13"
+      ],
+      [
+       "m",
+       "f14"
+      ],
+      [
+       "m",
+       "f15"
+      ],
+      [
+       "m",
+       "f16"
+      ],
+      [
+       "m",
+       "f17"
+      ]
+     ],
+     [],
+     [],
+     "0.19"
+    ],
+    [
+     [
+      [
+       "m",
+       "f00",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f01",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f02",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f03",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f04",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f05",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f06",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f07",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f08",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f09",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f10",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f11",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f12",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f13",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f14",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f15",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f16",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f17",
+       "kit",
+       1
+      ]
+     ],
+     [
+      [
+       "m",
+       "f01"
+      ],
+      [
+       "m",
+       "f02"
+      ],
+      [
+       "m",
+       "f03"
+      ],
+      [
+       "m",
+       "f04"
+      ],
+      [
+       "m",
+       "f05"
+      ],
+      [
+       "m",
+       "f06"
+      ],
+      [
+       "m",
+       "f07"
+      ],
+      [
+       "m",
+       "f08"
+      ],
+      [
+       "m",
+       "f09"
+      ],
+      [
+       "m",
+       "f10"
+      ],
+      [
+       "m",
+       "f11"
+      ],
+      [
+       "m",
+       "f12"
+      ],
+      [
+       "m",
+       "f13"
+      ],
+      [
+       "m",
+       "f14"
+      ],
+      [
+       "m",
+       "f15"
+      ],
+      [
+       "m",
+       "f16"
+      ]
+     ],
+     [],
+     [],
+     "0.18"
+    ],
+    [
+     [
+      [
+       "m",
+       "f00",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f01",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f02",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f03",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f04",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f05",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f06",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f07",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f08",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f09",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f10",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f11",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f12",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f13",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f14",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f15",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f16",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f17",
+       "kit",
+       1
+      ]
+     ],
+     [
+      [
+       "m",
+       "f00"
+      ],
+      [
+       "m",
+       "f01"
+      ],
+      [
+       "m",
+       "f02"
+      ],
+      [
+       "m",
+       "f03"
+      ],
+      [
+       "m",
+       "f04"
+      ],
+      [
+       "m",
+       "f05"
+      ],
+      [
+       "m",
+       "f06"
+      ],
+      [
+       "m",
+       "f07"
+      ],
+      [
+       "m",
+       "f08"
+      ],
+      [
+       "m",
+       "f09"
+      ],
+      [
+       "m",
+       "f10"
+      ],
+      [
+       "m",
+       "f11"
+      ],
+      [
+       "m",
+       "f12"
+      ],
+      [
+       "m",
+       "f13"
+      ],
+      [
+       "m",
+       "f14"
+      ],
+      [
+       "m",
+       "f15"
+      ],
+      [
+       "m",
+       "f16"
+      ]
+     ],
+     [],
+     [],
+     "0.18"
+    ],
+    [
+     [
+      [
+       "m",
+       "f00",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f01",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f02",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f03",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f04",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f05",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f06",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f07",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f08",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f09",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f10",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f11",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f12",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f13",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f14",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f15",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f16",
+       "kit",
+       1
+      ],
+      [
+       "m",
+       "f17",
+       "kit",
+       1
+      ]
+     ],
+     [
+      [
+       "m",
+       "f00"
+      ],
+      [
+       "m",
+       "f01"
+      ],
+      [
+       "m",
+       "f02"
+      ],
+      [
+       "m",
+       "f03"
+      ],
+      [
+       "m",
+       "f04"
+      ],
+      [
+       "m",
+       "f05"
+      ],
+      [
+       "m",
+       "f06"
+      ],
+      [
+       "m",
+       "f07"
+      ],
+      [
+       "m",
+       "f08"
+      ],
+      [
+       "m",
+       "f09"
+      ],
+      [
+       "m",
+       "f10"
+      ],
+      [
+       "m",
+       "f11"
+      ],
+      [
+       "m",
+       "f12"
+      ],
+      [
+       "m",
+       "f13"
+      ],
+      [
+       "m",
+       "f14"
+      ],
+      [
+       "m",
+       "f15"
+      ],
+      [
+       "m",
+       "f16"
+      ],
+      [
+       "m",
+       "f17"
+      ]
+     ],
+     [],
+     [],
+     "0.19"
+    ]
+   ],
+   "results": [
+    {
+     "lock": {
+      "elekloader_store": 1,
+      "device": "analog-four-mk2",
+      "id": "0x582ed8ea",
+      "ancestors": [],
+      "split": {
+       "track": 2,
+       "pattern": 4
+      },
+      "generation": {
+       "sound": 1,
+       "kit": 1,
+       "global": 1,
+       "track": 1,
+       "pattern": 1,
+       "project": 1
+      },
+      "next": {
+       "sound": 0,
+       "kit": 18,
+       "global": 0,
+       "track": 0,
+       "pattern": 0,
+       "project": 0
+      },
+      "fields": [
+       {
+        "mod": "m",
+        "sym": "f00",
+        "scope": "kit",
+        "offset": 0,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f01",
+        "scope": "kit",
+        "offset": 1,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f02",
+        "scope": "kit",
+        "offset": 2,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f03",
+        "scope": "kit",
+        "offset": 3,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f04",
+        "scope": "kit",
+        "offset": 4,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f05",
+        "scope": "kit",
+        "offset": 5,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f06",
+        "scope": "kit",
+        "offset": 6,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f07",
+        "scope": "kit",
+        "offset": 7,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f08",
+        "scope": "kit",
+        "offset": 8,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f09",
+        "scope": "kit",
+        "offset": 9,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f10",
+        "scope": "kit",
+        "offset": 10,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f11",
+        "scope": "kit",
+        "offset": 11,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f12",
+        "scope": "kit",
+        "offset": 12,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f13",
+        "scope": "kit",
+        "offset": 13,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f14",
+        "scope": "kit",
+        "offset": 14,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f15",
+        "scope": "kit",
+        "offset": 15,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f16",
+        "scope": "kit",
+        "offset": 16,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f17",
+        "scope": "kit",
+        "offset": 17,
+        "bits": 1
+       }
+      ],
+      "freed": [],
+      "codes": [
+       {
+        "mod": "m",
+        "sym": "f16",
+        "code": 101,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f17",
+        "code": 102,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f00",
+        "code": 112,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f01",
+        "code": 113,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f02",
+        "code": 114,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f03",
+        "code": 115,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f04",
+        "code": 116,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f05",
+        "code": 117,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f06",
+        "code": 118,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f07",
+        "code": 119,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f08",
+        "code": 120,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f09",
+        "code": 121,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f10",
+        "code": 122,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f11",
+        "code": 123,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f12",
+        "code": 124,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f13",
+        "code": 125,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f14",
+        "code": 126,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f15",
+        "code": 127,
+        "kind": "fx"
+       }
+      ],
+      "freed_codes": [],
+      "next_code": {
+       "synth": 112,
+       "fx": 128,
+       "cv": 112
+      }
+     },
+     "notes": [
+      "a new lockfile, layout ID 0x582ed8ea: projects and sounds saved by builds with other layouts load their mod data at defaults",
+      "m f00: 1 bits of kit storage at bit 0",
+      "m f01: 1 bits of kit storage at bit 1",
+      "m f02: 1 bits of kit storage at bit 2",
+      "m f03: 1 bits of kit storage at bit 3",
+      "m f04: 1 bits of kit storage at bit 4",
+      "m f05: 1 bits of kit storage at bit 5",
+      "m f06: 1 bits of kit storage at bit 6",
+      "m f07: 1 bits of kit storage at bit 7",
+      "m f08: 1 bits of kit storage at bit 8",
+      "m f09: 1 bits of kit storage at bit 9",
+      "m f10: 1 bits of kit storage at bit 10",
+      "m f11: 1 bits of kit storage at bit 11",
+      "m f12: 1 bits of kit storage at bit 12",
+      "m f13: 1 bits of kit storage at bit 13",
+      "m f14: 1 bits of kit storage at bit 14",
+      "m f15: 1 bits of kit storage at bit 15",
+      "m f16: 1 bits of kit storage at bit 16",
+      "m f17: 1 bits of kit storage at bit 17",
+      "m f00: lock code 112 (FX track)",
+      "m f01: lock code 113 (FX track)",
+      "m f02: lock code 114 (FX track)",
+      "m f03: lock code 115 (FX track)",
+      "m f04: lock code 116 (FX track)",
+      "m f05: lock code 117 (FX track)",
+      "m f06: lock code 118 (FX track)",
+      "m f07: lock code 119 (FX track)",
+      "m f08: lock code 120 (FX track)",
+      "m f09: lock code 121 (FX track)",
+      "m f10: lock code 122 (FX track)",
+      "m f11: lock code 123 (FX track)",
+      "m f12: lock code 124 (FX track)",
+      "m f13: lock code 125 (FX track)",
+      "m f14: lock code 126 (FX track)",
+      "m f15: lock code 127 (FX track)",
+      "m f16: lock code 101 (FX track)",
+      "m f17: lock code 102 (FX track)"
+     ],
+     "codes": [
+      "2040001000000065",
+      "2040001100000066",
+      "2040000000000070",
+      "2040000100000071",
+      "2040000200000072",
+      "2040000300000073",
+      "2040000400000074",
+      "2040000500000075",
+      "2040000600000076",
+      "2040000700000077",
+      "2040000800000078",
+      "2040000900000079",
+      "2040000a0000007a",
+      "2040000b0000007b",
+      "2040000c0000007c",
+      "2040000d0000007d",
+      "2040000e0000007e",
+      "2040000f0000007f"
+     ],
+     "ccs": [],
+     "route_codes": [
+      "2040001000000465",
+      "2040001100000466",
+      "2040000000000470",
+      "2040000100000471",
+      "2040000200000472",
+      "2040000300000473",
+      "2040000400000474",
+      "2040000500000475",
+      "2040000600000476",
+      "2040000700000477",
+      "2040000800000478",
+      "2040000900000479",
+      "2040000a0000047a",
+      "2040000b0000047b",
+      "2040000c0000047c",
+      "2040000d0000047d",
+      "2040000e0000047e",
+      "2040000f0000047f"
+     ],
+     "json": "{\n \"elekloader_store\": 1,\n \"device\": \"analog-four-mk2\",\n \"id\": \"0x582ed8ea\",\n \"ancestors\": [],\n \"split\": {\n  \"track\": 2,\n  \"pattern\": 4\n },\n \"generation\": {\n  \"sound\": 1,\n  \"kit\": 1,\n  \"global\": 1,\n  \"track\": 1,\n  \"pattern\": 1,\n  \"project\": 1\n },\n \"next\": {\n  \"sound\": 0,\n  \"kit\": 18,\n  \"global\": 0,\n  \"track\": 0,\n  \"pattern\": 0,\n  \"project\": 0\n },\n \"fields\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"scope\": \"kit\",\n   \"offset\": 0,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"scope\": \"kit\",\n   \"offset\": 1,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"scope\": \"kit\",\n   \"offset\": 2,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"scope\": \"kit\",\n   \"offset\": 3,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"scope\": \"kit\",\n   \"offset\": 4,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"scope\": \"kit\",\n   \"offset\": 5,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"scope\": \"kit\",\n   \"offset\": 6,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"scope\": \"kit\",\n   \"offset\": 7,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"scope\": \"kit\",\n   \"offset\": 8,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"scope\": \"kit\",\n   \"offset\": 9,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"scope\": \"kit\",\n   \"offset\": 10,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"scope\": \"kit\",\n   \"offset\": 11,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"scope\": \"kit\",\n   \"offset\": 12,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"scope\": \"kit\",\n   \"offset\": 13,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"scope\": \"kit\",\n   \"offset\": 14,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"scope\": \"kit\",\n   \"offset\": 15,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"scope\": \"kit\",\n   \"offset\": 16,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f17\",\n   \"scope\": \"kit\",\n   \"offset\": 17,\n   \"bits\": 1\n  }\n ],\n \"freed\": [],\n \"codes\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"code\": 101,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f17\",\n   \"code\": 102,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"code\": 112,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"code\": 113,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"code\": 114,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"code\": 115,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"code\": 116,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"code\": 117,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"code\": 118,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"code\": 119,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"code\": 120,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"code\": 121,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"code\": 122,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"code\": 123,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"code\": 124,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"code\": 125,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"code\": 126,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"code\": 127,\n   \"kind\": \"fx\"\n  }\n ],\n \"freed_codes\": [],\n \"next_code\": {\n  \"synth\": 112,\n  \"fx\": 128,\n  \"cv\": 112\n }\n}\n",
+     "layout_id": 1479465194
+    },
+    {
+     "lock": {
+      "elekloader_store": 1,
+      "device": "analog-four-mk2",
+      "id": "0xca5401fc",
+      "ancestors": [
+       "0x582ed8ea"
+      ],
+      "split": {
+       "track": 2,
+       "pattern": 4
+      },
+      "generation": {
+       "sound": 1,
+       "kit": 1,
+       "global": 1,
+       "track": 1,
+       "pattern": 1,
+       "project": 1
+      },
+      "next": {
+       "sound": 0,
+       "kit": 18,
+       "global": 0,
+       "track": 0,
+       "pattern": 0,
+       "project": 0
+      },
+      "fields": [
+       {
+        "mod": "m",
+        "sym": "f00",
+        "scope": "kit",
+        "offset": 0,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f01",
+        "scope": "kit",
+        "offset": 1,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f02",
+        "scope": "kit",
+        "offset": 2,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f03",
+        "scope": "kit",
+        "offset": 3,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f04",
+        "scope": "kit",
+        "offset": 4,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f05",
+        "scope": "kit",
+        "offset": 5,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f06",
+        "scope": "kit",
+        "offset": 6,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f07",
+        "scope": "kit",
+        "offset": 7,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f08",
+        "scope": "kit",
+        "offset": 8,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f09",
+        "scope": "kit",
+        "offset": 9,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f10",
+        "scope": "kit",
+        "offset": 10,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f11",
+        "scope": "kit",
+        "offset": 11,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f12",
+        "scope": "kit",
+        "offset": 12,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f13",
+        "scope": "kit",
+        "offset": 13,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f14",
+        "scope": "kit",
+        "offset": 14,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f15",
+        "scope": "kit",
+        "offset": 15,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f16",
+        "scope": "kit",
+        "offset": 16,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f17",
+        "scope": "kit",
+        "offset": 17,
+        "bits": 1
+       }
+      ],
+      "freed": [],
+      "codes": [
+       {
+        "mod": "m",
+        "sym": "f16",
+        "code": 112,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f01",
+        "code": 113,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f02",
+        "code": 114,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f03",
+        "code": 115,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f04",
+        "code": 116,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f05",
+        "code": 117,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f06",
+        "code": 118,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f07",
+        "code": 119,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f08",
+        "code": 120,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f09",
+        "code": 121,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f10",
+        "code": 122,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f11",
+        "code": 123,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f12",
+        "code": 124,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f13",
+        "code": 125,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f14",
+        "code": 126,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f15",
+        "code": 127,
+        "kind": "fx"
+       }
+      ],
+      "freed_codes": [
+       {
+        "mod": "m",
+        "sym": "f17",
+        "code": 102,
+        "kind": "fx"
+       }
+      ],
+      "next_code": {
+       "synth": 112,
+       "fx": 128,
+       "cv": 112
+      }
+     },
+     "notes": [
+      "m f16: lock code 101 (FX track) freed: this build's core has none below 112",
+      "m f17: lock code 102 (FX track) kept for it while it is out of the build",
+      "m f00: lock code 112 (FX track) kept for it while it is out of the build",
+      "m f16: lock code 112 (FX track) (was m f00's)",
+      "layout ID 0xca5401fc (from 0x582ed8ea, whose projects it still reads)"
+     ],
+     "codes": [
+      "2040001000000070",
+      "2040000100000071",
+      "2040000200000072",
+      "2040000300000073",
+      "2040000400000074",
+      "2040000500000075",
+      "2040000600000076",
+      "2040000700000077",
+      "2040000800000078",
+      "2040000900000079",
+      "2040000a0000007a",
+      "2040000b0000007b",
+      "2040000c0000007c",
+      "2040000d0000007d",
+      "2040000e0000007e",
+      "2040000f0000007f"
+     ],
+     "ccs": [],
+     "route_codes": [
+      "2040001000000470",
+      "2040000100000471",
+      "2040000200000472",
+      "2040000300000473",
+      "2040000400000474",
+      "2040000500000475",
+      "2040000600000476",
+      "2040000700000477",
+      "2040000800000478",
+      "2040000900000479",
+      "2040000a0000047a",
+      "2040000b0000047b",
+      "2040000c0000047c",
+      "2040000d0000047d",
+      "2040000e0000047e",
+      "2040000f0000047f"
+     ],
+     "json": "{\n \"elekloader_store\": 1,\n \"device\": \"analog-four-mk2\",\n \"id\": \"0xca5401fc\",\n \"ancestors\": [\n  \"0x582ed8ea\"\n ],\n \"split\": {\n  \"track\": 2,\n  \"pattern\": 4\n },\n \"generation\": {\n  \"sound\": 1,\n  \"kit\": 1,\n  \"global\": 1,\n  \"track\": 1,\n  \"pattern\": 1,\n  \"project\": 1\n },\n \"next\": {\n  \"sound\": 0,\n  \"kit\": 18,\n  \"global\": 0,\n  \"track\": 0,\n  \"pattern\": 0,\n  \"project\": 0\n },\n \"fields\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"scope\": \"kit\",\n   \"offset\": 0,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"scope\": \"kit\",\n   \"offset\": 1,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"scope\": \"kit\",\n   \"offset\": 2,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"scope\": \"kit\",\n   \"offset\": 3,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"scope\": \"kit\",\n   \"offset\": 4,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"scope\": \"kit\",\n   \"offset\": 5,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"scope\": \"kit\",\n   \"offset\": 6,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"scope\": \"kit\",\n   \"offset\": 7,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"scope\": \"kit\",\n   \"offset\": 8,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"scope\": \"kit\",\n   \"offset\": 9,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"scope\": \"kit\",\n   \"offset\": 10,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"scope\": \"kit\",\n   \"offset\": 11,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"scope\": \"kit\",\n   \"offset\": 12,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"scope\": \"kit\",\n   \"offset\": 13,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"scope\": \"kit\",\n   \"offset\": 14,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"scope\": \"kit\",\n   \"offset\": 15,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"scope\": \"kit\",\n   \"offset\": 16,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f17\",\n   \"scope\": \"kit\",\n   \"offset\": 17,\n   \"bits\": 1\n  }\n ],\n \"freed\": [],\n \"codes\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"code\": 112,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"code\": 113,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"code\": 114,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"code\": 115,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"code\": 116,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"code\": 117,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"code\": 118,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"code\": 119,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"code\": 120,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"code\": 121,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"code\": 122,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"code\": 123,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"code\": 124,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"code\": 125,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"code\": 126,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"code\": 127,\n   \"kind\": \"fx\"\n  }\n ],\n \"freed_codes\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f17\",\n   \"code\": 102,\n   \"kind\": \"fx\"\n  }\n ],\n \"next_code\": {\n  \"synth\": 112,\n  \"fx\": 128,\n  \"cv\": 112\n }\n}\n",
+     "layout_id": 3394503164
+    },
+    {
+     "error": "the mods have more than 16 lockable parameters on the FX track"
+    },
+    {
+     "lock": {
+      "elekloader_store": 1,
+      "device": "analog-four-mk2",
+      "id": "0xe5e23070",
+      "ancestors": [
+       "0xca5401fc",
+       "0x582ed8ea"
+      ],
+      "split": {
+       "track": 2,
+       "pattern": 4
+      },
+      "generation": {
+       "sound": 1,
+       "kit": 1,
+       "global": 1,
+       "track": 1,
+       "pattern": 1,
+       "project": 1
+      },
+      "next": {
+       "sound": 0,
+       "kit": 18,
+       "global": 0,
+       "track": 0,
+       "pattern": 0,
+       "project": 0
+      },
+      "fields": [
+       {
+        "mod": "m",
+        "sym": "f00",
+        "scope": "kit",
+        "offset": 0,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f01",
+        "scope": "kit",
+        "offset": 1,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f02",
+        "scope": "kit",
+        "offset": 2,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f03",
+        "scope": "kit",
+        "offset": 3,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f04",
+        "scope": "kit",
+        "offset": 4,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f05",
+        "scope": "kit",
+        "offset": 5,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f06",
+        "scope": "kit",
+        "offset": 6,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f07",
+        "scope": "kit",
+        "offset": 7,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f08",
+        "scope": "kit",
+        "offset": 8,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f09",
+        "scope": "kit",
+        "offset": 9,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f10",
+        "scope": "kit",
+        "offset": 10,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f11",
+        "scope": "kit",
+        "offset": 11,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f12",
+        "scope": "kit",
+        "offset": 12,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f13",
+        "scope": "kit",
+        "offset": 13,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f14",
+        "scope": "kit",
+        "offset": 14,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f15",
+        "scope": "kit",
+        "offset": 15,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f16",
+        "scope": "kit",
+        "offset": 16,
+        "bits": 1
+       },
+       {
+        "mod": "m",
+        "sym": "f17",
+        "scope": "kit",
+        "offset": 17,
+        "bits": 1
+       }
+      ],
+      "freed": [],
+      "codes": [
+       {
+        "mod": "m",
+        "sym": "f00",
+        "code": 101,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f17",
+        "code": 103,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f16",
+        "code": 112,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f01",
+        "code": 113,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f02",
+        "code": 114,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f03",
+        "code": 115,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f04",
+        "code": 116,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f05",
+        "code": 117,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f06",
+        "code": 118,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f07",
+        "code": 119,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f08",
+        "code": 120,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f09",
+        "code": 121,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f10",
+        "code": 122,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f11",
+        "code": 123,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f12",
+        "code": 124,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f13",
+        "code": 125,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f14",
+        "code": 126,
+        "kind": "fx"
+       },
+       {
+        "mod": "m",
+        "sym": "f15",
+        "code": 127,
+        "kind": "fx"
+       }
+      ],
+      "freed_codes": [],
+      "next_code": {
+       "synth": 112,
+       "fx": 128,
+       "cv": 112
+      }
+     },
+     "notes": [
+      "m f00: lock code 101 (FX track)",
+      "m f17: lock code 103 (FX track)",
+      "layout ID 0xe5e23070 (from 0xca5401fc, whose projects it still reads)"
+     ],
+     "codes": [
+      "2040000000000065",
+      "2040001100000067",
+      "2040001000000070",
+      "2040000100000071",
+      "2040000200000072",
+      "2040000300000073",
+      "2040000400000074",
+      "2040000500000075",
+      "2040000600000076",
+      "2040000700000077",
+      "2040000800000078",
+      "2040000900000079",
+      "2040000a0000007a",
+      "2040000b0000007b",
+      "2040000c0000007c",
+      "2040000d0000007d",
+      "2040000e0000007e",
+      "2040000f0000007f"
+     ],
+     "ccs": [],
+     "route_codes": [
+      "2040000000000465",
+      "2040001100000467",
+      "2040001000000470",
+      "2040000100000471",
+      "2040000200000472",
+      "2040000300000473",
+      "2040000400000474",
+      "2040000500000475",
+      "2040000600000476",
+      "2040000700000477",
+      "2040000800000478",
+      "2040000900000479",
+      "2040000a0000047a",
+      "2040000b0000047b",
+      "2040000c0000047c",
+      "2040000d0000047d",
+      "2040000e0000047e",
+      "2040000f0000047f"
+     ],
+     "json": "{\n \"elekloader_store\": 1,\n \"device\": \"analog-four-mk2\",\n \"id\": \"0xe5e23070\",\n \"ancestors\": [\n  \"0xca5401fc\",\n  \"0x582ed8ea\"\n ],\n \"split\": {\n  \"track\": 2,\n  \"pattern\": 4\n },\n \"generation\": {\n  \"sound\": 1,\n  \"kit\": 1,\n  \"global\": 1,\n  \"track\": 1,\n  \"pattern\": 1,\n  \"project\": 1\n },\n \"next\": {\n  \"sound\": 0,\n  \"kit\": 18,\n  \"global\": 0,\n  \"track\": 0,\n  \"pattern\": 0,\n  \"project\": 0\n },\n \"fields\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"scope\": \"kit\",\n   \"offset\": 0,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"scope\": \"kit\",\n   \"offset\": 1,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"scope\": \"kit\",\n   \"offset\": 2,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"scope\": \"kit\",\n   \"offset\": 3,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"scope\": \"kit\",\n   \"offset\": 4,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"scope\": \"kit\",\n   \"offset\": 5,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"scope\": \"kit\",\n   \"offset\": 6,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"scope\": \"kit\",\n   \"offset\": 7,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"scope\": \"kit\",\n   \"offset\": 8,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"scope\": \"kit\",\n   \"offset\": 9,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"scope\": \"kit\",\n   \"offset\": 10,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"scope\": \"kit\",\n   \"offset\": 11,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"scope\": \"kit\",\n   \"offset\": 12,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"scope\": \"kit\",\n   \"offset\": 13,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"scope\": \"kit\",\n   \"offset\": 14,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"scope\": \"kit\",\n   \"offset\": 15,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"scope\": \"kit\",\n   \"offset\": 16,\n   \"bits\": 1\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f17\",\n   \"scope\": \"kit\",\n   \"offset\": 17,\n   \"bits\": 1\n  }\n ],\n \"freed\": [],\n \"codes\": [\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f00\",\n   \"code\": 101,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f17\",\n   \"code\": 103,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f16\",\n   \"code\": 112,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f01\",\n   \"code\": 113,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f02\",\n   \"code\": 114,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f03\",\n   \"code\": 115,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f04\",\n   \"code\": 116,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f05\",\n   \"code\": 117,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f06\",\n   \"code\": 118,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f07\",\n   \"code\": 119,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f08\",\n   \"code\": 120,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f09\",\n   \"code\": 121,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f10\",\n   \"code\": 122,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f11\",\n   \"code\": 123,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f12\",\n   \"code\": 124,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f13\",\n   \"code\": 125,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f14\",\n   \"code\": 126,\n   \"kind\": \"fx\"\n  },\n  {\n   \"mod\": \"m\",\n   \"sym\": \"f15\",\n   \"code\": 127,\n   \"kind\": \"fx\"\n  }\n ],\n \"freed_codes\": [],\n \"next_code\": {\n  \"synth\": 112,\n  \"fx\": 128,\n  \"cv\": 112\n }\n}\n",
+     "layout_id": 3856806000
     }
    ]
   },

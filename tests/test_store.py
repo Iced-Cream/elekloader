@@ -343,7 +343,7 @@ A4 = 'analog-four-mk2'
 def test_a4_codes_are_per_track_kind():
     """core-a4mk2 0.5: a sound field's code is the synth tracks', a kit field's the FX track's, or the CV
     track's with "track": "cv", each kind from 0x70; a field that changes kind gets a new code, and a
-    17th field of a kind is refused."""
+    28th field of a kind (with a core before 0.19 a 17th) is refused."""
     decls = [('a', 's', 'sound', 7), ('a', 'k', 'kit', 7), ('a', 'c', 'kit', 7)]
     locks = [('a', 's'), ('a', 'k'), ('a', 'c')]
     l1, _ = store.allocate(None, decls, A4, None, locks, (), cvs=[('a', 'c')])
@@ -356,10 +356,42 @@ def test_a4_codes_are_per_track_kind():
     l3, _ = store.allocate(l1, decls, A4, None, locks, (), cvs=[])
     assert [(c['sym'], c['code'], c['kind']) for c in l3['codes']] == \
         [('s', 0x70, 'synth'), ('k', 0x70, 'fx'), ('c', 0x71, 'fx')] and l3['id'] != l1['id']
-    many = [('m', 'f%d' % i, 'kit', 1) for i in range(17)]
-    store.allocate(None, many[:16], A4, None, [d[:2] for d in many[:16]])
-    assert 'more than 16 lockable parameters on the FX track' in \
-        refused(store.allocate, None, many, A4, None, [d[:2] for d in many])
+    many = [('m', 'f%02d' % i, 'kit', 1) for i in range(28)]
+    for n, core in ((27, None), (27, '0.19'), (16, '0.18')):
+        store.allocate(None, many[:n], A4, core, [d[:2] for d in many[:n]])
+        assert 'more than %d lockable parameters on the FX track' % n in \
+            refused(store.allocate, None, many[:n + 1], A4, core, [d[:2] for d in many[:n + 1]])
+
+
+def test_a4_codes_below_112_come_last_and_need_core_019():
+    """core-a4mk2 0.19: 101..111 are given out after 112..127, so a build with 16 or fewer a kind is the one an
+    older core gets; "next_code" never goes below 112; a core without them frees such a code."""
+    many = [('m', 'f%02d' % i, 'kit', 1) for i in range(27)]
+    lk = [d[:2] for d in many]
+    assert store.allocate(None, many[:16], A4, '0.19', lk[:16]) == store.allocate(None, many[:16], A4, '0.18', lk[:16])
+    l16, _ = store.allocate(None, many[:16], A4, '0.19', lk[:16])
+    l27, _ = store.allocate(l16, many, A4, '0.19', lk)
+    code = {c['sym']: c['code'] for c in l27['codes']}
+    assert [code[s] for _m, s in lk] == list(range(112, 128)) + list(range(101, 112))
+    assert l27['next_code'] == {'synth': 112, 'fx': 128, 'cv': 112}
+    store.check_lock(l27, A4)
+    assert store.allocate(l27, many, A4, '0.19', lk)[0] == l27
+    # one goes and comes back to its code
+    out, _ = store.allocate(l27, many[:20] + many[21:], A4, '0.19', lk[:20] + lk[21:])
+    assert {c['sym']: c['code'] for c in out['freed_codes']} == {'f20': 105}
+    assert {c['sym']: c['code'] for c in store.allocate(out, many, A4, '0.19', lk)[0]['codes']} == code
+    # an older core: f16 (101) can't stay; with a code of the range freed it takes that one
+    old, notes = store.allocate(l27, many[1:17], A4, '0.18', lk[1:17])
+    assert {c['sym']: c['code'] for c in old['codes']}['f16'] == 112
+    assert any("lock code 101 (FX track) freed: this build's core has none below 112" in n for n in notes), notes
+    assert 'more than 16' in refused(store.allocate, l27, many[:17], A4, '0.18', lk[:17])
+    # what the +Drive holds below 112 is nothing an older core can give out
+    drive = {'id': '0x00000001', 'low': {s: 0xFFFF for s in store.SCOPES},
+             'codes': {'synth': [], 'fx': list(range(101, 128)), 'cv': []}, 'ccs': []}
+    one, _ = store.allocate(None, many[:1], A4, '0.18', lk[:1], drive=drive)
+    assert one['codes'][0]['code'] == 112
+    one, _ = store.allocate(None, many[:1], A4, '0.19', lk[:1], drive=dict(drive, codes=dict(drive['codes'], fx=list(range(103, 128)))))
+    assert one['codes'][0]['code'] == 101 and one['next_code']['fx'] == 128
 
 
 def test_a4_ccs():

@@ -10,7 +10,7 @@
  * {field, id, min, max, short name, name, category} to core_lock_params. A
  * parameter with a code and an entry is lockable.
  *
- * Codes are numbered per track kind, 0x70..0x7f each: the synth tracks'
+ * Codes are numbered per track kind, 0x65..0x7f each: the synth tracks'
  * (1..4, sound fields), the FX track's (5, kit fields) and the CV track's
  * (6, kit fields declared "track": "cv", CV_FLAG in the table). Stock keeps
  * a parameter table per kind, and a code is a column of a step record on a
@@ -20,14 +20,13 @@
  * A parameter's page knob (its id) is one stock does not have: stock's
  * records end at 0x126, and every accessor maps a higher id to record 0. Its
  * pseudo id, the id core gives it in stock's lists (destinations, from part
- * 2), is 0x127 + 16 x kind + code - 0x70.
+ * 2), is 0x127 + 27 x kind + code - 0x65.
  */
 
 #include <stdint.h>
 
-#define FIRST_CODE 0x70
-#define LAST_CODE 0x7f
-#define CODES 16
+#include "codes.h"
+
 #define KINDS 3                               /* synth, FX, CV */
 #define PSEUDO 0x127
 #define CV_FLAG 0x800                         /* in core_lock_codes: a CV track's kit field */
@@ -112,9 +111,9 @@ int core_lock_on_track(const struct core_lock_param *p, int track)
 }
 
 /* a field's code (and kind) in one probe or a few: an open hash of the fields
- * in core_lock_codes (at most 48), made once, on the first ask, with
+ * in core_lock_codes (at most 81), made once, on the first ask, with
  * interrupts masked, by whichever context asks first (core-ar2 0.10's) */
-#define HASH 128
+#define HASH 256
 static unsigned hash_field[HASH];
 static unsigned char hash_code[HASH], hash_kind[HASH];
 static volatile int hashed;
@@ -159,7 +158,7 @@ static int slot_of(unsigned field)
     return -1;
 }
 
-/* the field's code (0x70..0x7f), or 0 */
+/* the field's code (0x65..0x7f), or 0 */
 int core_lock_code(unsigned field)
 {
     int h = slot_of(field);

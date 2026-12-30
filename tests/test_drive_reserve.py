@@ -236,7 +236,7 @@ def test_a4_reserve_keeps_codes_per_kind():
 
 def test_a4_a_later_build_skips_the_drives_codes_of_its_own_kind():
     # L2 drops s000, s001 and f000 and adds 6 synth and 11 FX fields: without the .store the synth codes run
-    # 122..127 and the FX ones 116..126, into the +Drive's; with it they stop below them and take freed ones.
+    # 122..127 and the FX ones 116..126, into the +Drive's; with it they stop below them and go on at 101.
     # The CV kind grows into 126, which only the FX kind's +Drive field holds
     l1, fl, p1 = a4_setup()
     r = ds.reserve(ds.decode(p1.bytes))
@@ -263,11 +263,11 @@ def test_a4_a_later_build_skips_the_drives_codes_of_its_own_kind():
 def test_a4_only_the_drives_codes_left_takes_one_with_a_note():
     l1, fl, p1 = a4_setup()                      # synth 112..121; the +Drive has 127
     r = ds.reserve(ds.decode(p1.bytes))
-    l2, notes = a4_build(l1, fl + a4_fields(6, 'synth', 100), r)
+    l2, notes = a4_build(l1, fl + a4_fields(17, 'synth', 100), r)       # and 101..111
     assert [n for n in notes if 'a +Drive field holds' in n and '(synth tracks)' in n], notes
     try:
-        a4_build(l1, fl + a4_fields(7, 'synth', 100), r)
-        raise AssertionError('more than 16 synth codes')
+        a4_build(l1, fl + a4_fields(18, 'synth', 100), r)
+        raise AssertionError('more than 27 synth codes')
     except ModError as e:
         assert 'the synth tracks' in str(e)
 

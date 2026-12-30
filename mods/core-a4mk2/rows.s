@@ -221,9 +221,9 @@ core_trig_list:
 
 | 0x400b51f6, the wrapper's lock set (wrapper, step, column, value, fine),
 | as trig paste makes it: `lea -12(%sp),%sp; movem.l %d2-%d3/%a2,(%sp)`. A
-| column of 0x70 or more is a mod lock.
+| column of FIRST_CODE (codes.h) or more is a mod lock.
 core_lock_paste:
-        moveq   #0x6f,%d0
+        moveq   #0x64,%d0                 | FIRST_CODE - 1
         cmp.l   12(%sp),%d0
         blt.s   1f
         lea     -12(%sp),%sp

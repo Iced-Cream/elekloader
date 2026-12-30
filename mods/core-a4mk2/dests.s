@@ -42,11 +42,11 @@ core_id_index:
 2:      rts
 
 | 0x400077d2, (record kind, engine index) to id: `move.l %d2,-(%sp); moveq
-| #111,%d2; move.l 8(%sp),%d0`. An index above 0x6f, which stock answers 0,
-| is a code: its pseudo id.
+| #111,%d2; move.l 8(%sp),%d0`. An index from FIRST_CODE (codes.h) up, which
+| stock answers 0, is a code: its pseudo id.
 core_index_id:
         move.l  8(%sp),%d1
-        moveq   #0x70,%d0
+        moveq   #0x65,%d0                 | FIRST_CODE
         cmp.l   %d0,%d1
         bcs.s   1f
         move.l  %d1,-(%sp)

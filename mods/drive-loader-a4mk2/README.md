@@ -1,11 +1,11 @@
 # drive-loader-a4mk2: the +Drive mods loader for the Analog Four MKII
 
-The flashed part of +Drive mods on the A4 MKII, OS 1.56, on core-a4mk2 0.12 and newer: mods kept as
+The flashed part of +Drive mods on the A4 MKII, OS 1.56, on core-a4mk2 0.19 and newer: mods kept as
 files in `/mods` on the A4's +Drive are linked into the +Drive mods' area at boot, so they can be
 added and removed without reflashing. It is drive-loader-ar2 (the Analog Rytm MKII's, docs/DRIVE.md)
 carried over as a mod of its own; what differs is the A4's +Drive, which has no file system.
 
-State: for stock 1.56 and core-a4mk2 0.12; the store runs on the computer (tests/test_drive_a4_store.py). The MODS
+State: for stock 1.56 and core-a4mk2 0.19; the store runs on the computer (tests/test_drive_a4_store.py). The MODS
 page, drawn with core's std1 helpers, is in [PAGE.md](PAGE.md); TELOS's SysEx transfer in
 [TELOS.md](TELOS.md); the hidden mod library (every mod stored once in `/mods/.lib`, the
 folders holding pointers to it) in [LIBRARY.md](LIBRARY.md); per-project mods (each project
@@ -171,7 +171,7 @@ packed layout. `DS_COLD` is 128 here (64 is `DS_CV`).
 | `names.inc` | `.units` (drive-loader-ar2 0.15's) | the route's names |
 | `park.c`, `park.h` | `.store` formats 2, 3, 7 and 8 (tests/test_drive_a4_park.py) | parked mods, the build list's saved data `*` |
 | `dlink.c` | storage fields as the A4 takes them: `"track": "cv"`, `"mod"` on a kit field, no `"lfo"`; `abs16`; std1; +Drive collections with `DL_COLLECTIONS`; knob ids, id pools; the payload skip is built only with `DL_PAYLOAD_SKIP` | the linker |
-| `dstore.c`, `dstore.h` | lock codes per track kind (0x70..0x7f each), the A4's CC pool, `.store` formats 2, 3, 7 and 8 (tests/test_drive_a4_dstore_host.py) | +Drive storage |
+| `dstore.c`, `dstore.h` | lock codes per track kind (0x65..0x7f each), the A4's CC pool, `.store` formats 2, 3, 7 and 8 (tests/test_drive_a4_dstore_host.py) | +Drive storage |
 | `dl.h`, `flush.s` | comments, `DL_PAYLOAD_SKIP` and `DL_COLLECTIONS` | the linker's interface; the site writes and cache push, by line address (the A4 sets the Rytm's CACR and ACR0) |
 | `skip.c`, `skip.h`, `payload.c` | `payload.c` checks the file's sector too | payload skip while staging (tests/test_drive_payload_skip.py), the Drive payload table, its API and reader (tests/test_drive_a4_payload.py) |
 | `page.c`, `page.s`, `clip.inc` | model kept, view new (std1; stock addresses only for the row's label and icon, `page.s`) | the MODS page ([PAGE.md](PAGE.md); tests/test_drive_a4_page.py) |
@@ -194,7 +194,7 @@ switch, the card's own sector count, boot time with a full area.
 ```bash
 python -m elekloader.sdk.build mods/core-a4mk2 --stock Analog-Four_MKII_OS1.56.syx
 python -m elekloader.sdk.build mods/drive-loader-a4mk2 --stock Analog-Four_MKII_OS1.56.syx
-python -m elekloader.patch --stock Analog-Four_MKII_OS1.56.syx --mod core-0.12.elemod --mod drive-loader-0.7.elemod --out test.syx --version XXXX
+python -m elekloader.patch --stock Analog-Four_MKII_OS1.56.syx --mod core-0.19.elemod --mod drive-loader-0.17.elemod --out test.syx --version XXXX
 ```
 
 `-DDL_TEST_DIR` keeps the mods in `/~T MODS` for a unit run under the test rules; `-DDL_TEST_ARMED`

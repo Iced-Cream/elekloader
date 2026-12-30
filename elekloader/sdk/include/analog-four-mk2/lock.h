@@ -8,8 +8,8 @@
  * A storage field declared "lock": true gets a lock code from the build's
  * lockfile. A sound field is a parameter of the synth tracks (1..4), a kit
  * field of the FX track (5), or of the CV track (6) when it also declares
- * "track": "cv". Codes are 0x70..0x7f, numbered per kind, so a build has at
- * most 16 lockable parameters of each kind. A mod registers each one through
+ * "track": "cv". Codes are 0x65..0x7f, numbered per kind, so a build has at
+ * most 27 lockable parameters of each kind (16 before core-a4mk2 0.19). A mod registers each one through
  * the table core_lock_params:
  *
  *     "storage": [{"sym": "my_depth", "scope": "sound", "bits": 7, "lock": true}],
@@ -43,7 +43,7 @@ struct core_lock_param {
 
 #define CORE_LOCK_CATEGORY(s) ((s) + 0 * sizeof(char[sizeof(s) <= 5 ? 1 : -1]))
 
-/* the field's lock code (0x70..0x7f), or 0 when it has none */
+/* the field's lock code (0x65..0x7f), or 0 when it has none */
 int core_lock_code(unsigned field);
 
 /* the field's kind: 0 the synth tracks, 1 FX, 2 CV; -1 when it is not lockable */

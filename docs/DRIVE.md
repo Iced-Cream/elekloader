@@ -418,7 +418,7 @@ destination field too and so a little more RAM.
   highest code; kept while the field keeps its place, kept for a parked
   field, and the one freed longest ago is given out once the codes above
   the build's are gone. A code the build has taken since is given up. On
-  the Analog Four MKII all of this is per track kind (0x70..0x7f each): a
+  the Analog Four MKII all of this is per track kind (0x65..0x7f each): a
   sound field's code is the synth tracks', a kit field's the FX track's, or
   the CV track's with `"track": "cv"`; a code freed in one kind is given out
   again only in that kind, and a field whose kind changes takes a new code.
