@@ -52,9 +52,10 @@ an engine without extras pays nothing, and one that only reports can read
 every few blocks.
 
 **Engine ids come from the build.** A sound keeps the number, so a build
-with other oscillators needs the earlier build's lockfile, and an
-oscillator moved between the flashed image and the +Drive can change its
-id: its sounds then need picking again. Knob D's marker stands at the id, so
+with other oscillators needs the earlier build's lockfile. The Drive Loader
+keeps a +Drive mod's ids in `/mods/.store`, whatever else comes or goes. An
+oscillator moved between the flashed image and the +Drive can change its id:
+its sounds then need picking again. Knob D's marker stands at the id, so
 it can jump about while D goes through the list.
 
 **`dosc_watch`** tells a mod in the UI tick that a track's sound changed
