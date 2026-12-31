@@ -4183,8 +4183,9 @@ The engine reads the main values with `A4V_WORD(p, DOSC_WORD_SNH)` and the
 extras with `dosc_values(p, x)`, locks and modulation in. The extras are
 stored and locked as 0..127 and spread over their range. `dosc_watch` tells
 a mod when a track's oscillator changes. A report-only engine
-(`A4V_REPORT`) is chosen the same way. `examples/digiosc-check-a4mk2` is a
-small client.
+(`A4V_REPORT`) is chosen the same way, and asks `dosc_due(p)` whether to
+read the extras in a block, as each read costs time.
+`examples/digiosc-check-a4mk2` is a small client.
 
 ### SMPL machines (smpl-machines, Analog Rytm MKII)
 

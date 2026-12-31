@@ -51,10 +51,12 @@ pool (alone on the +Drive: 101, 100, 97, 96 and 63).
 COL, FAD and LEV only: core does not reach a mod's knobs there. Copying the
 sound or the kit takes the oscillator and its extras along.
 
-**Reading the extras costs time**, about 0.4 % of an audio block a value and
-voice in the emulator. `dosc_values` runs only when an engine calls it, so
-an engine without extras pays nothing, and one that only reports can read
-every few blocks.
+**Reading the extras costs time**: with core 0.21 all five take 0.75 % of
+an audio block a voice in the emulator, up to 1.35 % under an LFO (about 2 %
+with core 0.20). `dosc_values` runs only when an engine calls it, so an
+engine without extras pays nothing. One that only reports asks `dosc_due`
+first: it reads one voice a block in turn, and every voice in the block its
+note starts, where locks count.
 
 **Engine ids come from the build.** A sound keeps the number, so a build
 with other oscillators needs the earlier build's lockfile. The Drive Loader

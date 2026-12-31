@@ -19,6 +19,7 @@
 #define BLOCK (*(const volatile uint32_t *)0x41865518u)
 #define NCO(v, o) (*(const volatile uint32_t *)(0x80006a2cu + 8 * (v) + 4 * (o)))
 #define WORD(p, v) (*(const volatile uint16_t *)(0x80005af0u + 8 * (p) + 2 * (v)))
+#define DTIM0 (*(volatile uint32_t *)0xFC07000Cu)
 #define LOG 128
 #define TRACE 512
 #define WATCH 32
@@ -46,6 +47,7 @@ struct digiosc_check {
         uint16_t snh, col, fad;
         int32_t s[FRAMES];
     } cap[CAPS];
+    uint32_t reads, ticks, most;        /* dosc_values alone, in ticks of DMA timer 0 (a block: 88,284) */
 };
 volatile struct digiosc_check digiosc_check;
 
@@ -57,13 +59,24 @@ static const int16_t low[DOSC_XS] = {0, -24, 0, 0, 10}, high[DOSC_XS] = {127, 24
 static void report(const struct a4v_play *p, int32_t *out)
 {
     volatile struct digiosc_check *c = &digiosc_check;
-    int32_t x[DOSC_XS] = {0};
+    static int32_t kept[VOICES][DOSC_XS];
+    int32_t *x = kept[p->voice];
     unsigned i, k;
+    uint32_t t;
     c->calls++;
     if (out)
         c->bad_call++;
-    if (!(p->flags & A4V_LEFT)) {
+    if (p->flags & A4V_LEFT)
+        for (k = 0; k < DOSC_XS; k++)
+            x[k] = 0;
+    else if (dosc_due(p)) {
+        t = DTIM0;
         dosc_values(p, x);
+        t = DTIM0 - t;
+        c->reads++;
+        c->ticks += t;
+        if (t > c->most)
+            c->most = t;
         for (k = 0; k < DOSC_XS; k++)
             if (x[k] < low[k] * 256 || x[k] > high[k] * 256)
                 c->bad_range++;

@@ -85,6 +85,22 @@ struct dosc_osc {
  * step, so round a list's: (x[k] + 128) >> 8. Each call reads them again. */
 void dosc_values(const struct a4v_play *p, int32_t x[DOSC_XS]);
 
+/* Whether to read them in this block, for an engine that keeps the last ones
+ * (a report-only one, which sends what changed): at a note's start, a
+ * trigless trig and a taken voice, whose locks count from that block, else
+ * one voice a block in turn, so each every 4 blocks (2.7 ms). A read after
+ * blocks without one gives what reading every block would.
+ *
+ *     static int32_t x[A4V_VOICES][DOSC_XS];
+ *     if (!(p->flags & A4V_LEFT) && dosc_due(p))
+ *         dosc_values(p, x[p->voice]);
+ */
+static inline int dosc_due(const struct a4v_play *p)
+{
+    return p->flags & (A4V_START | A4V_TRIGLESS | A4V_TAKEN) ||
+           ((*(const volatile uint32_t *)0x41865518u + p->voice) & 3) == 0;     /* stock's block count */
+}
+
 /* UI task. sound: a live sound item (core_current_sound_item(), moments.h).
  * The oscillator it picks, 0 for stock's noise or one this build lacks; and
  * its extra value k as stored, in whole steps, 0 for a knob it does not have. */
