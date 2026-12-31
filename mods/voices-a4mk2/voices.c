@@ -196,6 +196,8 @@ static inline int silent(unsigned v)
     return !run[v].gate && AMP_LEVEL(v) == 0;
 }
 
+static uint8_t fresh;                   /* a4v_play's, this block's */
+
 static void call(unsigned v, const struct a4v_engine *e, unsigned t, unsigned flags, int32_t *out)
 {
     const struct held *h = &held[t];
@@ -208,6 +210,7 @@ static void call(unsigned v, const struct a4v_engine *e, unsigned t, unsigned fl
     p.note = VOICE_NOTE(v) >> 16;
     p.velocity = VOICE_VELOCITY(v) >> 8;
     p.count = h->n;
+    p.fresh = fresh;
     for (i = 0; i < A4V_NOTES; i++) {
         p.notes[i] = i < h->n ? h->e[i].note : 0;
         p.velocities[i] = i < h->n ? h->e[i].velocity : 0;
@@ -285,8 +288,14 @@ void a4v_mix(int32_t *bufs, const int32_t *voice_track)
     uint32_t macsr, acc0, acc1, acc2, acc3, ext01, ext23;
     unsigned v, any = 0;
     (void)voice_track;
-    for (v = 0; v < A4V_VOICES; v++)
-        any |= run[v].next || run[v].e;
+    fresh = 0;
+    for (v = 0; v < A4V_VOICES; v++) {
+        const struct a4v_engine *e = run[v].next;
+        any |= e || run[v].e;
+        if (e && e->flags & A4V_REPORT &&
+            (run[v].flags & (A4V_START | A4V_TRIGLESS) || run[v].e != e || run[v].track != run[v].next_track))
+            fresh |= 1 << v;
+    }
     if (!any) {
         for (v = 0; v < A4V_VOICES; v++)
             run[v].flags = 0;

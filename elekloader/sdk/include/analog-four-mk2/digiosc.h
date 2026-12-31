@@ -85,21 +85,28 @@ struct dosc_osc {
  * step, so round a list's: (x[k] + 128) >> 8. Each call reads them again. */
 void dosc_values(const struct a4v_play *p, int32_t x[DOSC_XS]);
 
-/* Whether to read them in this block, for an engine that keeps the last ones
- * (a report-only one, which sends what changed): at a note's start, a
- * trigless trig and a taken voice, whose locks count from that block, else
- * one voice a block in turn, so each every 4 blocks (2.7 ms). A read after
- * blocks without one gives what reading every block would.
+/* The same for an engine that keeps the last values (a report-only one, which
+ * sends what changed), at a cost that does not grow with the voices: one
+ * voice a block reads, whatever engines ask. Call it on every call, A4V_LEFT
+ * too. It answers
+ *
+ *     DOSC_READ   x has the voice's values of this block
+ *     DOSC_KEPT   x is as it was: another voice's turn
+ *     DOSC_LATE   x is as it was, and a note, a trigless trig or a taken
+ *                 voice still waits for its own: they come in 1 to 3 blocks
+ *                 (2 ms at most), when others started in the same block
+ *
+ * A note alone gets its values at once. With no note waiting, the voices take
+ * turns, each every 4 blocks (2.7 ms). Late or not, a trig's locks are in: they
+ * hold until the voice's next trig.
  *
  *     static int32_t x[A4V_VOICES][DOSC_XS];
- *     if (!(p->flags & A4V_LEFT) && dosc_due(p))
- *         dosc_values(p, x[p->voice]);
+ *     int got = dosc_read(p, x[p->voice]);
  */
-static inline int dosc_due(const struct a4v_play *p)
-{
-    return p->flags & (A4V_START | A4V_TRIGLESS | A4V_TAKEN) ||
-           ((*(const volatile uint32_t *)0x41865518u + p->voice) & 3) == 0;     /* stock's block count */
-}
+#define DOSC_LATE (-1)
+#define DOSC_KEPT 0
+#define DOSC_READ 1
+int dosc_read(const struct a4v_play *p, int32_t x[DOSC_XS]);
 
 /* UI task. sound: a live sound item (core_current_sound_item(), moments.h).
  * The oscillator it picks, 0 for stock's noise or one this build lacks; and

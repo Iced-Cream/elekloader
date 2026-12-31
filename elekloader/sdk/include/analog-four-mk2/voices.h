@@ -65,6 +65,8 @@ struct a4v_play {
                                    where stock plays only its first note */
     uint8_t notes[A4V_NOTES];
     uint8_t velocities[A4V_NOTES];
+    uint8_t fresh;              /* a bit per voice whose report-only engine is called with A4V_START,
+                                   A4V_TRIGLESS or A4V_TAKEN in this block, the later voices' too */
     uint32_t step1, step2;      /* OSC1's and OSC2's pitch as a 32-bit phase step at 48 kHz: tune,
                                    bend, slide, vibrato and the modulations are in */
     const uint16_t *words;      /* the voice's parameter words, 8.8, locks and modulations in:

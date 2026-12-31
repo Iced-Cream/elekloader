@@ -604,7 +604,7 @@ def test_a4_voices():
 
 
 def test_a4_digiosc():
-    """a4-digiosc and its check link with core and a4-voices: one engine, one picker, one oscillator and one
+    """a4-digiosc and its check link with core and a4-voices: two engines, one picker, two oscillators and one
     watcher in the tables; six lock codes, one for the choice and five every oscillator shares; the choice in
     the sound's own bits and the extras in its extension record."""
     import shutil
@@ -628,8 +628,8 @@ def test_a4_digiosc():
         with open(os.path.join(work, 'lock.json')) as fh:
             lock = json.load(fh)
     sym = m.get('symbols', m)
-    for table in ('a4v_engines', 'a4v_pickers', 'dosc_oscs', 'dosc_watch'):
-        assert int(sym[table + '_n'], 16) == 1, (table, sym[table + '_n'])
+    for table, n in (('a4v_engines', 2), ('a4v_pickers', 1), ('dosc_oscs', 2), ('dosc_watch', 1)):
+        assert int(sym[table + '_n'], 16) == n, (table, sym[table + '_n'])
     want = ['dosc_choice'] + ['dosc_x%d' % k for k in range(1, 6)]
     assert [c['sym'] for c in lock['codes']] == want, lock['codes']
     scope = {f['sym']: (f['scope'], f['bits']) for f in lock['fields'] if f['mod'] == 'a4-digiosc'}

@@ -144,6 +144,30 @@ void dosc_values(const struct a4v_play *p, int32_t x[DOSC_XS])
         }
 }
 
+#define BLOCK (*(const volatile uint32_t *)0x41865518u)     /* stock's block count */
+
+int dosc_read(const struct a4v_play *p, int32_t x[DOSC_XS])
+{
+    static uint32_t last;               /* the block of the last read */
+    static uint8_t waiting;             /* a bit per voice whose new note has no values yet */
+    uint32_t now = BLOCK, bit = 1u << p->voice;
+    if (p->flags & A4V_LEFT) {
+        waiting &= ~bit;
+        return DOSC_KEPT;
+    }
+    if (p->flags & (A4V_START | A4V_TRIGLESS | A4V_TAKEN))
+        waiting |= bit;
+    if (now == last)
+        return waiting & bit ? DOSC_LATE : DOSC_KEPT;
+    /* a voice in turn gives way to a note, one of a later voice in this block too */
+    if (!(waiting & bit) && (waiting | p->fresh || (now + p->voice) & 3))
+        return DOSC_KEPT;
+    last = now;
+    waiting &= ~bit;
+    dosc_values(p, x);
+    return DOSC_READ;
+}
+
 /* ================================= the page =============================== */
 
 static const struct core_knob_face noise_face = DOSC_PICK("NOIS", "Digital Osc: Noise");

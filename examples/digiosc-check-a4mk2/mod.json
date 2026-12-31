@@ -4,20 +4,21 @@
  "title": "A4 digiosc check",
  "category": "Examples",
  "license": "GPL-2.0-or-later",
- "description": "A test for a4-digiosc on the Analog Four MKII: a silent, report-only oscillator (RPT on knob D of the NOISE page) with a value of each sort on knobs F to J. It logs what a4-digiosc hands it, each track's changes of oscillator, and the samples other mods' oscillators write, for a memory dump. Not for making music with.",
+ "description": "A test for a4-digiosc on the Analog Four MKII: a silent, report-only oscillator (RPT on knob D of the NOISE page) with a value of each sort on knobs F to J, and LOW, the same without the log, for its cost. It logs what a4-digiosc hands it, each track's changes of oscillator, and the samples other mods' oscillators write, for a memory dump. Not for making music with.",
  "device": "analog-four-mk2",
  "os": "1.56",
  "requires": ["core", "a4-voices", "a4-digiosc"],
  "resources": {"core": "0.18"},
  "sources": ["check.c"],
- "pool_ids": {"a4v_engine_ids": 1},
+ "pool_ids": {"a4v_engine_ids": 2},
  "exports": ["digiosc_check"],
  "subscribe": [
-  {"event": "ev_noise_mix", "fn": "dc_after", "order": 90},
-  {"event": "ev_draw", "fn": "dc_draw", "order": 90}
+  {"event": "ev_noise_mix", "fn": "dc_after", "order": 90}
  ],
  "contribute": [
   {"to": "a4v_engines", "order": 60, "data": "00000000", "relocs": [[0, "abs32", "sym:dc_engine", 0]]},
+  {"to": "a4v_engines", "order": 55, "data": "00000000", "relocs": [[0, "abs32", "sym:dc_low_engine", 0]]},
+  {"to": "dosc_oscs", "order": 55, "data": "00000000", "relocs": [[0, "abs32", "sym:dc_low", 0]]},
   {"to": "dosc_oscs", "order": 60, "data": "00000000", "relocs": [[0, "abs32", "sym:dc_osc", 0]]},
   {"to": "dosc_watch", "order": 50, "data": "00000000", "relocs": [[0, "abs32", "sym:dc_watch", 0]]}
  ]

@@ -20,7 +20,7 @@
   {"sym": "dosc_x4", "scope": "sound", "bits": 7, "inline": false, "lock": true, "mod": true, "cc": true, "smooth": false},
   {"sym": "dosc_x5", "scope": "sound", "bits": 7, "inline": false, "lock": true, "mod": true, "cc": true, "smooth": false}
  ],
- "exports": ["dosc_values", "dosc_of_sound", "dosc_sound_value"],
+ "exports": ["dosc_values", "dosc_read", "dosc_of_sound", "dosc_sound_value"],
  "collections": {"dosc_oscs": {"entry": 4, "max": 31}, "dosc_watch": 4},
  "subscribe": [
   {"event": "ev_tick", "fn": "dosc_tick", "order": 50},
