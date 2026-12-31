@@ -322,7 +322,9 @@ records by address, as core-ar2's does.
 A fine parameter's second row has the header `{0x80, 0x81}`, never stock's
 `{0x80, 0x80}`, which stock's unpack ORs into the last stock fine column
 before it. A project load whose layout ID the build doesn't read
-(`st_proj_load`) drops every pattern's mod locks; a project load, a kit
+(`st_proj_load`) drops every pattern's mod locks (0.NN: on a boot that
+loads no +Drive mods they stay and play nothing, with the project's other
+saved mod data, for the mods to read: `core_store_foreign`); a project load, a kit
 load and CREATE NEW clear the playing ones; a set of a field
 (`core_store_set`) ends its slide on every voice playing that item.
 

@@ -948,6 +948,7 @@ struct slot {
 };
 
 static struct slot slots[TRACKS][SLOTS];
+extern volatile unsigned char core_foreign;     /* store.c (0.NN) */
 
 /* per voice: the playing trig's mod locks, each value + 1 (0: none), and
  * their slide deltas; the voice's track and a count of its accepts */
@@ -1048,6 +1049,8 @@ static void fill(struct slot *sl, int track, int kind, unsigned rec, unsigned de
     sl->rec = rec;
     sl->deltas = deltas != 0;
     sl->gen = gen;
+    if (core_foreign)                           /* another build's codes play nothing */
+        return;
     k = rec ? step_locks(rec, at) : 0;
     for (i = 0; i < k; i++)
         if (core_lock_by_code(kind, at[i].code))

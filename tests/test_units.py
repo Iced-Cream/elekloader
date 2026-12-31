@@ -2763,6 +2763,30 @@ def test_core_a4mk2_0_14_keep_sites():
         assert re.search(r'#define TRACK_HOME 0x371\b', fh.read())
 
 
+def test_core_a4mk2_keeps_an_unread_project_on_a_boot_without_its_mods():
+    """core-a4mk2 0.NN's core_store_foreign: a load of a project whose layout this build can't read turns the guard on
+    before its lock rows would go and before stored_clear, unless a mod other than the caller converts old items;
+    its codes play nothing, and lifting the guard drops the rows as an unguarded load would have."""
+    core = os.path.join(HERE, '..', 'mods', 'core-a4mk2')
+    src, rows = (open(os.path.join(core, f)).read() for f in ('store.c', 'rows.c'))
+
+    def body(text, head):
+        text = text[text.index('\n' + head):]
+        return text[:text.index('\n}\n')]
+    load = body(src, 'int st_proj_load(void *live')
+    assert 'core_foreign = keep_foreign && s && !adopters();' in load
+    assert 'if (!core_foreign && (!from || !known_id(store_id(from))))\n        core_rows_forget();' in load
+    order = ['loaded_id = from', 'core_foreign =', 'guard = core_foreign ||', 'core_rows_forget()', 'guard_take(from)',
+             'stored_clear()']
+    assert [load.index(x) for x in order] == sorted(load.index(x) for x in order)
+    assert '!= keep_mine' in body(src, 'static int adopters(')
+    assert 'guard = core_foreign = 0;' in body(src, 'int st_proj_init(')
+    lift = body(src, 'void core_store_guard(int on)')
+    assert lift.index('core_rows_forget()') < lift.index('core_foreign = 0') < lift.index('stored_clear()')
+    fill = body(rows, 'static void fill(')
+    assert fill.index('if (core_foreign)') < fill.index('step_locks(')
+
+
 def test_core_a4mk2_0_8_track_key():
     """core-a4mk2 0.8's ev_track_key (trackkey.c, trackkey.s): one jmp site over the sequencer view's key-code
     call, whose stub makes that call, resumes after it and leaves taken keys through the handled exit;
