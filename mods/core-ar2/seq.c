@@ -160,23 +160,6 @@ void core_seq_made(int track, unsigned out, unsigned locks)
     __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory");
 }
 
-/* 0x4012052c (seq.s, the audio interrupt): track's live play is taken to
- * sound, before stock puts the kit's values back in place of the last trig's
- * locks. Its own mod locks, or none, become the track's; taken has the
- * track's bit when a trig of the track was taken in this block, and stock
- * then keeps that trig's locks under the play's. */
-void core_seq_live(int track, uint32_t taken)
-{
-    uint32_t l;
-    if ((unsigned)track >= TRACKS)
-        return;
-    l = live_locks[track];
-    live_locks[track] = 0;
-    if (l && core_block - live_block[track] > LIVE_BLOCKS)
-        l = 0;
-    core_rows_trig(track, l, taken >> track & 1);
-}
-
 /* (0.34) the trig queue's steps (core_trig_step): the step each
  * queued trig plays, by track and queue slot, noted when the clock queues
  * it, and the one the audio interrupt took last */
@@ -246,7 +229,7 @@ void core_seq_fired(int track, int slot, const volatile unsigned char *clock)
  * taken to play. Slot 0 not filled by the clock is PLAY's first step, which
  * stock made before PLAY (0x4009a27e keeps its step and pattern). A muted
  * track's trig is dropped before the site; a pad's or a trig key's play has
- * a slot of its own and doesn't come here. flags are its record's: a lock
+ * a slot of its own and goes to core_seq_live. flags are its record's: a lock
  * trig, without a note, leaves the locks it doesn't set itself */
 void core_seq_take(int track, int slot, uint32_t flags)
 {
@@ -270,6 +253,25 @@ void core_seq_take(int track, int slot, uint32_t flags)
     taken[track] = q;
     if (l)
         core_rows_trig(track, l, !(flags & NOTE_TRIG));
+}
+
+/* 0x4012052c (seq.s, the audio interrupt): track's live play is taken to
+ * sound, before stock puts the kit's values back in place of the last trig's
+ * locks. Its own mod locks, or none, become the track's; with_trig has the
+ * track's bit when a trig of the track was taken in this block, and stock
+ * then keeps that trig's locks under the play's. The voice plays the live
+ * play's note either way, so core_trig_step has no step for it. */
+void core_seq_live(int track, uint32_t with_trig)
+{
+    uint32_t l;
+    if ((unsigned)track >= TRACKS)
+        return;
+    taken[track] = 0;
+    l = live_locks[track];
+    live_locks[track] = 0;
+    if (l && core_block - live_block[track] > LIVE_BLOCKS)
+        l = 0;
+    core_rows_trig(track, l, with_trig >> track & 1);
 }
 
 int core_trig_step(int track, struct core_trig_step *out)

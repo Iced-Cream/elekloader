@@ -18,7 +18,7 @@ void core_seq_made(int track, unsigned out, unsigned locks);
 void core_seq_fired(int track, int slot, const volatile unsigned char *clock);
 void core_seq_take(int track, int slot, uint32_t flags);
 void core_seq_exit(void);
-void core_seq_live(int track, uint32_t taken);
+void core_seq_live(int track, uint32_t with_trig);
 volatile uint32_t core_block = 1000;
 volatile unsigned char core_foreign;
 void core_midi_irq_drain(void) {}
