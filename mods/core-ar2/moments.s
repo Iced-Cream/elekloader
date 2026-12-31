@@ -15,7 +15,9 @@
 
 | 0x40083dd8, the SysEx router (data, len, iface), MIDI task: `lea
 | -16(%sp),%sp; movem.l %d2-%d3/%a2-%a3,(%sp)`. A message a mod takes
-| (ev_sysex_in nonzero) goes no further; any other goes on to stock.
+| (ev_sysex_in nonzero) goes no further; any other goes on to stock. With
+| items noted by core_ext_keep (extio.c) stock's router is called, and they
+| get their handles back after it.
 core_sysex_site:
         move.l  12(%sp),-(%sp)
         move.l  12(%sp),-(%sp)
@@ -25,7 +27,19 @@ core_sysex_site:
         tst.l   %d0
         beq.s   1f
         rts
-1:      lea     -16(%sp),%sp
+1:      tst.l   core_ext_rx_n
+        beq.s   core_sysex_body
+        move.l  12(%sp),-(%sp)
+        move.l  12(%sp),-(%sp)
+        move.l  12(%sp),-(%sp)
+        bsr.s   core_sysex_body
+        lea     12(%sp),%sp
+        move.l  %d0,-(%sp)
+        jsr     core_ext_rx_done
+        move.l  (%sp)+,%d0
+        rts
+core_sysex_body:
+        lea     -16(%sp),%sp
         movem.l %d2-%d3/%a2-%a3,(%sp)
         jmp     0x40083de0
 

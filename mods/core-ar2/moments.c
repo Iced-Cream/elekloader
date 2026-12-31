@@ -157,12 +157,17 @@ const char *core_project_name(void)
 typedef int32_t (*ev_sysex_in_t)(const unsigned char *data, int32_t len, int32_t iface);
 extern const ev_sysex_in_t ev_sysex_in[];
 
+extern volatile unsigned core_ext_rx_n;         /* extio.c (0.NN): the items core_ext_keep noted */
+
 int core_sysex_in(const unsigned char *data, int len, int iface)
 {
     const ev_sysex_in_t *f;
+    core_ext_rx_n = 0;
     for (f = ev_sysex_in; *f; f++)
-        if ((*f)(data, len, iface))
+        if ((*f)(data, len, iface)) {
+            core_ext_rx_n = 0;
             return 1;
+        }
     return 0;
 }
 
