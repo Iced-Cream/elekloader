@@ -370,6 +370,11 @@ Slots 44..52 (the TEST machines) are offered too ("Machine slots 44..52
 and the trig getters (0.13)" below). A kit saved with an added machine
 loads on a build without the mod with that track's machine set to DISABLE,
 as stock does for a machine its voice may not run (checked on a unit, below).
+(0.NN) Core notes the machine as such a sound loads (`foreign.c`, 3.2 KB of RAM), and
+every save of that live sound writes it back in place of the DISABLE: a
+restart's kept project, SAVE KIT, SAVE PROJECT, an edit. So a project comes
+back whole once the mod is there again. A machine picked meanwhile stays,
+DISABLE too. A copy of such a track onto another track is on DISABLE for good.
 
 `examples/machine-ar2` is the smallest machine: BD COPY in slot 36, which
 runs BD CLASSIC with BD CLASSIC's knobs.
