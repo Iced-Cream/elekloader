@@ -235,6 +235,12 @@ static volatile int proj_slot = -1, slot_next = -1;
 #define ACTIVE_BYTE (*(volatile signed char *)0x4045c8c1)   /* stock's active slot, -1 none */
 static unsigned loaded_id;
 static volatile unsigned char guard, guard_auto;
+/* (0.NN) the live project is of a layout this build can't read, on a boot
+ * without the +Drive's mods (core_store_foreign): the guard is on, and its
+ * lock rows are kept and play nothing (rows.c) */
+volatile unsigned char core_foreign;
+static unsigned char keep_foreign;      /* core_store_foreign's call, and its caller's own handler */
+static const void *keep_mine;
 static int load_boot;                   /* the last finished load was the boot's (core_store_guard) */
 
 static unsigned gen(int scope)
@@ -986,7 +992,7 @@ int st_proj_init(void *project)
     r = st_proj_init_body(project);
     proj_slot = -1;                            /* (0.12) a new project has no slot until its save */
     loaded_id = 0;
-    guard = 0;
+    guard = core_foreign = 0;
     core_rows_now_reset();                     /* no playing mod p-locks (rows.c, 0.5) */
     store_clear(S, 0, STORE_BYTES);
     store_header(S);
@@ -1007,6 +1013,16 @@ int st_proj_init(void *project)
 static void guard_take(const unsigned char *img);
 static void stored_clear(void);
 
+/* does a flashed mod convert old items? The Drive Loader's own handler doesn't count */
+static int adopters(void)
+{
+    const ev_store_adopt_t *f;
+    for (f = ev_store_adopt; *f; f++)
+        if ((const void *)*f != keep_mine)
+            return 1;
+    return 0;
+}
+
 static struct moved pmv[MOVES_MAX];
 
 int st_proj_load(void *live, unsigned char *src, void *progress)
@@ -1024,10 +1040,12 @@ int st_proj_load(void *live, unsigned char *src, void *progress)
     proj_slot = slot_next;
     slot_next = -1;
     loaded_id = from && st_image ? store_id(from) : 0;
-    guard = guard_auto && loaded_id && !known_id(loaded_id);
+    s = loaded_id && !known_id(loaded_id);
+    core_foreign = keep_foreign && s && !adopters();
+    guard = core_foreign || (guard_auto && s);
     /* its mod p-locks' codes are its layout's (rows.c, 0.5); no trig of it
      * has played yet */
-    if (!from || !known_id(store_id(from)))
+    if (!core_foreign && (!from || !known_id(store_id(from))))
         core_rows_forget();
     core_rows_now_reset();
     if (!from || !st_image || !global_ok(from + GLOBALS_AT))
@@ -1881,6 +1899,9 @@ void core_store_guard(int on)
         guard = 1;
     else if (guard) {
         guard = 0;
+        if (core_foreign)
+            core_rows_forget();
+        core_foreign = 0;
         stored_clear();
         core_ext_unguard(load_boot, proj_slot);
     }
@@ -1898,6 +1919,23 @@ int core_store_guarded(void)
 void core_store_guard_auto(int on)
 {
     guard_auto = on != 0;
+}
+
+/* (0.NN, core-ar2's) from ev_boot_drive, on a boot that loads no +Drive mod:
+ * a load of a project whose layout this build can't read turns the guard on
+ * too, and keeps its lock rows, so the mods read it whole once they load.
+ * Not when a flashed mod converts old items: mine is the caller's own
+ * ev_store_adopt handler, which doesn't count. */
+void core_store_foreign(const void *mine)
+{
+    keep_mine = mine;
+    keep_foreign = 1;
+}
+
+/* (0.NN) 1 while the live project is kept that way: core_store_guard(0) would end it */
+int core_project_foreign(void)
+{
+    return core_foreign;
 }
 
 /* ev_boot_drive: f(), once at boot, from the site 0x401061e8 in main()

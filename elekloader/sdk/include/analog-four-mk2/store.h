@@ -108,12 +108,19 @@ typedef void (*ev_store_adopt_fn)(unsigned scope, void *live, const unsigned cha
  *   fields take writes again. core_store_guarded: on or not.
  * core_store_guard_auto(1), from ev_boot_drive: a load of a project whose
  *   layout this build can't read turns the guard on before ev_project;
- *   its sounds and kits reach their mods through ev_store_adopt. */
+ *   its sounds and kits reach their mods through ev_store_adopt.
+ * core_store_foreign (0.NN), from ev_boot_drive when no +Drive mod loads: so
+ *   does such a load then, and the project's lock rows are kept too, unless
+ *   a flashed mod has an ev_store_adopt handler. mine: the caller's own, or 0.
+ * core_project_foreign (0.NN): 1 while the live project is kept so. Lifting
+ *   the guard then drops what it kept, so leave it on. */
 extern int core_project_slot(void);
 extern unsigned core_project_layout_id(void);
 extern void core_store_guard(int on);
 extern int core_store_guarded(void);
 extern void core_store_guard_auto(int on);
+extern void core_store_foreign(const void *mine);
+extern int core_project_foreign(void);
 
 unsigned core_store_get(unsigned field, void *item, int index);
 void core_store_set(unsigned field, void *item, int index, unsigned value);
