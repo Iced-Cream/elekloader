@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""core-ar2's core_trig_step (mods/core-ar2/seq.c): the pattern a trig is in after a pattern change. Built for the
-computer with tests/core_ar2_trigstep_host.c.
+"""core-ar2's core_trig_step (mods/core-ar2/seq.c): the pattern a trig is in after a pattern change, and
+none for a pad's play after a trig. Built for the computer with tests/core_ar2_trigstep_host.c.
 
     python tests/test_core_ar2_trigstep.py
 

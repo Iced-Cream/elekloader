@@ -33,6 +33,14 @@ static int pattern_of(int countdown, int step)
     return core_trig_step(2, &ts) && ts.step == step ? ts.pattern : -1;
 }
 
+/* the audio interrupt takes a live play (a pad, a trig key) of a track */
+static int known_after_live(int track, uint32_t with_trig)
+{
+    struct core_trig_step ts;
+    core_seq_live(track, with_trig);
+    return core_trig_step(2, &ts);
+}
+
 int main(void)
 {
     int bad;
@@ -47,6 +55,10 @@ int main(void)
     bad = pattern_of(-1, 5) != 1;               /* at rest: the pattern playing */
     bad |= (pattern_of(0, 6) != 1) << 1;
     bad |= (pattern_of(3, 7) != 0) << 2;        /* the track still counts down: the one before */
+    bad |= (known_after_live(3, 0) != 1) << 3;  /* another track's pad leaves the trig's step */
+    bad |= known_after_live(2, 0) << 4;         /* its own pad has none */
+    bad |= (pattern_of(-1, 8) != 1) << 5;       /* its next trig has one again */
+    bad |= known_after_live(2, 1 << 2) << 6;    /* a pad in the same block as a trig: the pad plays */
     printf(bad ? "FAIL %#x\n" : "ok\n", bad);
     return bad != 0;
 }
