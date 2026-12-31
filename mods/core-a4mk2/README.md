@@ -264,6 +264,16 @@ fields, which no project event announces.
 
 `usbring.c`'s comments.
 
+## A cancelled SYSEX SEND (0.NN)
+
+Stock's long send (0x40068bd8) sends 0x90 bytes a call, looks at the menu's
+cancel flag (0x41855834) before each, and just stops, so the SysEx stays open on USB:
+stock's sender drops its own notes, CCs and clock, and
+`core_midi_try_send` holds every message back. `core_sysex_long`
+(`sysexend.c`) takes its place at the call 0x40067b9a, in the writer every
+dump goes through: the same calls and answers, and one F7 to the same ports
+when a cancel cut a message after its first bytes. core-ar2 does the same.
+
 ## Lockable parameters (0.5)
 
 The lock service's first part (docs/ADAPTING.md, "Lockable parameters
