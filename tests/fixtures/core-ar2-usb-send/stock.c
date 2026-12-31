@@ -128,4 +128,5 @@ NONE(core_kit_reload_body) NONE(core_kit_save_body) NONE(core_kit_select_body)
 NONE(core_machine_share_set) NONE(core_machine_share_tick) NONE(core_rows_now_reset)
 NONE(core_slot_clear_body) NONE(core_slot_copy_body) NONE(core_slot_delete_body)
 NONE(core_slot_paste_body) NONE(core_step_pattern_now)
+volatile unsigned core_ext_rx_n;
 const unsigned ev_kit[1], ev_live_rec[1], ev_machine_set[1], ev_project_slot[1], ev_sysex_in[1];
