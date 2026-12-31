@@ -333,6 +333,7 @@ the one a mod that uses it names in `resources.core`.
   SOUND SETUP value rows (0.18; ADAPTING.md, "Knob faces (core-a4mk2 0.18,
   Analog Four MKII)"). 27 lock codes a track kind, not 16 (0.19).
   FREEZE TRACK and a requested pattern dump keep mod locks (0.20).
+  Parameters in extension storage read as fast as inline ones (0.21).
 - **Octatrack** ([mods/core-ot](../mods/core-ot)): a source of its own. It
   takes the mods' RAM from the sample and recorder memory, only what they
   use and at most 10 MB, and has a hook bus of the Octatrack's own: the UI,

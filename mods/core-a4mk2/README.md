@@ -413,6 +413,10 @@ single reads, with core-ar2's names.
 
 `core_store_get` reads a field a byte at a time (core-ar2 0.10's), and the
 read does not call it: it reads the field's bytes from offsets made once.
+From 0.21 (core-ar2 0.41's) a field in extension storage is read from the
+item's record the same way, and one call finds the record once for all its
+parameters; the record isn't kept longer, since a write may move it. While
+a project loads, such a field is still read by `core_store_get`.
 
 Cost (dtboot, DMA timer 0 ticks, a block 88,284): a read of one parameter
 129 on average with nothing modulating it, 179 with every source on it
