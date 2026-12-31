@@ -3092,6 +3092,29 @@ def test_core_ar2_0_38_adopts_patterns_at_the_boots_load():
     assert 'SOUND_SPARE + 3' in kp, 'the sounds\' IDs decide'
 
 
+def test_core_ar2_puts_back_the_machines_a_load_without_their_mod_took():
+    """core-ar2 0.NN: every load of a live sound notes the hidden machine stock turned into DISABLE, every save of it
+    puts it back, and a machine the user picks drops the note (foreign.c, tests/test_core_ar2_foreign.py)."""
+    core = os.path.join(HERE, '..', 'mods', 'core-ar2')
+    src, moments = (open(os.path.join(core, f)).read() for f in ('store.c', 'moments.c'))
+
+    def body(text, head):
+        text = text[text.index('\n' + head):]
+        return text[:text.index('\n}\n')]
+    for head, call in (('int st_sound_load(', 'core_lost_loaded('), ('int st_kit_load(', 'core_lost_kit_loaded('),
+                       ('int st_sound_save(', 'core_lost_saved('), ('int st_sound_through(', 'core_lost_saved('),
+                       ('int st_sound_init(', 'core_lost_forget('), ('int st_proj_init(', 'core_lost_reset(')):
+        b = body(src, head)
+        assert b.index('_body(') < b.index(call), head
+    b = body(moments, 'void core_machine_set_tell(')
+    assert 'if (pre && sound)' in b and 'core_lost_forget(' in b
+    b = body(moments, 'void core_kit_save(')
+    assert b.index('core_lost_save_kit(from, k, 0)') < b.index('_body(') < b.index('core_lost_save_kit(from, k, 1)')
+    for head in ('void core_kit_reload(', 'void core_kit_reload_all('):
+        b = body(moments, head)
+        assert b.index('core_lost_reload(') < b.index('_body('), head
+
+
 def test_core_ar2_0_38_orders_a_hidden_slots_knobs():
     """core-ar2 0.38: a hidden slot (34..43) whose entry sets CORE_MACHINE_ORDER shows knobs[1..7] on A..G
     and LEV on H, as a filled TEST slot does; without it the stock machine's order stays. The 6-OP FM, JUNO

@@ -486,6 +486,11 @@ void core_kit_save_body(void *app, int kit, const char *name);
 void core_kit_reload_body(void *app);
 void core_kit_reload_all_body(void *app);
 
+/* (0.NN) foreign.c: the machines a load without their mod took away */
+void core_lost_forget(const unsigned char *live);
+void core_lost_reload(int k);
+void core_lost_save_kit(int from, int to, int done);
+
 static int app_ready(void *app)
 {
     return app && (*(int (**)(void *))(*(unsigned *)app + 0x28))(app) != 0;
@@ -493,9 +498,11 @@ static int app_ready(void *app)
 
 void core_kit_save(void *app, int kit, const char *name)
 {
-    int ok = app_ready(app), k = kit < 0 ? 0 : kit > 127 ? 127 : kit;
+    int ok = app_ready(app), k = kit < 0 ? 0 : kit > 127 ? 127 : kit, from = ok ? core_current_kit() : -1;
     unsigned short sr;
+    core_lost_save_kit(from, k, 0);
     core_kit_save_body(app, kit, name);
+    core_lost_save_kit(from, k, 1);
     if (ok) {
         sr = irq_mask();
         saved[k / 32] |= 1u << (k % 32);
@@ -507,6 +514,8 @@ void core_kit_reload(void *app)
 {
     int ok = app_ready(app), k;
     unsigned short sr;
+    if (ok)
+        core_lost_reload(core_current_kit());
     core_kit_reload_body(app);
     k = core_current_kit();
     if (ok) {
@@ -521,7 +530,9 @@ void core_kit_reload(void *app)
 
 void core_kit_reload_all(void *app)
 {
-    int ok = app_ready(app);
+    int ok = app_ready(app), k;
+    for (k = 0; ok && k < 128; k++)
+        core_lost_reload(k);
     core_kit_reload_all_body(app);
     if (ok)
         reloaded_all = 1;
@@ -540,6 +551,8 @@ void core_machine_share_tick(void);
 void core_machine_set_tell(uint32_t pre, void *sound, int32_t machine, int32_t track)
 {
     const ev_machine_set_t *f;
+    if (pre && sound)                       /* (0.NN) the user's pick stands; the live sound's bytes: vtable +0x28 */
+        core_lost_forget((const unsigned char *)(*(unsigned (**)(void *))(*(unsigned *)sound + 0x28))(sound));
     core_machine_share_set(pre, machine);   /* (0.NN) CORE_MACHINE_SHARE */
     for (f = ev_machine_set; *f; f++)
         (*f)(pre, sound, machine, track);

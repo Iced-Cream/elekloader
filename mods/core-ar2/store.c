@@ -222,6 +222,11 @@ static const void *keep_mine;
 int core_foreign_image(const unsigned char *img);
 void core_foreign_sound(unsigned char *to, unsigned was);
 void core_foreign_kits(unsigned char *to, const unsigned char *from, int all);
+void core_lost_loaded(const unsigned char *live, unsigned m);
+void core_lost_kit_loaded(const unsigned char *live, const unsigned char *src);
+void core_lost_forget(const unsigned char *live);
+void core_lost_reset(void);
+void core_lost_saved(unsigned char *to, const unsigned char *live);
 static int load_boot;                   /* the last finished load was the boot's (core_store_guard) */
 
 static unsigned gen(int scope)
@@ -605,6 +610,8 @@ int st_sound_save(unsigned char *dst, unsigned char *live, int a)
         wr32(dst + SOUND_SPARE + 3, core_store_ids[0]);
         dst[SOUND_SPARE + 7] = gen(SC_SOUND);
     }
+    if (dst && live)
+        core_lost_saved(dst, live);     /* (0.NN) foreign.c: its machine, when no mod here has it */
     return r;
 }
 
@@ -932,6 +939,7 @@ int st_sound_load(unsigned char *live, unsigned char *src)
         else if (!own_item(src))
             core_store_set((unsigned)core_xh_sound, live, 0, 0);
         core_routes_load(live, ok);
+        core_lost_loaded(live, src[STORED_MACHINE]);     /* (0.NN) foreign.c */
         if (LFO_DST) {
             if (live[LIVE_DST] >= 42 && live[LIVE_DST] <= 127)
                 live[LIVE_DST] = 0;
@@ -980,6 +988,8 @@ int st_sound_through(void *obj, unsigned char *dst, void *edit)
     int r = st_sound_through_body(obj, dst, edit);
     unsigned f = LFO_DST, c, v;
     unsigned char *live;
+    if (dst && (live = live_of_stored(dst)) != 0)
+        core_lost_saved(dst, live);     /* (0.NN) an edit of a track on DISABLE for want of its mod */
     if (!f || !dst)
         return r;
     c = dst[STORED_DST];
@@ -1180,6 +1190,7 @@ int st_kit_load(unsigned char *live, unsigned char *src)
          * (scenes.c, 0.8) */
         if (!ok)
             core_kit_forget(live);
+        core_lost_kit_loaded(live, src);        /* (0.NN) foreign.c */
     }
     return r;
 }
@@ -1262,6 +1273,7 @@ int st_sound_init(unsigned char *sound, int track, int machine, int c)
         core_ext_forget(sound);
         for (j = 0; j < SOUND_BYTES; j++)
             sound[SOUND_HOME + sound_at(j)] = 0;
+        core_lost_forget(sound);
         core_machine_share_init(sound, machine);
         for (f = ev_sound_init; machine >= 0 && *f; f++)
             (*f)(sound, machine);
@@ -1315,6 +1327,7 @@ int st_proj_init(void *project, int a, int b, int c)
     proj_slot = slot_next = -1;         /* (0.24) a new project has no slot until its save */
     loaded_id = 0;
     guard = core_foreign = 0;
+    core_lost_reset();                  /* (0.NN) foreign.c */
     core_rows_now_reset();
     store_clear(S, 0, STORE_BYTES);
     store_header(S);

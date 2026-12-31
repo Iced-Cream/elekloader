@@ -123,6 +123,7 @@ void scene(void)
 /* what else moments.c names; the scene reaches none of it */
 #define NONE(name) void name(void) {}
 NONE(core_ext_paste) NONE(core_kit_push_body) NONE(core_kit_reload_all_body)
+NONE(core_lost_forget) NONE(core_lost_reload) NONE(core_lost_save_kit)
 NONE(core_kit_reload_body) NONE(core_kit_save_body) NONE(core_kit_select_body)
 NONE(core_machine_share_set) NONE(core_machine_share_tick) NONE(core_rows_now_reset)
 NONE(core_slot_clear_body) NONE(core_slot_copy_body) NONE(core_slot_delete_body)
