@@ -35,8 +35,9 @@
  * (snapshot(), order 1, before any mod's handler), so a read in that block's
  * ev_render_out sees stock's values of the block, and a read in the next
  * block's ev_render_in the same, one block (0.67 ms) late, as on the Rytm.
- * The snapshot also notes per voice whether anything modulates one of its
- * mod parameters, so a read of a voice with none skips stages 4 to 6.
+ * The snapshot also notes per voice which of its mod parameters anything
+ * modulates (0.21; before, whether any), so a read of another skips stages
+ * 4 to 6.
  *
  * Voices. A track's read uses the voice its last trig went to (rows.c's
  * record of the accepts: on a poly track the last-played voice), and
@@ -231,7 +232,8 @@ static void make(void)
 
 struct snap {
     int16_t src[5];                           /* velocity, bend, wheel, breath, aftertouch */
-    unsigned char any, track;                 /* something modulates a mod parameter; the macro track */
+    uint32_t codes;                           /* the mod parameters something modulates, a bit from FIRST_CODE */
+    unsigned char track;                      /* the macro track */
     uint32_t phase, limit;
     int32_t factor;                           /* the ramp's factor this block, stock's s16 */
     int32_t lfo[2], env[2];
@@ -288,17 +290,22 @@ static int32_t slide_factor(uint32_t phase, int32_t scale)
     return (int16_t)((uint32_t)mul_hi31(phase >> 1, scale) * 0x74822u >> 16);
 }
 
+static uint32_t code_bit(unsigned code)
+{
+    return code - FIRST_CODE < CODES ? 1u << (code - FIRST_CODE) : 0;
+}
+
 void core_value_snapshot(void)
 {
     int v, i, n, routes, dests, t;
     const struct core_dst *e, *m = core_dst_macros(&n);
-    unsigned char mtrack[VOICES] = {0};
+    uint32_t mcodes[VOICES] = {0};
     if (!made)
         make();
-    for (i = 0; i < n; i++) {                 /* the tracks a macro target is on */
+    for (i = 0; i < n; i++) {                 /* the codes a macro target is on, by track */
         t = m[i].n;
         if ((unsigned)t < VOICES)
-            mtrack[t] = 1;
+            mcodes[t] |= code_bit(m[i].code);
     }
     if (n)
         for (i = 0; i < MACROS; i++) {        /* the macro apply's values (0x40103314) */
@@ -309,9 +316,13 @@ void core_value_snapshot(void)
         }
     for (v = 0; v < VOICES; v++) {
         struct snap *s = &snaps[v];
+        uint32_t codes;
         e = core_dst_voice(v, &routes, &dests);
         s->track = v < 4 ? (unsigned char)VOICE_TRACK[v] : v;
-        s->any = routes || dests || (s->track < VOICES && mtrack[s->track]);
+        codes = s->track < VOICES ? mcodes[s->track] : 0;
+        for (i = 0; i < routes + dests; i++)
+            codes |= code_bit(e[i].code);
+        s->codes = codes;
         {
             /* the phase stock's ramp used this block: it adds to the phase
              * after using it (0x4010306a), and a slide trig's event resets
@@ -322,7 +333,7 @@ void core_value_snapshot(void)
             s->factor = li ? slide_factor(s->phase, SLIDE_SCALE[v]) : 0;
             phase_after[v] = now;
         }
-        if (!s->any)
+        if (!codes)
             continue;
         if (routes) {
             int32_t x = VEL[v];
@@ -517,7 +528,7 @@ static int one(const struct info *in, int v, int code, const unsigned char *s, c
     if ((d = core_slide_delta[v][c]) != 0 && sn->limit && snap_block)
         x = clamp(x + ((-sn->factor * (d * TOP / in->range)) >> 15));
     /* 4..6 */
-    if (sn->any && in->route && snap_block)
+    if (sn->codes >> c & 1 && in->route && snap_block)
         x = modulations(v, code, x);
     if (flags & ENGINE_FLAG)
         return x;
