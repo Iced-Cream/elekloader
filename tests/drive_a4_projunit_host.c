@@ -21,6 +21,7 @@
  *   forget HEX              FORGET DATA's .store (pj_forget_rekey, then pj_forgot) -> "FORGOT id"
  *   adopt SCOPE ID GEN BITS PRE   ev_store_adopt of a stored sound (1) or kit (2) whose mod bytes are
  *                           BITS, into a live item whose bits PRE another handler set -> "LIVE hex"
+ *   foreign                 core guards the next load as an unread layout's (core_store_foreign)
  *   guarded                 -> "GUARDED g" (core's guard)
  *   kept                    -> "KEPT k" (pj_guarded: FORGET DATA refused)
  *   ls                      -> "LS name ..." below .projects, sorted
@@ -66,7 +67,7 @@ int dl_write_active(const struct dl_choice *ch, int n)
     return 0;
 }
 
-static int c_slot = -1, c_guard;
+static int c_slot = -1, c_guard, c_foreign;
 static unsigned c_img;
 int core_project_slot(void) { return c_slot; }
 unsigned core_project_layout_id(void) { return c_img; }
@@ -83,7 +84,13 @@ void core_store_set(unsigned field, void *item, int index, unsigned value)
             b[o >> 3] &= ~(0x80 >> (o & 7));
 }
 void dl_store_adopt(unsigned scope, void *live, const unsigned char *src, unsigned id);
-void core_store_guard(int on) { c_guard = on; }
+void core_store_guard(int on)
+{
+    c_guard = on;
+    if (!on)
+        c_foreign = 0;                   /* store.c: a lift ends the protection */
+}
+int core_project_foreign(void) { return c_foreign; }
 int core_store_guarded(void) { return c_guard; }
 void core_store_guard_auto(int on) { (void)on; }
 void core_project_keep(void) { kept = 1; }
@@ -234,6 +241,8 @@ int main(void)
             for (i = 0; i < 12; i++)
                 tick();
             show();
+        } else if (!strcmp(w, "foreign")) {
+            c_guard = c_foreign = 1;
         } else if (!strcmp(w, "overlay")) {
             c_overlay = atoi(next());
         } else if (!strcmp(w, "key")) {

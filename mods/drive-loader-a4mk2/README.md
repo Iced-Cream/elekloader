@@ -73,7 +73,8 @@ write that fits what is left, so stock's other +Drive writers behave as before.
 interrupt and the UI): the store is read first (skipped when SD init's result 0x41865e98 isn't 0,
 there's no card, or the card is too small), then the Rytm's sequence: [NO] held skips (deleting
 `.armed`); `.armed` left from a start that didn't get 10 s in skips once; a skip with `.store` or
-`.units` there keeps the mod data (`core_store_guard_auto`); `/mods/active` is read, `.armed` written, the set
+`.units` there keeps the mod data (`core_store_guard_auto`), and any boot that loads no mod keeps a
+project of a layout only the mods read whole for them (`core_store_foreign`); `/mods/active` is read, `.armed` written, the set
 linked with each file read into the area's top, the caches pushed, each mod's `drive_init` run.
 
 - **[NO] at power-on.** Main's key bitmap doesn't hold a key held since power-on, so the loader asks
