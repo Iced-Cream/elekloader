@@ -49,6 +49,11 @@
  * the record once for the call, and no longer: a write may give the item
  * another one. While a project loads such a field is asked by core_store_get.
  *
+ * (0.22, core-ar2 0.42's) What one call's reads share, the voice's locks,
+ * slides and modulated codes, is found once; a smoothed value that has
+ * settled is not stepped; and a 0..127 wide field, whose steps are the
+ * engine scale's 256ths, is not divided there and back.
+ *
  * A handle is the field's code and its kind (code | kind << 8, from
  * core_param_handle): a build's own numbering, never kept in a project.
  *
@@ -386,7 +391,7 @@ static int32_t scale(int32_t d, unsigned f)
 
 /* the state stepped to now toward t (engine << 8); a new trig that is
  * locked, or follows a locked one, jumps */
-static int32_t step(struct state *st, int32_t t, uint32_t accept, int locked)
+static __attribute__((noinline)) int32_t step(struct state *st, int32_t t, uint32_t accept, int locked)
 {
     uint32_t now = core_block, k = now - st->block, seen = accept & 0x7fffffff;
     int32_t d;
@@ -499,13 +504,34 @@ static __attribute__((noinline)) const unsigned char *record_of(int kit, const u
     return core_ext_record(kit, h->n ? bits(h, s) : core_store_get(h->field, (void *)s, 0));
 }
 
+/* (0.22) what a voice's reads share within one call */
+struct voice_now {
+    const volatile unsigned short *locks;
+    const volatile short *slides;             /* 0: no slide runs */
+    uint32_t codes;                           /* the snapshot's, 0 before the first */
+    uint32_t accept;
+    int32_t factor;
+};
+
+static inline __attribute__((always_inline)) struct voice_now voice_now(int v)
+{
+    const struct snap *sn = &snaps[v];
+    struct voice_now n;
+    n.locks = core_lock_now[v];
+    n.slides = sn->limit && snap_block ? core_slide_delta[v] : 0;
+    n.codes = snap_block ? sn->codes : 0;
+    n.accept = core_lock_accepts[v];
+    n.factor = sn->factor;
+    return n;
+}
+
 /* *rec: the item's extension record once a field asked for it, REC_UNASKED before */
-static int one(const struct info *in, int v, int code, const unsigned char *s, const unsigned char **rec,
-               unsigned flags)
+static inline __attribute__((always_inline)) int one(const struct info *in, int v, int code, const unsigned char *s,
+                                                     const unsigned char **rec, unsigned flags,
+                                                     const struct voice_now *now)
 {
     int32_t x, lock, d;
-    int c = code - FIRST_CODE;
-    const struct snap *sn = &snaps[v];
+    int c = code - FIRST_CODE, whole = in->range == 127;    /* TOP / 127 = 256: the scales differ by min alone */
     /* 1: the target, in the field's steps, then the engine's scale */
     if (!in->n)
         x = (int32_t)slow_get(in, s);
@@ -516,23 +542,28 @@ static int one(const struct info *in, int v, int code, const unsigned char *s, c
             *rec = record_of(in->field >> 28 == SC_XKIT, s);
         x = *rec == REC_LOADING ? (int32_t)slow_get(in, s) : *rec ? (int32_t)bits(in, *rec) : (int32_t)in->init;
     }
-    if ((lock = core_lock_now[v][c]) != 0)
+    if ((lock = now->locks[c]) != 0)
         x = lock - 1;
     x = x < in->min ? in->min : x > in->max ? in->max : x;
-    x = (x - in->min) * TOP / in->range;
-    /* 2: smoothed */
-    if (in->smooth)
-        x = (step(&states[v][c], x << 8, core_lock_accepts[v], lock != 0) + 0x80) >> 8;
+    x = whole ? (x - in->min) << 8 : (x - in->min) * TOP / in->range;
+    /* 2: smoothed; settled on its target, with no accept since, step() would change nothing but the block */
+    if (in->smooth) {
+        struct state *st = &states[v][c];
+        if (st->s == x << 8 && st->block && core_block && !((st->accept ^ now->accept) & 0x7fffffff))
+            st->block = core_block;
+        else
+            x = (step(st, x << 8, now->accept, lock != 0) + 0x80) >> 8;
+    }
     /* 3: Param Slide's ramp, as stock's (0x401030c6): copy - factor x delta,
      * fractional, the delta in the engine's scale */
-    if ((d = core_slide_delta[v][c]) != 0 && sn->limit && snap_block)
-        x = clamp(x + ((-sn->factor * (d * TOP / in->range)) >> 15));
+    if (now->slides && (d = now->slides[c]) != 0)
+        x = clamp(x + ((-now->factor * (d * TOP / in->range)) >> 15));
     /* 4..6 */
-    if (sn->codes >> c & 1 && in->route && snap_block)
+    if (now->codes >> c & 1 && in->route)
         x = modulations(v, code, x);
     if (flags & ENGINE_FLAG)
         return x;
-    x = in->min * 256 + x * in->range / 127;
+    x = in->min * 256 + (whole ? x : x * in->range / 127);
     return x < in->min * 256 ? in->min * 256 : x > in->max * 256 ? in->max * 256 : x;
 }
 
@@ -572,13 +603,20 @@ void core_param_values_voice(int voice, const int *handles, int n, unsigned flag
 {
     const struct info *in;
     const unsigned char *s = 0, *rec = REC_UNASKED;
+    struct voice_now now;
     int i;
     if (!made)
         make();
     if ((unsigned)voice < VOICES)
         s = item_of(voice);
+    if (!s) {
+        for (i = 0; i < n; i++)
+            out[i] = NONE;
+        return;
+    }
+    now = voice_now(voice);
     for (i = 0; i < n; i++)
-        out[i] = s && (in = on(voice, handles[i])) ? one(in, voice, handles[i] & 0xff, s, &rec, flags) : NONE;
+        out[i] = (in = on(voice, handles[i])) ? one(in, voice, handles[i] & 0xff, s, &rec, flags, &now) : NONE;
 }
 
 void core_param_values(int track, const int *handles, int n, unsigned flags, int *out)
