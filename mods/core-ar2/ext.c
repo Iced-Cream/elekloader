@@ -434,6 +434,22 @@ void ext_mark_own(struct ext *x, unsigned scope, unsigned h)
         clr(x->shared, hbase[scope] + h);
 }
 
+/* handle h of scope is named again by an item that had it a moment ago and
+ * lost it (a load over it): used, and named twice until a scan says
+ * otherwise; a scan under way may have passed the item without it */
+void ext_mark_back(struct ext *x, unsigned scope, unsigned h)
+{
+    unsigned b;
+    if (scope >= XS_N || !h || h > handles_of(&x->g, scope))
+        return;
+    b = hbase[scope] + h;
+    set(x->used, b);
+    set(x->held, b);
+    if (x->scanning)
+        set(x->sused, b);
+    ext_mark_shared(x, scope, h);
+}
+
 int ext_shared(const struct ext *x, unsigned scope, unsigned h)
 {
     if (scope >= XS_N || !h || h > handles_of(&x->g, scope))

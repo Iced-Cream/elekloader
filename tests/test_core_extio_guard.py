@@ -6,6 +6,7 @@ have unguarded, so extension fields take writes again; a live extension keeps it
 stamp loads its saved records. On core-ar2 (0.NN), also: fields an ev_store_adopt handler set during the guarded load
 are in the records after the lift, unless another load, CREATE NEW or a load of that item alone came first.
 core_ext_part (core-ar2) gives the other items that name a handle a record of their own while the one named keeps its.
+core_ext_keep (core-ar2) has the items a received dump replaces keep their handles.
 
     python tests/test_core_extio_guard.py
 
