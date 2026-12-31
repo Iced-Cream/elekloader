@@ -43,6 +43,11 @@
  * core_param_values_voice reads one voice: 0..3 the synth voices, 4 the FX
  * track's, 5 the CV track's, the index stock's LFOs and envelopes use.
  *
+ * (0.21, core-ar2 0.41's) A field in the item's extension record is read from
+ * the record like an inline one from the sound. core_param_values_voice finds
+ * the record once for the call, and no longer: a write may give the item
+ * another one. While a project loads such a field is asked by core_store_get.
+ *
  * A handle is the field's code and its kind (code | kind << 8, from
  * core_param_handle): a build's own numbering, never kept in a project.
  *
@@ -64,6 +69,8 @@
 
 #define SC_SOUND 1
 #define SC_KIT 2
+#define SC_XSOUND 7                           /* store.py's SCOPE_NUM: in the sound's or the kit's record */
+#define SC_XKIT 8
 #define KIT_HOME 0x950
 #define LIVE_KITS 0x411e9936u
 #define LIVE_KIT_SIZE 0x960
@@ -116,6 +123,10 @@ int core_lock_kind(unsigned field);
 int core_lock_kind_of_track(int track);
 int core_lock_max(const struct core_lock_param *p);
 unsigned core_store_get(unsigned field, void *item, int index);
+const unsigned char *core_ext_record(int kit, unsigned h);    /* extio.c (0.21) */
+#define REC_LOADING ((const unsigned char *)1)  /* its answer during a project load */
+#define REC_UNASKED ((const unsigned char *)2)
+extern char core_xh_sound[], core_xh_kit[];   /* the handles' fields, 0 for none */
 const struct core_dst *core_dst_voice(int voice, int *routes, int *dests);
 const struct core_dst *core_dst_macros(int *n);
 
@@ -155,18 +166,36 @@ struct info {
     int16_t min, max;
     int32_t range;                            /* max - min, at least 1 */
     unsigned char smooth, route, n, rshift;   /* n: the field's bytes (0: core_store_get) */
-    uint16_t off[4];                          /* from the sound or the kit */
+    uint16_t off[4];                          /* from the sound or the kit, or with ext from its extension record */
     uint32_t mask, init;                      /* (0.6) the field's init, which its bits keep XORed */
+    unsigned char ext;                        /* (0.21) */
 };
 
 extern const unsigned core_field_inits[];
 
 static struct info info[KINDS][CODES];
+static struct info ext_handle[2];             /* (0.21) where a sound's and a kit's extension handle is */
 static volatile unsigned char made;
 
 static unsigned home_byte(unsigned scope, unsigned k)
 {
     return scope == SC_SOUND ? (k < 2 ? 0xd4 + k : 0xde + k) : KIT_HOME + k;   /* store.c's */
+}
+
+/* where field f's bits are, into in; n stays 0 for one read through core_store_get */
+static void place(struct info *in, unsigned f)
+{
+    unsigned scope = f >> 28, w = f >> 22 & 63, o = f & 0xffff, k = f >> 16 & 63, i, n = ((o & 7) + w + 7) >> 3;
+    in->field = f;
+    in->init = k ? core_field_inits[k - 1] : 0;                 /* store.c's field_init */
+    in->ext = scope == SC_XSOUND || scope == SC_XKIT;
+    if ((!in->ext && scope != SC_SOUND && scope != SC_KIT) || n > 4 || !w)
+        return;
+    in->n = n;
+    for (i = 0; i < n; i++)
+        in->off[i] = in->ext ? (o >> 3) + i : home_byte(scope, (o >> 3) + i);
+    in->rshift = 8 * n - (o & 7) - w;
+    in->mask = w < 32 ? (1u << w) - 1 : 0xffffffffu;
 }
 
 static void make(void)
@@ -178,30 +207,21 @@ static void make(void)
         for (kind = 0; kind < KINDS; kind++)
             for (c = 0; c < CODES; c++) {
                 struct info *in = &info[kind][c];
-                unsigned f, scope, w, o, i, fl;
+                unsigned fl;
                 if (!(in->p = core_lock_by_code(kind, FIRST_CODE + c)))
                     continue;
                 fl = core_lock_flags(kind, FIRST_CODE + c);
-                in->field = f = in->p->field;
                 in->min = in->p->min;
                 in->max = core_lock_max(in->p);
                 in->range = in->max > in->min ? in->max - in->min : 1;
                 in->smooth = !(fl & SMOOTH_OFF);
                 in->route = (fl & ROUTE) != 0;
-                scope = f >> 28;
-                w = f >> 22 & 63;
-                o = f & 0xffff;
-                in->init = (f >> 16 & 63) ? core_field_inits[(f >> 16 & 63) - 1] : 0;   /* store.c's field_init */
-                in->n = ((o & 7) + w + 7) >> 3;
-                if ((scope != SC_SOUND && scope != SC_KIT) || in->n > 4 || !w) {
-                    in->n = 0;
-                    continue;
-                }
-                for (i = 0; i < in->n; i++)
-                    in->off[i] = home_byte(scope, (o >> 3) + i);
-                in->rshift = 8 * in->n - (o & 7) - w;
-                in->mask = w < 32 ? (1u << w) - 1 : 0xffffffffu;
+                place(in, in->p->field);
             }
+        if ((unsigned)core_xh_sound)
+            place(&ext_handle[0], (unsigned)core_xh_sound);
+        if ((unsigned)core_xh_kit)
+            place(&ext_handle[1], (unsigned)core_xh_kit);
         made = 1;
     }
     __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory");
@@ -445,21 +465,46 @@ static __attribute__((noinline)) unsigned slow_get(const struct info *in, const 
     return core_store_get(in->field, (void *)s, 0);
 }
 
-static int one(const struct info *in, int v, int code, const unsigned char *s, unsigned flags)
+/* a field's bits in s, the item or its record, as core_store_get reads them */
+static inline __attribute__((always_inline)) unsigned bits(const struct info *in, const unsigned char *s)
 {
     uint32_t b;
-    int32_t x, lock, d;
-    int c = code - FIRST_CODE;
-    const struct snap *sn = &snaps[v];
-    /* 1: the target, in the field's steps, then the engine's scale */
     switch (in->n) {
     case 1: b = s[in->off[0]]; break;
     case 2: b = s[in->off[0]] << 8 | s[in->off[1]]; break;
     case 3: b = s[in->off[0]] << 16 | s[in->off[1]] << 8 | s[in->off[2]]; break;
-    case 4: b = (uint32_t)s[in->off[0]] << 24 | s[in->off[1]] << 16 | s[in->off[2]] << 8 | s[in->off[3]]; break;
-    default: b = 0;
+    default: b = (uint32_t)s[in->off[0]] << 24 | s[in->off[1]] << 16 | s[in->off[2]] << 8 | s[in->off[3]];
     }
-    x = in->n ? (int32_t)((b >> in->rshift & in->mask) ^ in->init) : (int32_t)slow_get(in, s);
+    return (b >> in->rshift & in->mask) ^ in->init;
+}
+
+/* (0.21) the extension record of the item s (a kit's with kit): 0 none, so its
+ * fields are at their defaults; REC_LOADING */
+static __attribute__((noinline)) const unsigned char *record_of(int kit, const unsigned char *s)
+{
+    const struct info *h = &ext_handle[kit];
+    if (!h->field)
+        return core_ext_record(kit, 0);
+    return core_ext_record(kit, h->n ? bits(h, s) : core_store_get(h->field, (void *)s, 0));
+}
+
+/* *rec: the item's extension record once a field asked for it, REC_UNASKED before */
+static int one(const struct info *in, int v, int code, const unsigned char *s, const unsigned char **rec,
+               unsigned flags)
+{
+    int32_t x, lock, d;
+    int c = code - FIRST_CODE;
+    const struct snap *sn = &snaps[v];
+    /* 1: the target, in the field's steps, then the engine's scale */
+    if (!in->n)
+        x = (int32_t)slow_get(in, s);
+    else if (!in->ext)
+        x = (int32_t)bits(in, s);
+    else {
+        if (*rec == REC_UNASKED)
+            *rec = record_of(in->field >> 28 == SC_XKIT, s);
+        x = *rec == REC_LOADING ? (int32_t)slow_get(in, s) : *rec ? (int32_t)bits(in, *rec) : (int32_t)in->init;
+    }
     if ((lock = core_lock_now[v][c]) != 0)
         x = lock - 1;
     x = x < in->min ? in->min : x > in->max ? in->max : x;
@@ -515,14 +560,14 @@ int core_param_voice(int track)
 void core_param_values_voice(int voice, const int *handles, int n, unsigned flags, int *out)
 {
     const struct info *in;
-    const unsigned char *s = 0;
+    const unsigned char *s = 0, *rec = REC_UNASKED;
     int i;
     if (!made)
         make();
     if ((unsigned)voice < VOICES)
         s = item_of(voice);
     for (i = 0; i < n; i++)
-        out[i] = s && (in = on(voice, handles[i])) ? one(in, voice, handles[i] & 0xff, s, flags) : NONE;
+        out[i] = s && (in = on(voice, handles[i])) ? one(in, voice, handles[i] & 0xff, s, &rec, flags) : NONE;
 }
 
 void core_param_values(int track, const int *handles, int n, unsigned flags, int *out)

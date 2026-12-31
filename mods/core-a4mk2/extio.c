@@ -1177,6 +1177,16 @@ int core_ext_loading(void)
     return loading;
 }
 
+/* (0.21, core-ar2 0.41's) for value.c, in the audio interrupt: the record of a
+ * sound's (a kit's) handle h, or 0 for none, whose fields' bits are then all 0;
+ * 1 while a project loads, when a field is asked by core_store_get (the log) */
+const unsigned char *core_ext_record(int kit, unsigned h)
+{
+    if (loading)
+        return (const unsigned char *)1;
+    return ready && live ? ext_rec(&X, kit ? XS_KIT : XS_SOUND, h) : 0;
+}
+
 void core_ext_load_begin(void)
 {
     unsigned short sr;
