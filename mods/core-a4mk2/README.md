@@ -393,9 +393,9 @@ after each term, as stock clamps:
 
 The inputs of the last four stages are audio-side state stock holds for a
 block. Core copies them once a block at `ev_render_out` (order 1, before
-any mod's handler: `core_value_snapshot`), with per voice whether anything
-modulates one of its mod parameters, so a read on a voice with nothing
-pointing at its mod parameters skips the last three stages. A read in
+any mod's handler: `core_value_snapshot`), with per voice which of its mod
+parameters anything modulates, so a read of one nothing points at skips the
+last three stages (0.21; before, all of them ran on a voice with one). A read in
 `ev_render_out` sees the block's values, one in the next `ev_render_in` the
 same, one block (0.67 ms) late, as on the Rytm. Part 2's push rule keeps a
 Dest stored outside its list at the sink (trace item 8), so no depth in the
@@ -422,7 +422,8 @@ Cost (dtboot, DMA timer 0 ticks, a block 88,284): a read of one parameter
 129 on average with nothing modulating it, 179 with every source on it
 (at most 531); four in one batch 426 and 528 (at most 1,238), so each
 further parameter adds about 100 to 120. One read is 0.15% of a block, four
-0.5% (1.4% at the worst seen).
+0.5% (1.4% at the worst seen). Five in extension storage in one batch
+(0.21, a4-digiosc's): 653 with nothing modulating them, 0.74%.
 
 ## Mod parameters on MIDI (0.5)
 
