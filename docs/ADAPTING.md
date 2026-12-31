@@ -3592,6 +3592,15 @@ the mod changes what it keeps under the handle, leaves item its handle and
 gives the others one of their own, told as a `SPLIT` (UI task; 0 with
 `core_ext_shared` still 1: ask again at a later tick).
 
+A sound, kit or pattern received as a SysEx dump has no handle, since the dump
+may be another project's, so what was kept under the old one is gone. A mod
+that writes an item back itself (a backup it took, an edit of the item's own
+dump) calls **`core_ext_keep(scope, item)`** (core-ar2 0.NN) from its
+`ev_sysex_in` handler for the message that will replace the item, and returns
+0: once stock has loaded the dump, the item has its handle again.
+`STORE_KIT` covers the kit's 12 sounds too. Fields in an item's spare bits
+come with the dump as ever.
+
 Subscribing to `ev_ext` is enough: a build with a handler, flashed or a
 +Drive mod's, keeps the stamp and gives every sound, kit and pattern a
 handle even when no mod declares a storage field. A scope with no field has

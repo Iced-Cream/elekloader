@@ -74,6 +74,7 @@ python tests/test_core_ar2_sample.py  # needs the unicorn module and m68k-linux-
 python tests/test_core_ar2_fx_sends.py   # the same needs: core-ar2 0.27's ev_fx_sends and the delay skip's rule, run on a ColdFire
 python tests/test_core_ar2_handles.py   # the same needs: core-ar2's read of a kit's sound handles against core_store_get
 python tests/test_core_ar2_ob_send.py   # the same needs: core-ar2 0.NN's ev_ob_send at stock's Overbridge writer
+python tests/test_core_ar2_sysex_site.py   # the same needs: core-ar2's site at stock's SysEx router, core_ext_keep's items after it
 python tests/test_core_ar2_old_locks.py   # the same needs: core-ar2 0.NN's old mod p-locks for ev_store_adopt's handlers
 python tests/test_core_ar2_trig_locks.py   # the same needs: when a trig's mod p-locks switch in core-ar2
 python tests/test_core_ar2_usb_send.py   # the same needs: core_midi_try_send while stock's long SysEx is open, and a cancelled SYSEX SEND

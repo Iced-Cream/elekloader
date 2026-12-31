@@ -277,6 +277,89 @@ static void adopted(void)
 static unsigned hd(void *item) { return core_store_get((unsigned)(unsigned long)core_xh_pattern, item, 0); }
 static void copy_item(unsigned char *to, unsigned char *from) { memcpy(to, from, 4); }
 
+/* core_ext_keep and core_ext_rx_done (moments.s calls it once stock's router
+ * is back): the items a received dump replaces have their handles again */
+static void ticks(int n) { while (n--) core_ext_tick(0); }
+static void dump_kit(int k)                    /* store.c's load of a received kit: no handles */
+{
+    int t;
+    memset(KIT(0, k), 0, 4);
+    for (t = 0; t < 12; t++)
+        memset(KSND(0, k, t), 0, 4);
+}
+
+static void keep(void)
+{
+    unsigned k, s[12], p, n;
+    int t, ok;
+    core_ext_layout[0] = 4u << 16 | 4, core_ext_layout[3] = 1u << 16 | 4;
+    core_ext_layout[5] = 0x01010000u | 64;
+    core_ext_relayout();
+    handles_in = 1;
+    load(0, 21);
+    k = core_ext_handle(2, KIT(0, 7), 1);
+    for (t = 0; t < 12; t++) {
+        s[t] = core_ext_handle(1, KSND(0, 7, t), 1);
+        core_ext_set(SFIELD, KSND(0, 7, t), 0, 30 + t);
+    }
+    copy_item(KIT(1, 7), KIT(0, 7));           /* SAVE KIT */
+    p = core_ext_handle(5, PAT(3), 1);
+    core_ext_set(PFIELD, PAT(3), 0, 0x35);
+    copy_item(LIVE_PATTERN0, PAT(3));
+    ticks(20);
+
+    dump_kit(7);
+    core_ext_rx_done();
+    check("dump-alone", !hd(KIT(0, 7)) && !hd(KSND(0, 7, 4)), "a dump nobody vouched for leaves the item no handle");
+    copy_item(KIT(0, 7), KIT(1, 7));
+    for (t = 0; t < 12; t++)
+        memcpy(KSND(0, 7, t), &s[t], 4);
+
+    core_ext_keep(2, KIT(0, 7));
+    dump_kit(7);
+    core_ext_rx_done();
+    for (ok = hd(KIT(0, 7)) == k && hd(KIT(1, 7)) == k, t = 0; t < 12; t++)
+        ok &= hd(KSND(0, 7, t)) == s[t] && core_ext_get(SFIELD, KSND(0, 7, t), 0) == 30u + t;
+    check("keep-kit", ok && !core_ext_rx_n, "a kept kit and its 12 sounds have their handles and values again");
+    core_ext_rx_done();
+    dump_kit(8);
+    core_ext_rx_done();
+    check("keep-once", !hd(KIT(0, 8)), "it holds for one message");
+
+    /* the UI gives the kit a new handle, and a scan passes, before the router is back */
+    core_ext_keep(2, KIT(0, 7));
+    dump_kit(7);
+    n = core_ext_handle(1, KSND(0, 7, 2), 1);
+    X.scan_due = 1;
+    ticks(6);
+    core_ext_rx_done();
+    ticks(20);
+    check("keep-over-new", n && n != s[2] && hd(KSND(0, 7, 2)) == s[2] && core_ext_get(SFIELD, KSND(0, 7, 2), 0) == 32,
+          "a handle given in between goes, the old one comes back");
+    core_ext_save(21);
+    check("keep-saved", hd(KSND(0, 7, 2)) == s[2] && core_ext_get(SFIELD, KSND(0, 7, 2), 0) == 32 &&
+          core_ext_get(SFIELD, KSND(0, 7, 11), 0) == 41, "a save after it keeps the records");
+    core_ext_set(SFIELD, KSND(0, 7, 2), 0, 77);
+    check("keep-own", hd(KSND(0, 7, 2)) == s[2] && core_ext_get(SFIELD, KSND(0, 7, 2), 0) == 77, "and writes go into them");
+
+    core_ext_keep(5, PAT(3));
+    memset(PAT(3), 0, 4), memset(LIVE_PATTERN0, 0, 4);
+    core_ext_rx_done();
+    check("keep-pattern", hd(PAT(3)) == p && hd(LIVE_PATTERN0) == p && core_ext_get(PFIELD, PAT(3), 0) == 0x35 &&
+          core_ext_shared(5, PAT(3)), "a kept pattern, and RELOAD PATTERN's copy of it, still sharing");
+    ticks(20);
+    check("keep-shared", core_ext_shared(5, PAT(3)) && !core_ext_shared(1, KSND(0, 7, 3)), "the next scan says who shares");
+
+    core_ext_keep(5, PAT(3));
+    memset(PAT(3), 0, 4);
+    core_ext_load_begin();
+    core_ext_rx_done();
+    check("keep-not-loading", !hd(PAT(3)), "a project load in between: the handle was the old project's");
+    guarded = 0;
+    core_ext_finish(0, 22);
+    handles_in = 0;
+}
+
 /* core_ext_part, core_ext_shared and core_ext_handle's make 2: an item keeps
  * its handle, and what else names it gets another */
 static void part(void)
@@ -416,6 +499,7 @@ int main(void)
     adopted();
 #ifndef CORE_A4
     part();
+    keep();
 #endif
     check("lock-balanced", !bad_lock && !depth, "the mutex taken twice or released unheld");
     return fails ? 1 : 0;

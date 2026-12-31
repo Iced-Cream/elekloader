@@ -1435,6 +1435,67 @@ unsigned core_ext_part(unsigned scope, void *item)
     return p.n;
 }
 
+/* (0.NN) a SysEx dump over an item keeps the item's record: a received
+ * sound, kit or pattern loads with no handle (store.c), since the dump's may
+ * be another project's. A mod that knows whose dump it is (its own backup of
+ * the item, say) calls core_ext_keep(scope, item) from its ev_sysex_in for
+ * each item the message will replace: STORE_KIT stands for the kit and its
+ * 12 sounds, STORE_PATTERN for the pattern. Core notes their handles, and
+ * those of stock's second copies (a saved kit, the pattern RELOAD PATTERN
+ * takes back), and gives them back as soon as stock's router returns
+ * (moments.s; stock loads a dump inside it), so what is kept under a handle,
+ * here or elsewhere, stays with the item. A record an item got in between
+ * goes. MIDI task. */
+static struct { unsigned xs, hf, h; unsigned char *item; } rx[26];
+volatile unsigned core_ext_rx_n;
+
+static void rx_note(unsigned xs, unsigned hf, unsigned char *it)
+{
+    unsigned h = hf ? core_store_get(hf, it, 0) : 0, n = core_ext_rx_n;
+    if (!h || h > ext_handles(&X, xs) || n >= sizeof rx / sizeof rx[0])
+        return;
+    rx[n].xs = xs, rx[n].hf = hf, rx[n].h = h, rx[n].item = it;
+    core_ext_rx_n = n + 1;
+}
+
+void core_ext_keep(unsigned scope, void *item)
+{
+    unsigned xs, hf;
+    unsigned char *kit = item;
+    int s, t;
+    if (!item || !ready || !live || loading || !xscope(scope, &xs, &hf))
+        return;
+    if (xs != XS_KIT) {
+        rx_note(xs, hf, item);
+        if (xs == XS_PATTERN)
+            rx_note(xs, hf, LIVE_PATTERN0);
+        return;
+    }
+    for (s = 0; s < 2; s++, kit += LIVE_KITS_SAVED) {
+        rx_note(XS_KIT, hf, kit);
+        for (t = 0; t < 12; t++)
+            rx_note(XS_SOUND, (unsigned)core_xh_sound, kit + LIVE_KIT_SOUNDS + LIVE_SOUND_SIZE * t);
+    }
+}
+
+void core_ext_rx_done(void)
+{
+    unsigned i, n = core_ext_rx_n;
+    unsigned short sr;
+    core_ext_rx_n = 0;
+    for (i = 0; i < n; i++) {
+        sr = irq_mask();
+        if (ready && live && !loading && core_store_get(rx[i].hf, rx[i].item, 0) != rx[i].h) {
+            unsigned b = xs_hbase[rx[i].xs] + rx[i].h;
+            if (b < EXT_HMAX)
+                freed_map[b >> 3] &= ~(1 << (b & 7));   /* no FREED of it still to tell */
+            ext_mark_back(&X, rx[i].xs, rx[i].h);
+            core_store_set(rx[i].hf, rx[i].item, 0, rx[i].h);
+        }
+        irq_restore(sr);
+    }
+}
+
 /* per-step fields (stepxio.c): track t's record of the live pattern object
  * item, made the item's own with make (as a field's set does); and its
  * bytes changed. Interrupts masked. */

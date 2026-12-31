@@ -307,4 +307,12 @@ int core_ext_shared(unsigned scope, void *item);
  * or load has the records or none is left, so ask again later. UI task. */
 unsigned core_ext_part(unsigned scope, void *item);
 
+/* core-ar2 0.NN: from an ev_sysex_in handler that lets the message go on to
+ * stock: item (STORE_KIT: with its 12 sounds; STORE_PATTERN) keeps its record
+ * handle when this message's dump replaces it. Without it a received sound,
+ * kit or pattern has no handle, since the dump may be another project's: for
+ * a mod that sends its own backup of an item back. Nothing else of the dump
+ * changes: fields in the item's spare bits come with it as ever. */
+void core_ext_keep(unsigned scope, void *item);
+
 #endif
