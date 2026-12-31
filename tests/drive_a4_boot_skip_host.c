@@ -6,12 +6,14 @@
  *
  * KEY is 1 when [NO] is held at the boot; each FILE is a name in /mods that is there (.armed,
  * .store, .units). Runs the boot as far as a skip and prints one line:
- * "REASON r ARMED 0|1 GUARD 0|1": the skip reason, whether /mods/.armed is left, and whether
- * core's guard_auto was turned on. A boot that would go past the skips prints "REASON past". */
+ * "REASON r ARMED 0|1 GUARD g": the skip reason, whether /mods/.armed is left, and what the boot asked of
+ * core: 1 core_store_guard_auto, 2 core_store_foreign. EMPTY in the environment: an empty /mods, so the
+ * boot goes on to the set. A boot that would go past the skips prints "REASON past". */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <setjmp.h>
+#include <sys/mman.h>
 
 #include "../mods/drive-loader-a4mk2/boot.c"
 
@@ -35,7 +37,9 @@ static int find(const char *path)
             return i;
     return -1;
 }
-void core_store_guard_auto(int on) { guard_auto = on; }
+void core_store_guard_auto(int on) { guard_auto |= on; }
+void core_store_foreign(const void *mine) { (void)mine; guard_auto |= 2; }
+void dl_store_adopt(unsigned scope, void *live, const unsigned char *src, unsigned id) { (void)scope, (void)live, (void)src, (void)id; }
 u32 dl_strlen(const char *s) { return (u32)strlen(s); }
 void dl_memcpy(void *d, const void *s, u32 n) { memcpy(d, s, n); }
 void dl_memset(void *d, int c, u32 n) { memset(d, c, n); }
@@ -58,7 +62,13 @@ int dl_fs_delete(const char *path)
     return 0;
 }
 void dl_payload_reset(void) {}
-int dl_list_dir(const char *rel, struct dl_ent *out, int max) { (void)rel, (void)out, (void)max; longjmp(past, 1); }
+int dl_list_dir(const char *rel, struct dl_ent *out, int max) 
+{
+    (void)rel, (void)out, (void)max;
+    if (getenv("EMPTY"))                   /* no library to keep house in: on to the set */
+        return 0;
+    longjmp(past, 1);
+}
 int dl_fs_file_size(const char *path)    /* a read of .store or .units: the layout's link, past */
 {
     if (find(path) >= 0)
@@ -73,6 +83,9 @@ int main(int argc, char **argv)
     if (argc < 2)
         return 2;
     key = atoi(argv[1]);
+    /* the bus clock's timer, which the boot reads past the skips */
+    if (mmap((void *)0xfc070000ul, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED)
+        return 2;
     for (i = 2; i < argc && npresent < 8; i++) {
         path_of(path, argv[i]);
         strcpy(present[npresent++], path);

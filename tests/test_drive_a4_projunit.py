@@ -224,6 +224,22 @@ class Unit(unittest.TestCase):
         self.assertEqual(out[1:3], ["ASK 1 guarded=0", "ASK 0 guarded=1"])   # an ancestor of OLD: DATA
         self.assertEqual(out[3:5], ["ASK 0 guarded=0", "GUARDED 0"])          # unknown: as today
 
+    def test_another_builds_project_stays_guarded(self):
+        # a project of a layout only the mods read, on a boot that loads no mod: core
+        # guards it (core_store_foreign), and every way through the load leaves that on, the boot's and a later one
+        kept = ["ASK 0 guarded=1", "GUARDED 1", "KEPT 1"]
+        other = pm.entry_encode(7, 0x3333, RUN)
+        mine = pm.entry_encode(7, 0x1111, RUN)
+        for img, files in ((0, ()), (0x9999, ()), (0, [(".projects/s007", mine)]),
+                           (0x1111, [(".projects/s007", other)]), (0x1111, [(".projects/s007", mine)])):
+            with self.subTest(img=img, files=len(files)):
+                out = self.ask("boot", "core 7 %#x" % img, "foreign", "load", "guarded", "kept", files=files)
+                self.assertEqual(out[1:], kept)
+        out = self.ask("boot", "core 7 0", "load", "foreign", "load", "guarded", "kept", "save %d 7" % SAME,
+                       "cat .projects/s007", "core 8 0", "load", "guarded")
+        self.assertEqual(out[1:5], ["ASK 0 guarded=0"] + kept)
+        self.assertEqual(out[5], "CAT none")       # its save is no save in the running layout
+
     def test_stale_entry_goes(self):
         e = pm.entry_encode(6, 0x2222, RUN)
         files = [(".projects/s006", e), (".projects/L00002222", ds.encode(OLD)),

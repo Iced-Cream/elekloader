@@ -18,6 +18,9 @@
 #define PJ_IMAGE_ID() core_project_layout_id()
 #define PJ_GUARD(on) core_store_guard(on)
 #define PJ_GUARDED() core_store_guarded()
+extern int core_project_foreign(void);   /* core-a4mk2 0.NN */
+#define PJ_HAS_FOREIGN (*(const volatile unsigned *)core_project_foreign)
+#define PJ_FOREIGN() core_project_foreign()
 #define PJ_SLOT_FROM(how) CORE_SLOT_FROM(how)
 static void hooks_on(void)
 {
@@ -556,6 +559,15 @@ static void report(const struct pj_entry *e)
     }
 }
 
+/* the guard off, but not a project of a layout only the mods read, on a boot that loads none
+ * (core_store_foreign): it stays whole until they load and convert it. Weak in mod.json: zeros in a
+ * core without it. */
+static void unguard(void)
+{
+    if (PJ_GUARDED() && !(PJ_HAS_FOREIGN && PJ_FOREIGN()))
+        PJ_GUARD(0);
+}
+
 static void on_load(void)
 {
     struct pj_entry e;
@@ -581,8 +593,7 @@ static void on_load(void)
         } else if (!is_live(e.layout)) { /* the working copy carries the live layout: as today */
             slot_layout[slot] = e.layout;
             pj_entry_free(&e);
-            if (PJ_GUARDED())
-                PJ_GUARD(0);
+            unguard();
             return;
         }                                /* else the live layout reads both: as an entry that reads it */
     }
@@ -595,8 +606,7 @@ static void on_load(void)
     if (has == 1) {
         int same = pj_same_list(e.list, e.n, run, nrun);
         if (is_live(e.layout) && (same || boot)) {
-            if (PJ_GUARDED())
-                PJ_GUARD(0);
+            unguard();
             if (boot && after_slot == slot)
                 report(&e);
             pj_entry_free(&e);
@@ -623,8 +633,7 @@ static void on_load(void)
         ask_later();
         return;
     }
-    if (PJ_GUARDED())                    /* unknown or no layout: it loads as today, zeroed */
-        PJ_GUARD(0);
+    unguard();                           /* unknown or no layout: it loads as today, zeroed */
 }
 
 /* ---- saves and slot events (queued from the job task, done at the tick) ---------------------------- */

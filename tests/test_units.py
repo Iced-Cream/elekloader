@@ -3051,6 +3051,16 @@ def test_drive_loader_ar2_leaves_another_builds_project_whole():
     assert unit.count('PJ_GUARD(0)') == 1 and '!(PJ_HAS_FOREIGN && PJ_FOREIGN())' in unit
 
 
+def test_drive_loader_a4mk2_leaves_an_unread_project_whole():
+    """drive-loader-a4mk2: the same for a project of a layout only the +Drive's mods read (test_drive_a4_boot_skip,
+    test_drive_a4_projunit run it); a boot whose set left no mod loaded asks core too."""
+    root = os.path.join(HERE, '..', 'mods', 'drive-loader-a4mk2')
+    boot, unit = (open(os.path.join(root, f)).read() for f in ('boot.c', 'projunit.c'))
+    assert 'core_store_foreign((const void *)dl_store_adopt)' in boot
+    assert 'keep_foreign();' in boot[boot.index('    if (loaded <= 0) {'):].split('}')[0]
+    assert unit.count('PJ_GUARD(0)') == 1 and '!(PJ_HAS_FOREIGN && PJ_FOREIGN())' in unit
+
+
 def test_core_ar2_0_38_adopts_patterns_at_the_boots_load():
     """core-ar2 0.38: proj_finish hands patterns over by the layout ID taken before stored_clear. At the
     boot's load from is S itself, and stored_clear writes this build's ID into it, so a test of
