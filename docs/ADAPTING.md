@@ -4016,8 +4016,9 @@ numbered within its kind, as stock keeps one parameter table per kind:
 | kit | FX | 5 |
 | kit, with `"track": "cv"` | CV | 6 |
 
-Each kind has the codes 0x70..0x7f (stock's columns end at 0x6f), so a
-build has at most 16 lockable parameters of each. On the A4 `"mod"` covers
+Each kind has the codes 0x65..0x7f (stock has the columns up to 0x6f, but no
+parameter from 0x65), so a build has at most 27 lockable parameters of each.
+A build gives out 0x70..0x7f first; the 11 below need core-a4mk2 0.19. On the A4 `"mod"` covers
 the LFOs too, and `"lfo"` is refused; `"cc"` gives the parameter a CC
 (part 4, below). The mod
 registers each parameter in `core_lock_params` as on the Rytm
@@ -4105,7 +4106,7 @@ emulator the values match stock's own parameter block for block (core-a4mk2's
 README, "Checked so far").
 
 **MIDI (part 4).** Every lockable parameter is NRPN MSB 0, LSB its lock
-code (112..127), on its track's channel; stock's synth, FX and CV tables use
+code (101..127), on its track's channel; stock's synth, FX and CV tables use
 MSBs 1 to 3 and nothing at MSB 0. A parameter up to 127 takes the data entry
 MSB; one above 127 takes the whole 14-bit value, as stock's fine
 parameters. A field declared `"cc": true` also gets a CC from the lockfile,

@@ -133,7 +133,7 @@ export class Base {
     room: Record<string, number | null> | null = null, ncodes = 0, liveDst = false, core = 'core',
     ext: Ext | null = null, nfields = 0, cold: Cold | null = null, keeps: Iterable<string> = [],
     flashedKeys: Record<string, number> | null = null, requests: Iterable<[string, string]> = [],
-    layout: desc.DescLayout | null = null) {
+    layout: desc.DescLayout | null = null, versions: [string | null, string | null] = [null, null]) {
     this.device = device
     this.layout = layout
     this.requests = [...requests].map(([a, b]) => [a, b] as [string, string])
@@ -152,7 +152,7 @@ export class Base {
     this.inits = inits
     this.ncodes = this.codes !== null ? this.codes.length : ncodes
     this.room = room !== null ? { ...room } : Object.fromEntries(TABLES.map(t => [t, 256]))
-    ;[this.firstCode, this.lastCode] = store.codeRange(device)
+    ;[this.firstCode, this.lastCode] = store.codeRange(device, ...versions)   // the build's core's and Drive Loader's
     ;[this.pool, this.fxTaken] = store.ccPool(device)
     this.kinds = store.kinds(device)              // [] where one range serves every track
   }
@@ -259,7 +259,7 @@ export class Base {
       [...ex].filter(x => x.startsWith(desc.REQUEST) && x.includes(':')).map(x => {
         const i = x.indexOf(':')
         return [x.slice(desc.REQUEST.length, i), x.slice(i + 1)] as [string, string]
-      }), build.layout)
+      }), build.layout, [build.modules[0]?.version ?? null, build.modules.find(m => m.name === LOADER)?.version ?? null])
   }
 }
 
@@ -625,6 +625,7 @@ function extNeed(base: Base, w: Want): [number, number] {
 // ---- the room ------------------------------------------------------------------------------------------------
 
 /** core-ar2 0.14: the core's LFO destinations' fields, live (sound, kit). */
+const LOADER = 'drive-loader'                   // the flashed module that places the +Drive's fields
 export const LFO_DSTS = 'core_lfo_dsts'
 export const SAMPLE_FIELD = 'core_sample_field'   // core-ar2 0.30: the sample identities' descriptor, live (slots.c)
 /** A keyed field's keys, their .store numbers (a field record's fourth byte), core_ext_fields flags, the exports of a
@@ -1821,9 +1822,9 @@ export function carry(lock0: store.Lock | null, st: State, devKey: string, core:
   // its lock codes
   const codes = [...st.freed_codes, ...st.codes]
   if (codes.length) {
-    const first = store.codeRange(devKey)[0]
+    const start = store.codeStart(devKey)
     lock.codes ??= []
-    lock.next_code ??= ks.length ? Object.fromEntries(ks.map(k => [k, first])) : first
+    lock.next_code ??= ks.length ? Object.fromEntries(ks.map(k => [k, start])) : start
     const slot = (c: Code) => (c.kind ?? '') + '\0' + c.code
     const have = new Map([...lock.codes, ...(lock.freed_codes ?? [])].map(c => [slot(c), c]))
     const ours = codes.filter(c => ckey(have.get(slot(c)) ?? c) === ckey(c))

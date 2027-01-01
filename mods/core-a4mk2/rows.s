@@ -10,6 +10,7 @@
         .globl  core_row_unpack, core_row_pack, core_row_update
         .globl  core_trig_list, core_lock_paste, core_fire_list
         .globl  core_accept, core_accept_note, core_voice_apply, core_dump_mark, core_dump_check
+        .globl  core_freeze_list, core_dump_mark_request
         .align  2
 
         .equ    STEP, 0xe4                      | a step record
@@ -219,11 +220,27 @@ core_trig_list:
         move.l  8(%a0),%d0
         jmp     0x400b9062
 
+| 0x400b8c8a in FREEZE TRACK (0x400b8ad8), after its loop over a source
+| step's 0x70 columns (the wrapper %a2, the source step %d2, its lock list
+| %d4, the entry %d7): `move.l 0x38(%sp),-(%sp); move.l %a2,-(%sp)`. Stock
+| then clears the target step and sets the list there through 0x400b51f6; the
+| source step's mod locks join the list.
+core_freeze_list:
+        move.l  %d7,-(%sp)
+        move.l  %d4,-(%sp)
+        move.l  %d2,-(%sp)
+        move.l  %a2,-(%sp)
+        jsr     core_rows_list
+        lea     16(%sp),%sp
+        move.l  0x38(%sp),-(%sp)
+        move.l  %a2,-(%sp)
+        jmp     0x400b8c90
+
 | 0x400b51f6, the wrapper's lock set (wrapper, step, column, value, fine),
 | as trig paste makes it: `lea -12(%sp),%sp; movem.l %d2-%d3/%a2,(%sp)`. A
-| column of 0x70 or more is a mod lock.
+| column of FIRST_CODE (codes.h) or more is a mod lock.
 core_lock_paste:
-        moveq   #0x6f,%d0
+        moveq   #0x64,%d0                 | FIRST_CODE - 1
         cmp.l   12(%sp),%d0
         blt.s   1f
         lea     -12(%sp),%sp
@@ -326,6 +343,17 @@ core_dump_mark:
         move.l  %d7,-(%sp)
         move.l  #0x32ae,%d5
         jmp     0x4006b49a
+
+| 0x40014da0 in the builder of a pattern dump the computer asks for
+| (0x40014d10: a slot or the working pattern), after the pack into its buffer
+| (-8(%fp)): `clr.b %d0; movea.w #0x32ae,%a0`. The marker, as above.
+core_dump_mark_request:
+        move.l  -8(%fp),-(%sp)
+        jsr     core_dump_out
+        addq.l  #4,%sp
+        clr.b   %d0
+        movea.w #0x32ae,%a0
+        jmp     0x40014da6
 
 | 0x40011d44, a received pattern's unpack (live, buffer, 0): `move.l %d3,
 | -(%sp); move.l %d2,-(%sp); move.l 12(%sp),%d3`. The buffer's mod rows

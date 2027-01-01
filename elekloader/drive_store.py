@@ -173,7 +173,7 @@ class Base:
 
     def __init__(self, device, scopes, flashed_id, ancestors=(), codes=(), ccs=(), inits=0, room=None, ncodes=0,
                  live_dst=False, core='core', ext=None, nfields=0, cold=None, keeps=(), flashed_keys=None,
-                 requests=(), layout=None):
+                 requests=(), layout=None, versions=(None, None)):
         self.device = device
         # what the build's lockfile keeps, from the descriptor's layout record (ABI 1.5): {'fields': [field, with
         # 'freed'], 'codes', 'pool_ids', 'machines' (freed ones)}. A +Drive field takes the place the lockfile kept
@@ -205,8 +205,8 @@ class Base:
         self.inits = inits
         self.ncodes = len(self.codes) if self.codes is not None else ncodes
         self.room = dict(room) if room is not None else {t: 256 for t in TABLES}
-        first, last = store.code_range(device)
-        self.first_code, self.last_code = first, last
+        # the lock codes the build's core and Drive Loader, of these versions, give (None: the newest)
+        self.first_code, self.last_code = store.code_range(device, *versions)
         self.pool, self.fx_taken = store.cc_pool(device)
         self.kinds = store.kinds(device)        # () where one range serves every track
 
@@ -341,7 +341,9 @@ class Base:
                    [] if codes is None and i is None else codes,
                    [] if ccs is None and build.table.get(store.CCS_TABLE) is None else ccs, inits, room, ncodes,
                    live_dst=LFO_DSTS in ex, core=core, ext=ext, nfields=nfields, cold=cold, keeps=keeps,
-                   flashed_keys=flashed_keys, requests=requests, layout=getattr(build, 'layout', None))
+                   flashed_keys=flashed_keys, requests=requests, layout=getattr(build, 'layout', None),
+                   versions=(build.modules[0]['version'] if build.modules else None,
+                             next((m['version'] for m in build.modules if m['name'] == LOADER), None)))
 
     def sizing(self):
         """The base for sizing a placement where the build's tables are not known (a descriptor alone, as
@@ -362,6 +364,7 @@ class Base:
         return b
 
 
+LOADER = 'drive-loader'                         # the flashed module that places the +Drive's fields
 LFO_DSTS = 'core_lfo_dsts'                      # core-ar2 0.14: the LFO destinations' fields, live (sound, kit)
 SAMPLE_FIELD = 'core_sample_field'              # core-ar2 0.30: the sample identities' descriptor, live (slots.c)
 # a keyed field: one value per scene, performance, sample slot or step, laid out as the array (or, for a sample,
@@ -2100,9 +2103,9 @@ def carry(lock, st, dev_key, core=None):
     # its lock codes
     codes = st['freed_codes'] + st['codes']
     if codes:
-        first = store.code_range(dev_key)[0]
+        start = store.code_start(dev_key)
         lock.setdefault('codes', [])
-        lock.setdefault('next_code', {k: first for k in ks} if ks else first)
+        lock.setdefault('next_code', {k: start for k in ks} if ks else start)
         have = {(c.get('kind'), c['code']): c for c in lock['codes'] + lock.get('freed_codes', [])}
         mine = [c for c in codes if _ckey(have.get((c.get('kind'), c['code']), c)) == _ckey(c)]
         took = {_ckey(c) for c in mine}

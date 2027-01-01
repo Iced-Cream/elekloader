@@ -251,12 +251,20 @@ KIND_RUNS = {
                                                 (AK[:3] + AK[4:], AL[:3] + AL[4:], [['b', 'c1']]),
                                                 (AK, AL, [['b', 'c1']])],
     'kinds: FX to CV is a new code': [(AK, AL, []), (AK, AL, [['b', 'k2'], ['b', 'c1']])],
-    'kinds: 16 a kind, then a freed one, then refused': [
+    'kinds: 16 a kind, one out for another, then a 17th': [
         ([F('m', 'f%02d' % i, 'kit', 1) for i in range(17)], [['m', 'f%02d' % i] for i in range(16)], []),
         ([F('m', 'f%02d' % i, 'kit', 1) for i in range(17)], [['m', 'f%02d' % i] for i in range(1, 17)], []),
         ([F('m', 'f%02d' % i, 'kit', 1) for i in range(17)], [['m', 'f%02d' % i] for i in range(17)], []),
         ([F('m', 'f%02d' % i, 'kit', 1) for i in range(17)] + [F('m', 's', 'sound', 1)],
          [['m', 'f%02d' % i] for i in range(1, 17)] + [['m', 's']], [['m', 'f16']])],
+    # core-a4mk2 0.19: 101..111 after 112..127, one that goes and comes back, and a 28th refused
+    'kinds: below 112': [
+        ([F('m', 'f%02d' % i, 'kit', 1) for i in range(28)], [['m', 'f%02d' % i] for i in w], [])
+        for w in (range(16), range(20), [*range(17), 18, 19], range(27), range(28))],
+    # a fifth list, the core's version: before 0.19 no code below 112, one in the lockfile freed
+    'kinds: below 112, an older core': [
+        ([F('m', 'f%02d' % i, 'kit', 1) for i in range(18)], [['m', 'f%02d' % i] for i in w], [], [], core)
+        for w, core in ((range(18), '0.19'), (range(1, 17), '0.18'), (range(17), '0.18'), (range(18), '0.19'))],
     # core-a4mk2 0.5: a fourth list, the fields with a CC: the synth fields take the CCs the FX and CV tables map, a kit
     # field (FX or CV) only those every kind leaves free
     'kinds: CCs, synth first, kits past the FX and CV tables': [
@@ -708,7 +716,8 @@ def main():
             decls, locks, cvs = st[:3]
             ccs = st[3] if len(st) > 3 else []
             try:
-                lock, notes = store.allocate(lock, [tuple(d) for d in decls], A4, None, [tuple(k) for k in locks],
+                lock, notes = store.allocate(lock, [tuple(d) for d in decls], A4, st[4] if len(st) > 4 else None,
+                                             [tuple(k) for k in locks],
                                              [tuple(k) for k in ccs], cvs=[tuple(k) for k in cvs])
                 res.append({'lock': lock, 'notes': notes, 'codes': [t.hex() for t in store.code_entries(lock)],
                             'ccs': [t.hex() for t in store.cc_entries(lock)],

@@ -141,7 +141,7 @@ export type Decl = [string, string, string, number]          // mod id, sym, sco
 
 type Cold = { from: string; core: string; room: Record<string, number> }
 type Ext = { from: string; tracks: number; kitSounds: number; trackCopies: number; room: Record<string, number>; handleBits: Record<string, number>; records: Record<string, number> }
-type Spec = { fixed: Record<string, number>; coreFixed: [string, Record<string, number>][]; live: Record<string, number>; store: number; items: Record<string, number>; split: { track: number; pattern: number }; ccs?: number[]; lockDst?: number; fxLockDst?: number; fxCcsTaken?: number[]; codes?: [number, number]; kinds?: string[]; noLfo?: boolean; ext?: Ext; cold?: Cold }
+type Spec = { fixed: Record<string, number>; coreFixed: [string, Record<string, number>][]; live: Record<string, number>; store: number; items: Record<string, number>; split: { track: number; pattern: number }; ccs?: number[]; lockDst?: number; fxLockDst?: number; fxCcsTaken?: number[]; codes?: [number, number]; codesLow?: { start: number; core: string; loader: string }; kinds?: string[]; noLfo?: boolean; ext?: Ext; cold?: Cold }
 const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => a + i)
 const DEVICES: Record<string, Spec> = {
   'analog-rytm-mk2': {
@@ -182,7 +182,8 @@ const DEVICES: Record<string, Spec> = {
     split: { track: 2, pattern: 4 },
     // core-a4mk2 0.5: codes per track kind (stock's synth, FX and CV parameter tables), 0x70..0x7f each; every source is
     // a destination of a "mod" field, so no "lfo"
-    codes: [0x70, 0x7f],
+    codes: [0x65, 0x7f],
+    codesLow: { start: 0x70, core: '0.19', loader: '0.17' },   // the codes below 0x70: from this core and Drive Loader
     kinds: ['synth', 'fx', 'cv'],
     noLfo: true,
     // core-a4mk2 0.5: the CCs no table of stock's maps on a track's channel (the synth kind's and the controller kinds'
@@ -225,9 +226,18 @@ export function ccPool(devKey: string): [number[], number[]] {
   return [[...(sp.ccs ?? [])], [...(sp.fxCcsTaken ?? [])]]
 }
 
-/** -> [first, last] lock code on the device. store.code_range. */
-export function codeRange(devKey: string): [number, number] {
-  return spec(devKey).codes ?? [FIRST_CODE, LAST_CODE]
+/** -> [first, last] lock code on the device, with a core and a Drive Loader of those versions (null: the newest).
+ * store.code_range. */
+export function codeRange(devKey: string, core: string | null = null, loader: string | null = null): [number, number] {
+  const [first, last] = spec(devKey).codes ?? [FIRST_CODE, LAST_CODE]
+  const low = spec(devKey).codesLow
+  const old = (v: string | null, from: string) => v !== null && cmpVersions(v, from) < 0
+  return [low && (old(core, low.core) || old(loader, low.loader)) ? low.start : first, last]
+}
+
+/** The lock code a new lockfile's "next_code" starts at: codes below it are given out after the last. store.code_start. */
+export function codeStart(devKey: string): number {
+  return spec(devKey).codesLow?.start ?? codeRange(devKey)[0]
 }
 
 /** -> the device's track kinds that number codes apart, or [] where one range serves every track. store.kinds. */
@@ -671,13 +681,13 @@ export function checkLock(lock: unknown, devKey: string): asserts lock is Lock {
     }
   }
   if (['codes', 'freed_codes', 'next_code'].some(k => Object.hasOwn(lock, k))) {
-    const [first, last] = codeRange(devKey)
+    const [first, last] = codeRange(devKey), start = codeStart(devKey)
     const ks = kinds(devKey)
     const nc = lock.next_code
     if (ks.length) {                            // one range a track kind (core-a4mk2 0.5)
-      if (!isDict(nc) || !sameKeys(nc, ks) || !ks.every(k => whole(nc[k]) && nc[k] >= first && nc[k] <= last + 1))
+      if (!isDict(nc) || !sameKeys(nc, ks) || !ks.every(k => whole(nc[k]) && nc[k] >= start && nc[k] <= last + 1))
         throw new ModError(`lockfile: "next_code" ${repr(Object.hasOwn(lock, 'next_code') ? nc : null)}`)
-    } else if (!whole(nc) || !(nc >= first && nc <= last + 1))
+    } else if (!whole(nc) || !(nc >= start && nc <= last + 1))
       throw new ModError(`lockfile: "next_code" ${repr(Object.hasOwn(lock, 'next_code') ? nc : null)}`)
     const seen = new Set<string>()
     for (const k of ['codes', 'freed_codes']) {
@@ -1459,7 +1469,7 @@ export function allocate(lock0: Lock | null, decls: Decl[], devKey: string, core
   const cv = new Set(cvs.map(([m, sy]) => keyOf(m, sy)))
   const recoded = setCodes(lock, new Map(locks.map(([m, sy]) => [keyOf(m, sy), kindOf(devKey, scopeOf.get(keyOf(m, sy)), cv.has(keyOf(m, sy)))])),
     new Set(kept.map(f => keyOf(f.mod, f.sym))),
-    new Set(added.filter(f => back.has(keyOf(f.mod, f.sym))).map(f => keyOf(f.mod, f.sym))), notes, devKey, dr?.codes ?? [])
+    new Set(added.filter(f => back.has(keyOf(f.mod, f.sym))).map(f => keyOf(f.mod, f.sym))), notes, devKey, dr?.codes ?? [], core)
   setCcs(lock, new Set(ccs.map(([m, sy]) => keyOf(m, sy))), spec(devKey).ccs ?? [], notes,
     new Set(fields.filter(f => baseScope(f.scope) === 'kit').map(f => keyOf(f.mod, f.sym))), spec(devKey).fxCcsTaken ?? [], dr?.ccs ?? [])
   if (isNew) {
@@ -1544,26 +1554,30 @@ function driveBits(lock: Lock, dr: Drive, gen0: Record<string, number>, next0: R
 
 /** Give each lockable field (keys mod\0sym in want, to its kind: null where the device has no kinds) its lock code, in
  * lock (changed in place). kept: the fields that kept their place; back: freed fields that came back to theirs;
- * reserved: the codes the +Drive's fields hold, given out only when nothing else is left. -> whether any code changed.
- * store._codes. */
+ * reserved: the codes the +Drive's fields hold, given out only when nothing else is left; core: the build's core's version
+ * (null: the newest), which sets the range. -> whether any code changed. store._codes. */
 function setCodes(lock: Lock, want: Map<string, string | null>, kept: Set<string>, back: Set<string>, notes: string[], devKey: string,
-  reserved: number[] | Record<string, number[]> = []): boolean {
+  reserved: number[] | Record<string, number[]> = [], core: string | null = null): boolean {
   const had = lock.codes ?? [], hadFreed = lock.freed_codes ?? []
   if (!want.size && !had.length && !hadFreed.length) return false   // a lockfile that never had a lockable field stays as it was
-  const [first, last] = codeRange(devKey)
+  const [first, last] = codeRange(devKey, core), start = codeStart(devKey)
   const ks = kinds(devKey)
   const key = (c: { mod: string; sym: string }) => c.mod + '\0' + c.sym
   const codes: Code[] = [], freed: Code[] = hadFreed.map(c => ({ ...c }))
   const nxt = new Map<string | null, number>()
   if (ks.length) {
     const nc = lock.next_code as Record<string, number> | undefined
-    for (const k of ks) nxt.set(k, nc ? nc[k] : first)
-  } else nxt.set(null, (lock.next_code as number | undefined) ?? first)
+    for (const k of ks) nxt.set(k, nc ? nc[k] : start)
+  } else nxt.set(null, (lock.next_code as number | undefined) ?? start)
   const of = (k: string | null | undefined) => (k ? ` (${KIND_NAMES[k].slice(4)})` : '')
   let changed = false
   for (const c of had) {
     const k = key(c)
-    if (want.has(k) && kept.has(k) && (c.kind ?? null) === want.get(k)) codes.push({ ...c })
+    if (c.code < first && want.has(k)) {
+      freed.push({ ...c })
+      changed = true
+      notes.push(`${c.mod} ${c.sym}: lock code ${c.code}${of(c.kind)} freed: this build's core has none below ${first}`)
+    } else if (want.has(k) && kept.has(k) && (c.kind ?? null) === want.get(k)) codes.push({ ...c })
     else {
       freed.push({ ...c })
       changed = true
@@ -1575,15 +1589,16 @@ function setCodes(lock: Lock, want: Map<string, string | null>, kept: Set<string
   for (const { mod, sym } of todo) {
     const k = mod + '\0' + sym
     const kind = want.get(k)!
-    const held = new Set(Array.isArray(reserved) ? reserved : kind !== null ? reserved[kind] ?? [] : [])
-    const mine = freed.filter(c => (c.kind ?? null) === kind)
+    const held = new Set((Array.isArray(reserved) ? reserved : kind !== null ? reserved[kind] ?? [] : []).filter(x => x >= first))
+    const mine = freed.filter(c => (c.kind ?? null) === kind && c.code >= first)
     const same = mine.filter(c => key(c) === k)
     while (nxt.get(kind)! <= last && held.has(nxt.get(kind)!)) nxt.set(kind, nxt.get(kind)! + 1)   // the +Drive's: skipped
     const spare = mine.filter(c => !held.has(c.code))
     const taken = new Set([...codes, ...freed].filter(c => (c.kind ?? null) === kind).map(c => c.code))
     const left = [...held].filter(x => !taken.has(x))
     let gap: number | null = null
-    for (let x = first; x < nxt.get(kind)! && gap === null; x++) if (!taken.has(x) && !held.has(x)) gap = x
+    for (let x = start; x < nxt.get(kind)! && gap === null; x++) if (!taken.has(x) && !held.has(x)) gap = x
+    for (let x = first; x < start && gap === null; x++) if (!taken.has(x) && !held.has(x)) gap = x
     let c: Code
     if (same.length && back.has(k)) {          // back in its old place: its old code, with its rows
       c = same[same.length - 1]
@@ -1594,7 +1609,7 @@ function setCodes(lock: Lock, want: Map<string, string | null>, kept: Set<string
       if (kind) c.kind = kind
       nxt.set(kind, nxt.get(kind)! + 1)
       notes.push(`${mod} ${sym}: lock code ${c.code}${of(kind)}`)
-    } else if (gap !== null) {                  // below the highest, never used: the +Drive's were at the top (carry)
+    } else if (gap !== null) {                  // never used: below the highest (carry), then below the start
       c = { mod, sym, code: gap }
       if (kind) c.kind = kind
       notes.push(`${mod} ${sym}: lock code ${gap}${of(kind)}`)

@@ -307,9 +307,16 @@ def test_core_a4mk2_sites():
     faces = [x for x in mod['sites'] if x.get('target', '').startswith('core_face_')
              or x.get('target') == 'core_multi_range']
     assert len(faces) == 6 and all(x['op'] == 'ptr' for x in faces)
+    # (0.20) rows.s: FREEZE TRACK's list of a step's locks, and the marker of a dump the computer asks for
+    rows20 = [x for x in mod['sites'] if x.get('target') in ('core_freeze_list', 'core_dump_mark_request')]
+    assert [(x['addr'], x['op'], sb(x, img)) for x in rows20] == \
+        [('0x400b8c8a', 'jmp', '2f2f00382f0a'), ('0x40014da0', 'jmp', '4200307c32ae')]
+    with open(os.path.join(ROOT, 'mods', 'core-a4mk2', 'rows.s')) as fh:
+        src = fh.read()
+    assert 'jmp     0x400b8c90' in src and 'jmp     0x40014da6' in src
     assert len(mod['sites']) == 117 + len(voice07) + 70 + len(track08) + len(drive) + len(seq_sites) \
         + len(moments_sites) + len(live_sites) + len(audio) + len(usb) + len(slot) + len(paste) + len(keep) \
-        + len(usbin) + len(faces)
+        + len(usbin) + len(faces) + len(rows20)
     midi = [x for x in mod['sites'] if x.get('target') in ('core_nrpn_site', 'core_cc_site')]
     assert [(x['addr'], x['op'], (sb(x, img), x['stock_sha256'])[1]) for x in midi] == \
         [('0x4009ff56', 'jmp', 'ba7573adceae0b4d98e7fca043628b41525f9bf3ec50663e051c89a57a79cb35'), ('0x400a0b62', 'jmp', '61767a52ec7cf722a3778309a6df16a655ee5b19ddbd6f1d0d24986a897cd064')]
@@ -344,7 +351,8 @@ def test_core_a4mk2_sites():
              and x not in new06 and x not in std07 and x not in voice07 and x not in ui
              and x not in track08 and x not in drive and x not in seq_sites
              and x not in moments_sites and x not in live_sites and x not in audio and x not in usb
-             and x not in slot and x not in paste and x not in keep and x not in usbin and x not in faces]
+             and x not in slot and x not in paste and x not in keep and x not in usbin and x not in faces
+             and x not in rows20]
     dests = [x for x in locks if x.get('target', '').startswith(('core_dst', 'core_id_index', 'core_index_id',
                                                                    'core_push_', 'core_set_'))]
     assert len(dests) == 21 and len([x for x in dests if x['op'] == 'ptr']) == 6

@@ -83,13 +83,13 @@ test('codes per track kind (core-a4mk2 0.5): the same lock codes, notes and tabl
   const A4 = 'analog-four-mk2'
   for (const [name, run] of Object.entries<any>(V.kind_runs)) {
     let lock: Lock | null = null
-    run.steps.forEach(([decls, locks, cvs, ccs = []]: [Decl[], [string, string][], [string, string][], [string, string][]?], i: number) => {
+    run.steps.forEach(([decls, locks, cvs, ccs = [], core = null]: [Decl[], [string, string][], [string, string][], [string, string][]?, string?], i: number) => {
       const want = run.results[i]
       if (want.error) {
-        assert.throws(() => allocate(lock, decls, A4, null, locks, ccs, [], cvs), (e: Error) => e.message === want.error, `${name} step ${i}`)
+        assert.throws(() => allocate(lock, decls, A4, core, locks, ccs, [], cvs), (e: Error) => e.message === want.error, `${name} step ${i}`)
         return
       }
-      const [l, notes] = allocate(lock, decls, A4, null, locks, ccs, [], cvs)
+      const [l, notes] = allocate(lock, decls, A4, core, locks, ccs, [], cvs)
       lock = l
       assert.deepEqual(l, want.lock, `${name} step ${i}: lockfile`)
       assert.deepEqual(notes, want.notes, `${name} step ${i}: notes`)

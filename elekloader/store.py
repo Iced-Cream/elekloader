@@ -124,7 +124,7 @@ with a kit-scope "lfo" field (0 otherwise).
 
 Lock codes per track kind (core-a4mk2 0.5, the Analog Four MKII). Stock keeps
 a parameter table per track kind, so a code is numbered within its kind,
-0x70..0x7f (112..127), 16 a kind: a sound field is the synth tracks'
+0x65..0x7f (101..127), 27 a kind: a sound field is the synth tracks'
 parameter (kind "synth"), a kit field the FX track's ("fx"), or the CV
 track's when it declares `"track": "cv"` ("cv"). Each code entry says its
 kind, "next_code" gives the next never-used code of each kind, and a code
@@ -132,6 +132,11 @@ freed in one kind is given again only in that kind:
 
      "codes": [{"mod", "sym", "code", "kind"}], "freed_codes": [...],
      "next_code": {"synth": 112, "fx": 112, "cv": 112}
+
+"next_code" starts at 112 and runs to 127; 101..111, columns stock has and
+gives no parameter, need core-a4mk2 0.19 and are given out after them, so a
+build with 16 or fewer a kind keeps its codes and its layout ID. With an
+older core a field's code below 112 is freed and it takes another.
 
 A field whose kind changes is a new parameter: its old code is freed. The
 kind is part of the layout ID. On the A4 every modulation source can target
@@ -385,9 +390,11 @@ DEVICES = {
         'store': 4352 - 10,
         'items': {'track': 129 * 6, 'pattern': 129},
         'split': {'track': 2, 'pattern': 4},
-        # core-a4mk2 0.5: codes per track kind (stock's synth, FX and CV parameter tables), 0x70..0x7f each;
+        # core-a4mk2 0.5: codes per track kind (stock's synth, FX and CV parameter tables), 0x70..0x7f each, and
+        # from the core and the Drive Loader named 0x65..0x6f too, given out after those (code_range, code_start);
         # every source is a destination of a "mod" field, so no "lfo"
-        'codes': (0x70, 0x7f),
+        'codes': (0x65, 0x7f),
+        'codes_low': {'start': 0x70, 'core': '0.19', 'loader': '0.17'},
         'kinds': ('synth', 'fx', 'cv'),
         'no_lfo': True,
         # core-a4mk2 0.5: the CCs no table of stock's maps on a track's channel (the synth kind's and the controller
@@ -433,9 +440,21 @@ def cc_pool(dev_key):
     return tuple(sp.get('ccs', ())), tuple(sp.get('fx_ccs_taken', ()))
 
 
-def code_range(dev_key):
-    """-> (first, last) lock code on the device."""
-    return _spec(dev_key).get('codes', (FIRST_CODE, LAST_CODE))
+def code_range(dev_key, core=None, loader=None):
+    """-> (first, last) lock code on the device, with a core and a Drive Loader of those versions (None: the
+    newest)."""
+    first, last = _spec(dev_key).get('codes', (FIRST_CODE, LAST_CODE))
+    low = _spec(dev_key).get('codes_low')
+    if low and any(v is not None and version_key(v) < version_key(low[k])
+                   for k, v in (('core', core), ('loader', loader))):
+        first = low['start']
+    return first, last
+
+
+def code_start(dev_key):
+    """The lock code a new lockfile's "next_code" starts at: codes below it are given out after the last."""
+    low = _spec(dev_key).get('codes_low')
+    return low['start'] if low else code_range(dev_key)[0]
 
 
 def kinds(dev_key):
@@ -923,13 +942,14 @@ def check_lock(lock, dev_key):
                                % (f['sym'], f['mod']))
     if any(k in lock for k in ('codes', 'freed_codes', 'next_code')):
         first, last = code_range(dev_key)
+        start = code_start(dev_key)
         ks = kinds(dev_key)
         nc = lock.get('next_code')
         if ks:                          # one range a track kind (core-a4mk2 0.5)
             if not isinstance(nc, dict) or set(nc) != set(ks) or \
-                    not all(_whole(nc[k]) and first <= nc[k] <= last + 1 for k in ks):
+                    not all(_whole(nc[k]) and start <= nc[k] <= last + 1 for k in ks):
                 raise ModError('lockfile: "next_code" %r' % (nc,))
-        elif not _whole(nc) or not first <= nc <= last + 1:
+        elif not _whole(nc) or not start <= nc <= last + 1:
             raise ModError('lockfile: "next_code" %r' % (nc,))
         seen = set()
         for k in ('codes', 'freed_codes'):
@@ -1758,7 +1778,7 @@ def allocate(lock, decls, dev_key, core=None, locks=(), ccs=(), inits=None, cvs=
     recoded = _codes(lock, {k: kind_of(dev_key, scope_of.get(k), k in cvs) for k in locks},
                      {(f['mod'], f['sym']) for f in kept},
                      {(f['mod'], f['sym']) for f in added if (f['mod'], f['sym']) in back}, notes, dev_key,
-                     dr['codes'] if dr else ())
+                     dr['codes'] if dr else (), core)
     _ccs(lock, set(ccs), _spec(dev_key).get('ccs', ()), notes,
          {(f['mod'], f['sym']) for f in fields if base_scope(f['scope']) == 'kit'},
          _spec(dev_key).get('fx_ccs_taken', ()),
@@ -1849,30 +1869,37 @@ def _drive_bits(lock, dr, gen0, next0, cap, notes):
                      'and items saved before load %s storage at defaults' % (s, low, why, s))
 
 
-def _codes(lock, want, kept, back, notes, dev_key, reserved=()):
+def _codes(lock, want, kept, back, notes, dev_key, reserved=(), core=None):
     """Give each lockable field (mod, sym) in want ({field: kind}, kind None
     where the device has no kinds) its lock code, in lock (changed in
     place). kept: the fields that kept their place; back: freed fields that
     came back to theirs; reserved: the codes the +Drive's fields hold ({kind:
     [code]} where the device has kinds), given out only when nothing else is
-    left. -> whether any code changed."""
+    left; core: the build's core's version (None: the newest), which sets the
+    range. -> whether any code changed."""
     had = lock.get('codes', []), lock.get('freed_codes', [])
     if not want and not had[0] and not had[1]:
         return False                    # a lockfile that never had a lockable field stays as it was
-    first, last = code_range(dev_key)
+    first, last = code_range(dev_key, core)
+    start = code_start(dev_key)
     ks = kinds(dev_key)
     codes, freed = [], [dict(c) for c in had[1]]
     if ks:
-        nxt = dict(lock.get('next_code') or {k: first for k in ks})
+        nxt = dict(lock.get('next_code') or {k: start for k in ks})
     else:
-        nxt = {None: lock.get('next_code', first)}
+        nxt = {None: lock.get('next_code', start)}
 
     def of(k):                          # a note's ' (FX track)'
         return ' (%s)' % KIND_NAMES[k][4:] if k else ''
     changed = False
     for c in had[0]:
         k = (c['mod'], c['sym'])
-        if k in want and k in kept and c.get('kind') == want[k]:
+        if c['code'] < first and k in want:
+            freed.append(dict(c))
+            changed = True
+            notes.append('%s %s: lock code %d%s freed: this build\'s core has none below %d'
+                         % (c['mod'], c['sym'], c['code'], of(c.get('kind')), first))
+        elif k in want and k in kept and c.get('kind') == want[k]:
             codes.append(dict(c))
         else:
             freed.append(dict(c))
@@ -1883,14 +1910,15 @@ def _codes(lock, want, kept, back, notes, dev_key, reserved=()):
     have = {(c['mod'], c['sym']) for c in codes}
     for k in sorted(set(want) - have):
         kind = want[k]
-        held = set(reserved.get(kind, ()) if isinstance(reserved, dict) else reserved)
-        mine = [c for c in freed if c.get('kind') == kind]
+        held = {c for c in (reserved.get(kind, ()) if isinstance(reserved, dict) else reserved) if c >= first}
+        mine = [c for c in freed if c.get('kind') == kind and c['code'] >= first]
         same = [c for c in mine if (c['mod'], c['sym']) == k]
         while nxt[kind] <= last and nxt[kind] in held:
             nxt[kind] += 1              # the +Drive's: skipped, never given out later as never-used
         spare = [c for c in mine if c['code'] not in held]
         taken = {c['code'] for c in codes + freed if c.get('kind') == kind}
-        gap = next((x for x in range(first, nxt[kind]) if x not in taken and x not in held), None)
+        gap = next((x for x in [*range(start, nxt[kind]), *range(first, start)] if x not in taken and x not in held),
+                   None)
         if same and k in back:          # back in its old place: its old code, with its rows
             c = same[-1]
             freed.remove(c)
@@ -1903,7 +1931,8 @@ def _codes(lock, want, kept, back, notes, dev_key, reserved=()):
                 c['kind'] = kind
             nxt[kind] += 1
             notes.append('%s %s: lock code %d%s' % (k[0], k[1], c['code'], of(kind)))
-        elif gap is not None:           # below the highest, never used: the +Drive's were at the top (carry)
+        elif gap is not None:           # never used: below the highest (the +Drive's were at the top: carry), then
+                                        # the codes below the start
             c = {'mod': k[0], 'sym': k[1], 'code': gap}
             if kind:
                 c['kind'] = kind

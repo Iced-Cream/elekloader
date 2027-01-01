@@ -271,11 +271,11 @@ The lock service's first part (docs/ADAPTING.md, "Lockable parameters
 and `rows.s` with the A4's pattern and track kinds. The linker writes
 `{field, code}` for each lockable field into `core_lock_codes` (CV_FLAG,
 0x800, in the code of a CV track's kit field), and mods add their entries to
-`core_lock_params`. Codes are 0x70..0x7f per kind: synth (sound fields),
+`core_lock_params`. Codes are 0x65..0x7f per kind: synth (sound fields),
 FX and CV (kit fields). A parameter's page knob is an id stock does not have
 (above 0x126; stock's records end there and read record 0 for a higher id);
-its pseudo id in stock's lists, from part 2, is 0x127 + 16 x kind + code -
-0x70.
+its pseudo id in stock's lists, from part 2, is 0x127 + 27 x kind + code -
+0x65.
 
 | site | 1.56 | what |
 |---|---|---|
@@ -299,14 +299,14 @@ records by address, as core-ar2's does.
 | memcpy | 0x40077fa0 (`jmp`) | a copy of 0xe4 bytes or more: the copied records' locks go with them, and the overwritten ones' go |
 | memset, bzero, operator new | 0x40077fe8, 0x400778e0, 0x400653b8, 0x400653be (`jmp`) | the locks in the block go |
 | store, track and step clear | 0x40015d10, 0x40015c2e, 0x400a35ac (`jmp`) | the locks there go |
-| row unpack | 0x40009dbc (`jmp`) | the rows with codes 0x70..0x7f become the store's mod locks |
+| row unpack | 0x40009dbc (`jmp`) | the rows with codes 0x65..0x7f become the store's mod locks; 0x65..0x6f leave stock's store |
 | row pack, row update | 0x4000a02c, 0x4000a1e6 (`jmp`) | after stock's rows, the mod locks as rows, in code then track order, while one fits under 127 rows; the per-column update runs with the mod rows taken out |
-| trig copy | 0x400b905a (`jmp`) | after stock lists a held step's columns for a paste, core lists its mod locks |
-| paste's lock set | 0x400b51f6 (`jmp`) | a listed column of 0x70 or more is a mod lock |
+| trig copy, FREEZE TRACK | 0x400b905a, 0x400b8c8a (`jmp`) | after stock lists a step's columns to set them on another, core lists its mod locks |
+| paste's lock set | 0x400b51f6 (`jmp`) | a listed column of 0x65 or more is a mod lock |
 | trig fire | 0x40079fbe (`jmp`) | after stock builds a trig's lock list (the immediate list, three scheduled, the note path's), core fills its own slot for that list with the step's mod locks and Param Slide's deltas |
 | event accept | 0x40101d58 (`jsr`), 0x40101fb2 (`jmp`) | when the audio interrupt copies an event's list to its channel's list (0x8000e670 + channel x 0x390, a channel per track), core keeps its slot for that channel; a slot filled before the ledger last changed is filled again first, as stock fills a stopped sequencer's first step at STOP and again on its own lock edits only |
 | voice apply | 0x401025ac (`jsr`) | when the interrupt applies a channel's list to a voice the allocator gave its note (on a poly track the voice it picks, in UNISON each poly voice in turn), core copies the channel's locks into `core_lock_now` and `core_slide_delta` for that voice |
-| dump out | 0x4006b492 (`jmp`) | a pattern's SysEx dump: a marker row (`{0x7f, 0xfe}`, then the layout ID) for its mod rows, or, with no free row, no mod rows |
+| dump out | 0x4006b492, 0x40014da0 (`jmp`) | a pattern's SysEx dump: a marker row (`{0x7f, 0xfe}`, then the layout ID) for its mod rows, or, with no free row, no mod rows |
 | dump in | 0x40011d44 (`jmp`) | a received pattern's unpack: its mod rows stay only with a marker holding this build's layout ID; the marker goes |
 
 A fine parameter's second row has the header `{0x80, 0x81}`, never stock's
@@ -325,7 +325,7 @@ aftertouch, 5 each), the four Dest knobs (EnvF, Env2, LFO1, LFO2; A and B;
 the FX and CV tracks' own), the ten performance macros and CONTROL IN 1
 and 2 (5 targets each). The code goes raw in the bytes stock already has:
 a route's and a macro target's index byte (signed, -1 none), a Dest word's
-high byte. Stock's apply needs no change: an index of 0x70 or more
+high byte. Stock's apply needs no change: a code
 resolves to its sink slot (0x24b).
 
 | site | 1.56 | what |
@@ -429,7 +429,7 @@ track's (dispatch 0x4006818e), never the MSB's; on a channel shared with
 PERF it is the active track's. Stock's synth, FX and CV tables use MSBs 1,
 2 and 3, and nothing at MSB 0, so (decided 2026-11-05):
 
-- **NRPN**: a mod parameter is MSB 0, LSB its lock code (0x70..0x7f, the
+- **NRPN**: a mod parameter is MSB 0, LSB its lock code (0x65..0x7f, the
   number its p-lock rows and destination bytes hold), on its track's
   channel: the same number on every track kind. The value is the data
   entry MSB for a parameter up to 127; one above 127 takes the whole
@@ -444,7 +444,7 @@ PERF it is the active track's. Stock's synth, FX and CV tables use MSBs 1,
 
 | what | stock | core |
 |---|---|---|
-| NRPN in | the three sets' vtable +0x8c, 0x4009ff56 (set, nrpn, value, track, flag): the table 0x4133dd64, then +0x38 | a jmp over its first 8 bytes: MSB 0, LSB 0x70..0x7f on a synth, FX or CV set is core's; core sets the field in the track's sound of the current kit (the kit on FX and CV) with `core_store_set`, which ends its slide (part 1), and the read follows from the next block (part 3) |
+| NRPN in | the three sets' vtable +0x8c, 0x4009ff56 (set, nrpn, value, track, flag): the table 0x4133dd64, then +0x38 | a jmp over its first 8 bytes: MSB 0, LSB 0x65..0x7f on a synth, FX or CV set is core's; core sets the field in the track's sound of the current kit (the kit on FX and CV) with `core_store_set`, which ends its slide (part 1), and the read follows from the next block (part 3) |
 | CC in | +0x90, 0x400a0b62 (set, cc, value, track, flag): the table 0x4133ff6c | a jmp over its first 8 bytes: a CC in `core_lock_ccs` of the set's kind is core's |
 | live record | +0x38 with the record flag (the caller's, or MIDI CONFIG's 0x400acd80) locks the value on the playing step through 0x400a690c | the same flag: `core_lock_record` (part 1) |
 | out | +0x88, 0x4009fde4: when MIDI out applies (0x400ab768), PARAM OUTPUT (0x400ab6e4) NRPN 0x40068b22 or CC 0x400689ce on the channel of +0x94 (0x40068652) | `core_lock_turned` (a mod knob's turn, pages.s) sends the same way; a parameter with no CC sends nothing in CC mode |
@@ -618,15 +618,13 @@ a sound pool.
 
 ## Checked so far
 
-Logs are in the runs' PRs:
-
 - **On a unit** (OS 1.56) [hw]: core with
-  [hooks-check](../../examples/hooks-check-a4mk2) passed every event;
+  [hooks-check](../../examples/hooks-check-a4mk2) passed;
   with [store-check](../../examples/store-check-a4mk2) every scope's
   markers came back through SAVE PROJECT AS, loads, power cycles and a
   Transfer round trip, CREATE NEW cleared them, and the pattern sounded as
   before; [ddr-canary](../../examples/ddr-canary-a4mk2) found the mods'
-  area and both gaps untouched by stock; recovery to stock 1.56 worked; the
+  area and both gaps untouched by stock; recovery to stock worked; the
   parameter routines, views and page functions passed with
   [pages-check](../../examples/pages-check-a4mk2) ("Parameter pages
   (0.2, 0.3)" above).
@@ -643,24 +641,24 @@ Logs are in the runs' PRs:
   shown to be needed; the value read equal to stock's engine copy of a
   stock parameter under every modulation stage, on the synth, FX and CV
   tracks; NRPNs and CCs in and out, live recording and the PERF channel; a
-  mod parameter heard driving a test tone; on the unit also RANDOMIZE,
+  mod parameter heard on a test tone; on a unit RANDOMIZE,
   CONTROL IN, poly locks, another kit layout, an NRPN with a trig held.
-- Not checked yet: track clear, SysEx dump out and in, the kit change's
-  and CREATE NEW's clear of locks; a fine parameter; the route screens'
+- **Codes 101 to 111 (0.19)** [emu]: locks, Dests, NRPN, dumps in; stock's
+  columns stay empty; 0.18's saved data loads. 0.20: FREEZE TRACK, dumps out and back.
+- Not checked yet: track clear, the kit change's and CREATE NEW's clear of
+  locks; a fine parameter; the route screens'
   lists; a sound-locked trig's pool sound, `"smooth": false`.
 - **0.8 on a unit** (16 Nov 2026) [hw]: `ev_track_key` with rand-track,
   the voice and SOUND SETUP events with res-limit.
-- **0.6 on a unit** (OS 1.56, 11-12 Nov 2026) [hw]: the check mods'
-  plans passed as in the emulator: `ev_project_save` around saves onto the
-  active slot, into another and of a new project into an empty slot
+- **0.6 on a unit** (OS 1.56, 11-12 Nov 2026) [hw], passed: `ev_project_save`
+  around saves onto the active slot, into another and of a new project
   (`CORE_SAVE_NEW`), the modified mark, payloads, knob
   looks and the screen calls (fonts, overlays, the LEVEL readout's window,
   `core_key_native`, the progress box); CPU about 73 % with analoghealth
-  (the emulator's about 50 %), the heap flat.
-- Statically, against the stock image: every site's stock bytes, that each
-  covers whole instructions, that each body in `store.s` and `looks.s`
-  resumes after the bytes its site displaced, and that the serializers
-  never name the bytes mod storage uses (tests/test_analog_four_mk2.py).
+  (emu 50 %), the heap flat.
+- Statically (tests/test_analog_four_mk2.py): every site's stock bytes and
+  whole instructions, where `store.s` and `looks.s` resume, and that the
+  serializers never name mod storage's bytes.
 
 ## Building
 
