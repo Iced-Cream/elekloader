@@ -29,11 +29,12 @@ engine of each sort.
    envelopes in). The pickers are asked for each synth voice, and the answer
    holds for the block.
 3. `ev_noise_fade`: an owned voice's noise fade is held open, so FAD does
-   nothing to an engine and is free for a mod to use.
+   nothing to an engine and is free for a mod to use. A report-only
+   engine's voice has it shut: stock's gain runs to 0 within that block, so
+   no stock noise, and the voice's filters and amp go on without it.
 4. `ev_noise_mix`: the engines render. The samples go into all three of the
    noise's sources; stock crossfades those by COL with weights that sum to
-   1, so COL does nothing to an engine either. A report-only engine's voice
-   has its sources cleared: no stock noise.
+   1, so COL does nothing to an engine either.
 
 A voice nobody owns is not touched.
 
@@ -44,6 +45,8 @@ A trigless trig starts nothing: the voice's note goes on, with
 `A4V_TRIGLESS` set in that block.
 `p->fresh` has a bit for each voice whose report-only engine gets a start, a
 trigless trig or a taken voice in this block, so engines can share out work.
+`p->quiet` is 1 while no note is held and the amp is shut, so a report-only
+engine, which is called then too, can leave work out.
 Take the pitch from `p->step1` (OSC1's: tune, slide, bend, vibrato and the
 modulations are in); the note itself does not glide.
 

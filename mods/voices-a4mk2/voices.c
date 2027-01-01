@@ -10,7 +10,8 @@
  *                        velocity after them
  *   a4v_params           the voices' words are final: the pickers say who owns
  *                        each voice, for the rest of the block
- *   a4v_fade             an owned voice's noise fade is held open
+ *   a4v_fade             an owned voice's noise fade is held open, and shut
+ *                        where the engine only reports
  *   a4v_mix              the engines render over the three noise sources
  *                        stock's mix crossfades by COL (its weights sum to 1,
  *                        so equal sources pass unchanged) */
@@ -175,7 +176,9 @@ void a4v_fade(int32_t *env, const int32_t *voice_track)
     unsigned v;
     (void)voice_track;
     for (v = 0; v < A4V_VOICES; v++)
-        if (run[v].next)
+        if (run[v].next)                /* shut: stock's gain runs to 0 within the block */
+            env[v] = run[v].next->flags & A4V_REPORT ? 0 : FADE_OPEN;
+        else if (run[v].e)              /* given back in the middle of a note: stock fades on from open */
             env[v] = FADE_OPEN;
 }
 
@@ -211,6 +214,7 @@ static void call(unsigned v, const struct a4v_engine *e, unsigned t, unsigned fl
     p.velocity = VOICE_VELOCITY(v) >> 8;
     p.count = h->n;
     p.fresh = fresh;
+    p.quiet = silent(v);
     for (i = 0; i < A4V_NOTES; i++) {
         p.notes[i] = i < h->n ? h->e[i].note : 0;
         p.velocities[i] = i < h->n ? h->e[i].velocity : 0;
@@ -260,8 +264,6 @@ static void voice(unsigned v, int32_t *out)
         clear(out);
         return;
     }
-    if (e->flags & A4V_REPORT)
-        clear(out);
     if (!was)
         flags |= A4V_TAKEN;
     if (run[v].gate)

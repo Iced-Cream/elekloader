@@ -160,7 +160,7 @@ int dosc_read(const struct a4v_play *p, int32_t x[DOSC_XS])
     if (now == last)
         return waiting & bit ? DOSC_LATE : DOSC_KEPT;
     /* a voice in turn gives way to a note, one of a later voice in this block too */
-    if (!(waiting & bit) && (waiting | p->fresh || (now + p->voice) & 3))
+    if (!(waiting & bit) && (p->quiet || waiting | p->fresh || (now + p->voice) & 3))
         return DOSC_KEPT;
     last = now;
     waiting &= ~bit;

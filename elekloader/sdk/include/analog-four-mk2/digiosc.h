@@ -97,8 +97,9 @@ void dosc_values(const struct a4v_play *p, int32_t x[DOSC_XS]);
  *                 (2 ms at most), when others started in the same block
  *
  * A note alone gets its values at once. With no note waiting, the voices take
- * turns, each every 4 blocks (2.7 ms). Late or not, a trig's locks are in: they
- * hold until the voice's next trig.
+ * turns, each every 4 blocks (2.7 ms); one that is quiet (p->quiet) does not
+ * read, so a turn of a knob then comes with its next note. Late or not, a
+ * trig's locks are in: they hold until the voice's next trig.
  *
  *     static int32_t x[A4V_VOICES][DOSC_XS];
  *     int got = dosc_read(p, x[p->voice]);

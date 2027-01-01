@@ -59,7 +59,9 @@ pays nothing. One that only reports uses `dosc_read`: one voice a block
 reads, whatever the engines ask, so the cost in a block does not grow with
 the voices. A voice with a fresh note goes first; when others started in the
 same block its values come 1 to 3 blocks (2 ms at most) after the note, and
-the answer says so. With no note waiting each voice reads every fourth block.
+the answer says so. With no note waiting each voice reads every fourth block,
+and one that is quiet (no note held, amp shut) not at all: what was turned
+meanwhile comes with its next note.
 A report-only voice's call is then 0.25 % of a block on average in the
 emulator, 0.87 % at most; not measured on a unit yet.
 

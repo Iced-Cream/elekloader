@@ -37,7 +37,7 @@ struct voices_check {
     uint32_t tone_id, report_id;
     uint32_t starts, ends, logged, captured;
     uint32_t tone_calls, report_calls;
-    /* faults, all 0: sources unequal on a tone voice; not 0 on a report or silent one; stock's
+    /* faults, all 0: sources unequal on a tone or silent voice; noise left on a report one; stock's
      * changed on a voice nobody owns; the EMAC's state changed; a call that breaks voices.h */
     uint32_t bad_equal, bad_clear, bad_stock, bad_emac, bad_call;
     uint32_t pad;
@@ -52,6 +52,7 @@ extern const char __pool_a4v_engine_ids[];
 
 static uint32_t phase[VOICES], sum[VOICES], emac[7];
 static int32_t level[VOICES];
+static uint8_t shut[VOICES];            /* blocks a report voice has had its noise fade shut, to 3 */
 static uint8_t fresh[VOICES], open[VOICES], glide[VOICES], capturing[VOICES], mine[VOICES], had[VOICES];
 
 static volatile struct entry *entry(unsigned kind, unsigned v, unsigned t, unsigned x)
@@ -215,19 +216,26 @@ void vc_after(int32_t *bufs, const int32_t *voice_track)
         volatile struct entry *e;
         unsigned is_open = amp != 0;
         mine[v] = id == TONE_ID;
+        if (id != REPORT_ID)
+            shut[v] = 0;
         if (!id) {
             if (sum[v] != sum_of(b))
                 voices_check.bad_stock++;
+        } else if (id == REPORT_ID) {   /* the generator's output, the last block's here */
+            const volatile int32_t *o = (const volatile int32_t *)(0x8000385cu + 0x80 * v);
+            unsigned loud = 0;
+            for (n = 0; n < FRAMES; n++)
+                loud |= o[n] > 255 || o[n] < -256;      /* below the codec's 24 bits */
+            if (shut[v] == 3)
+                voices_check.bad_clear += loud;
+            else
+                shut[v]++;
         } else {
-            int32_t any = 0, differ = 0;
-            for (n = 0; n < FRAMES; n++) {
-                any |= b[n] | b[n + 4 * STRIDE] | b[n + 8 * STRIDE];
+            int32_t differ = 0;
+            for (n = 0; n < FRAMES; n++)
                 differ |= (b[n] ^ b[n + 4 * STRIDE]) | (b[n] ^ b[n + 8 * STRIDE]);
-            }
             if (differ)
                 voices_check.bad_equal++;
-            if (any && id == REPORT_ID)
-                voices_check.bad_clear++;
         }
         if (capturing[v] && mine[v]) {
             volatile int32_t *s;
