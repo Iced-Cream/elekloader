@@ -417,13 +417,18 @@ From 0.21 (core-ar2 0.41's) a field in extension storage is read from the
 item's record the same way, and one call finds the record once for all its
 parameters; the record isn't kept longer, since a write may move it. While
 a project loads, such a field is still read by `core_store_get`.
+From 0.22 (core-ar2 0.42's) one call finds the voice's locks, slides, codes
+and factor once for all its parameters, a field 0..127 wide is scaled
+without divides, and a smoothed value that has settled is not stepped.
 
 Cost (dtboot, DMA timer 0 ticks, a block 88,284): a read of one parameter
 129 on average with nothing modulating it, 179 with every source on it
 (at most 531); four in one batch 426 and 528 (at most 1,238), so each
 further parameter adds about 100 to 120. One read is 0.15% of a block, four
 0.5% (1.4% at the worst seen). Five in extension storage in one batch
-(0.21, a4-digiosc's): 653 with nothing modulating them, 0.74%.
+(0.21, a4-digiosc's): 653 with nothing modulating them, 0.74%. 0.22 shows no
+gain there. All of these are the emulator's, which is too low for reads: on a
+unit those five took 2.8% (0.21, 31 Dec 2026).
 
 ## Mod parameters on MIDI (0.5)
 
@@ -650,6 +655,9 @@ a sound pool.
   CONTROL IN, poly locks, another kit layout, an NRPN with a trig held.
 - **Codes 101 to 111 (0.19)** [emu]: locks, Dests, NRPN, dumps in; stock's
   columns stay empty; 0.18's saved data loads. 0.20: FREEZE TRACK, dumps out and back.
+- **The shorter reads (0.22)** [emu]: 3.2 million reads by 0.21's code and
+  0.22's, no value different; Param Slide, FX and CV fields and fields not
+  0..127 wide were not among them.
 - Not checked yet: track clear, the kit change's and CREATE NEW's clear of
   locks; a fine parameter; the route screens'
   lists; a sound-locked trig's pool sound, `"smooth": false`.

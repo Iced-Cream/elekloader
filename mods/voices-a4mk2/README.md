@@ -42,6 +42,8 @@ holds, the whole chord too on a track that is not polyphonic, where stock
 plays only its first note. A note leaves the list when its voice ends it.
 A trigless trig starts nothing: the voice's note goes on, with
 `A4V_TRIGLESS` set in that block.
+`p->fresh` has a bit for each voice whose report-only engine gets a start, a
+trigless trig or a taken voice in this block, so engines can share out work.
 Take the pitch from `p->step1` (OSC1's: tune, slide, bend, vibrato and the
 modulations are in); the note itself does not glide.
 

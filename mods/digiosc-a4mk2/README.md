@@ -23,7 +23,7 @@ The API is [analog-four-mk2/digiosc.h](../../elekloader/sdk/include/analog-four-
 | needs | core-a4mk2 0.18 (knob faces), a4-voices 0.1 |
 | sites | none |
 | declares | `dosc_oscs` (`struct dosc_osc`), `dosc_watch` (`dosc_watch_fn`) |
-| exports | `dosc_values` (audio: the extras a voice plays with), `dosc_of_sound`, `dosc_sound_value` (UI) |
+| exports | `dosc_values` (audio: the extras a voice plays with), `dosc_read` (the same, one voice a block), `dosc_of_sound`, `dosc_sound_value` (UI) |
 | storage | the choice, 5 bits of the sound; five extras of 7 bits in the sound's extension record |
 | lock codes | 6 synth codes in all, however many oscillators there are |
 
@@ -51,13 +51,17 @@ pool (alone on the +Drive: 101, 100, 97, 96 and 63).
 COL, FAD and LEV only: core does not reach a mod's knobs there. Copying the
 sound or the kit takes the oscillator and its extras along.
 
-**Reading the extras costs time**: with core 0.21 all five take 0.75 % of
-an audio block a voice in the emulator, 0.92 % with an LFO on one (about 2 %
-with core 0.20). `dosc_values` runs only when an engine calls it, so an
-engine without extras pays nothing. One that only reports asks `dosc_due`
-first: it reads one voice a block in turn, and every voice in the block its
-note starts, where locks count. The check's report-only voice then costs
-0.25 % on average, and 0.95 % in the block a note starts.
+**Reading the extras costs time**: all five take 2.8 % of an audio block a
+voice on a unit (core 0.21, 31 Dec 2026), 3.7 % with an LFO on one. The
+emulator says 0.81 % and 0.97 %: don't plan a load from its figure.
+`dosc_values` runs only when an engine calls it, so an engine without extras
+pays nothing. One that only reports uses `dosc_read`: one voice a block
+reads, whatever the engines ask, so the cost in a block does not grow with
+the voices. A voice with a fresh note goes first; when others started in the
+same block its values come 1 to 3 blocks (2 ms at most) after the note, and
+the answer says so. With no note waiting each voice reads every fourth block.
+A report-only voice's call is then 0.25 % of a block on average in the
+emulator, 0.87 % at most; not measured on a unit yet.
 
 **Engine ids come from the build.** A sound keeps the number, so a build
 with other oscillators needs the earlier build's lockfile. The Drive Loader
