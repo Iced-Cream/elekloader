@@ -62,8 +62,9 @@ same block its values come 1 to 3 blocks (2 ms at most) after the note, and
 the answer says so. With no note waiting each voice reads every fourth block,
 and one that is quiet (no note held, amp shut) not at all: what was turned
 meanwhile comes with its next note.
-A report-only voice's call is then 0.25 % of a block on average in the
-emulator, 0.87 % at most; not measured on a unit yet.
+A report-only voice's call is then 0.37 % of a block on average on a unit
+(core 0.22, 1 Jan 2027), 4.1 % at most, in a block that reads. Four of them
+playing add 4.6 points of CPU over stock noise.
 
 **Engine ids come from the build.** A sound keeps the number, so a build
 with other oscillators needs the earlier build's lockfile. The Drive Loader
