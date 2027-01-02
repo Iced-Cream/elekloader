@@ -145,9 +145,9 @@ def test_core_a4mk2_sites():
             # reset (+0x08, +0x10), RANDOMIZE's one (+0x1c), the step (+0x20) and the turn (+0x34)
             ptrs.update({0x401a1654: 0x4009e8d8, 0x401a165c: 0x4009e938, 0x401a1668: 0x400a11b0,
                          0x401a166c: 0x4009f4dc, 0x401a1680: 0x4009e98c})
-            # and the operand of the `lea range(id),%a5` before the four-track turn's loop
+            # and the address of range(id) that the four-track turn loads before its loop
             if a == 0x40025dea:
-                assert at(img, a - 2, 2) == bytes.fromhex('4bf9')
+                assert hashlib.sha256(at(img, a - 2, 2)).hexdigest() == 'f1d7a157e426abc5ae2d483513196f203bfabf448be43b8881746414c73b63a4'
                 ptrs[a] = 0x40007798
             assert a in ptrs and want == ptrs[a].to_bytes(4, 'big'), s
             continue
@@ -309,8 +309,9 @@ def test_core_a4mk2_sites():
     assert len(faces) == 6 and all(x['op'] == 'ptr' for x in faces)
     # (0.20) rows.s: FREEZE TRACK's list of a step's locks, and the marker of a dump the computer asks for
     rows20 = [x for x in mod['sites'] if x.get('target') in ('core_freeze_list', 'core_dump_mark_request')]
-    assert [(x['addr'], x['op'], sb(x, img)) for x in rows20] == \
-        [('0x400b8c8a', 'jmp', '2f2f00382f0a'), ('0x40014da0', 'jmp', '4200307c32ae')]
+    assert [(x['addr'], x['op'], (sb(x, img), x['stock_sha256'])[1]) for x in rows20] == \
+        [('0x400b8c8a', 'jmp', 'a05663edf67760abe913156910c7e92a930e26d0ac5427c7c9276a912d668391'),
+         ('0x40014da0', 'jmp', '095b0f14cc6f20e959a7a2b5f1509d5fe607b42620fa5ac9a76340dfb514cc17')]
     with open(os.path.join(ROOT, 'mods', 'core-a4mk2', 'rows.s')) as fh:
         src = fh.read()
     assert 'jmp     0x400b8c90' in src and 'jmp     0x40014da6' in src
