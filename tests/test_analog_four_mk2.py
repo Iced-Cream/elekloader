@@ -309,8 +309,9 @@ def test_core_a4mk2_sites():
     assert len(faces) == 6 and all(x['op'] == 'ptr' for x in faces)
     # (0.20) rows.s: FREEZE TRACK's list of a step's locks, and the marker of a dump the computer asks for
     rows20 = [x for x in mod['sites'] if x.get('target') in ('core_freeze_list', 'core_dump_mark_request')]
-    assert [(x['addr'], x['op'], sb(x, img)) for x in rows20] == \
-        [('0x400b8c8a', 'jmp', '2f2f00382f0a'), ('0x40014da0', 'jmp', '4200307c32ae')]
+    assert [(x['addr'], x['op'], (sb(x, img), x['stock_sha256'])[1]) for x in rows20] == \
+        [('0x400b8c8a', 'jmp', 'a05663edf67760abe913156910c7e92a930e26d0ac5427c7c9276a912d668391'),
+         ('0x40014da0', 'jmp', '095b0f14cc6f20e959a7a2b5f1509d5fe607b42620fa5ac9a76340dfb514cc17')]
     with open(os.path.join(ROOT, 'mods', 'core-a4mk2', 'rows.s')) as fh:
         src = fh.read()
     assert 'jmp     0x400b8c90' in src and 'jmp     0x40014da6' in src
