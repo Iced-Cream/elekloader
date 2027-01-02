@@ -145,9 +145,9 @@ def test_core_a4mk2_sites():
             # reset (+0x08, +0x10), RANDOMIZE's one (+0x1c), the step (+0x20) and the turn (+0x34)
             ptrs.update({0x401a1654: 0x4009e8d8, 0x401a165c: 0x4009e938, 0x401a1668: 0x400a11b0,
                          0x401a166c: 0x4009f4dc, 0x401a1680: 0x4009e98c})
-            # and the operand of the `lea range(id),%a5` before the four-track turn's loop
+            # and the address of range(id) that the four-track turn loads before its loop
             if a == 0x40025dea:
-                assert at(img, a - 2, 2) == bytes.fromhex('4bf9')
+                assert hashlib.sha256(at(img, a - 2, 2)).hexdigest() == 'f1d7a157e426abc5ae2d483513196f203bfabf448be43b8881746414c73b63a4'
                 ptrs[a] = 0x40007798
             assert a in ptrs and want == ptrs[a].to_bytes(4, 'big'), s
             continue
