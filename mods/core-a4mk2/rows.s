@@ -222,7 +222,7 @@ core_trig_list:
 
 | 0x400b8c8a in FREEZE TRACK (0x400b8ad8), after its loop over a source
 | step's 0x70 columns (the wrapper %a2, the source step %d2, its lock list
-| %d4, the entry %d7): `move.l 0x38(%sp),-(%sp); move.l %a2,-(%sp)`. Stock
+| %d4, the entry %d7). Stock
 | then clears the target step and sets the list there through 0x400b51f6; the
 | source step's mod locks join the list.
 core_freeze_list:
@@ -346,7 +346,7 @@ core_dump_mark:
 
 | 0x40014da0 in the builder of a pattern dump the computer asks for
 | (0x40014d10: a slot or the working pattern), after the pack into its buffer
-| (-8(%fp)): `clr.b %d0; movea.w #0x32ae,%a0`. The marker, as above.
+| (-8(%fp)). The marker, as above.
 core_dump_mark_request:
         move.l  -8(%fp),-(%sp)
         jsr     core_dump_out
