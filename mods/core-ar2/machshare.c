@@ -103,7 +103,7 @@ void core_share_open(uint8_t *records, const int32_t ids[8])
             L(records + RECORD_SIZE * ids[k], 0x00) = EVERY_MACHINE;
 }
 
-/* the set's ids over those in out: begin, end */
+/* ids, 0 for none, over those in out: begin, end */
 void core_share_list(int32_t **out, const int32_t ids[8])
 {
     int32_t *id = out[0];
