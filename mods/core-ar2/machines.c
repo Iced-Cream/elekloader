@@ -517,16 +517,17 @@ void core_machine_share_set(uint32_t pre, int32_t machine)
 extern void core_machine_ids_body(int32_t **out, int32_t machine);
 
 /* 0x400aa188: the records RELOAD PAGE and RANDOMIZE PAGE take on the SRC
- * page, stock's by owner. The set's owner is no machine, so for a sharer
- * its ids are put over machine 0's, which are eight (stock makes room for
- * eight at first). What is left of the sharer's own records stays out:
- * nothing shows it, and its sound words are the set's. */
+ * page. Stock's are the machine's by owner. For a mod's machine they are the
+ * ones its SRC page shows, whosever they are: a mod may put other records
+ * there (the sample page's), take one of its own off it, or leave a place
+ * empty, and a sharer's belong to every machine. They are put over machine
+ * 0's, which are eight (stock makes room for eight at first). */
 void core_machine_ids(int32_t **out, int32_t machine)
 {
-    int on = sharer(machine) != 0;
+    int on = machine >= SLOT_FIRST && machine <= SLOT_LAST && slot_machine[machine - SLOT_FIRST];
     core_machine_ids_body(out, on ? 0 : machine);
     if (on)
-        core_share_list(out, share_ids);
+        core_share_list(out, (const int32_t *)(SRC_PAGES + SRC_PAGE_SIZE * machine + 4));
 }
 
 /* store.c: stock gave sound its defaults for machine (st_sound_init), on
